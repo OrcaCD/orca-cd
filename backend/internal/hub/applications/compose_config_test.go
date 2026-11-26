@@ -115,6 +115,43 @@ func TestProcessSyncJob_ComposeConfig_OnlySettingsChangedDoesNotDeploy(t *testin
 	}
 }
 
+func TestProcessSyncJob_ComposeConfig_SettingsAndAdditionalFileChangeDeploys(t *testing.T) {
+	setupTestDB(t)
+	app := seedSyncedApp(t)
+	app.AdditionalFilePaths = []string{"conf/site.txt"}
+	app.AdditionalFiles = `{"conf/site.txt":"b2xk"}`
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Select("AdditionalFilePaths", "AdditionalFiles").Updates(t.Context(), app); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := gorm.G[models.Repository](db.DB).Where("id = ?", app.RepositoryId).First(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stub := &stubDeployer{}
+	prev := application_deployer.DefaultApplicationDeployer
+	application_deployer.DefaultApplicationDeployer = stub
+	t.Cleanup(func() { application_deployer.DefaultApplicationDeployer = prev })
+	nop := zerolog.Nop()
+	provider := &fileSyncProvider{contentByPath: map[string]string{
+		app.Path:        "x-orcacd:\n  delete-old-images: true\n" + composeWithoutConfig,
+		"conf/site.txt": "new",
+	}}
+	processSyncJob(t.Context(), syncJob{
+		Application: app, Repository: repo, RepositoryProvider: provider,
+		Commit: "settings-and-file", Origin: SyncOrigin{Source: models.ApplicationEventSourceRepositoryPolling},
+	}, &nop)
+
+	if !stub.called || !stub.app.DeleteOldImages {
+		t.Fatalf("expected a deployment with delete-old-images enabled, got called=%v enabled=%v", stub.called, stub.app.DeleteOldImages)
+	}
+	files, err := models.DecodeDeploymentFiles(stub.app.AdditionalFiles)
+	if err != nil || string(files["conf/site.txt"]) != "new" {
+		t.Fatalf("expected deployment to use the new additional file, got %v (%v)", files, err)
+	}
+}
+
 func TestProcessSyncJob_ComposeConfig_UnchangedFileStillApplies(t *testing.T) {
 	setupTestDB(t)
 	// An application created before x-orcacd existed has the settings in its
