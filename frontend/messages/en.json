@@ -1396,5 +1396,9 @@
 	"diagnosticsMaintenancePrunedRows": "Pruned {count} rows",
 	"diagnosticsMaintenanceFailed": "Failed",
 	"diagnosticsMaintenancePending": "Not run yet",
-	"diagnosticsMaintenanceFirstRunIn": "First run {time}"
+	"diagnosticsMaintenanceFirstRunIn": "First run {time}",
+	"additionalFiles": "Additional files",
+	"additionalFilesDescription": "Selected files are synced from Git and placed at these paths relative to the Compose file.",
+	"addAdditionalFile": "Add a file",
+	"removeAdditionalFile": "Remove {path}"
 }

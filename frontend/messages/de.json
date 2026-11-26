@@ -1396,5 +1396,9 @@
 	"diagnosticsMaintenancePrunedRows": "{count} Zeilen bereinigt",
 	"diagnosticsMaintenanceFailed": "Fehlgeschlagen",
 	"diagnosticsMaintenancePending": "Noch nicht gelaufen",
-	"diagnosticsMaintenanceFirstRunIn": "Erster Lauf {time}"
+	"diagnosticsMaintenanceFirstRunIn": "Erster Lauf {time}",
+	"additionalFiles": "Zusätzliche Dateien",
+	"additionalFilesDescription": "Ausgewählte Dateien werden aus Git synchronisiert und unter diesen Pfaden relativ zur Compose-Datei abgelegt.",
+	"addAdditionalFile": "Datei hinzufügen",
+	"removeAdditionalFile": "{path} entfernen"
 }
