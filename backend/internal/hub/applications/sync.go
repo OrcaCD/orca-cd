@@ -58,6 +58,18 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	if job.Origin.Source == models.ApplicationEventSourceRepositoryPolling && job.Commit == job.Application.Commit && job.Application.PendingFilesRevision == "" {
 		return
 	}
+	if job.Origin.Source == models.ApplicationEventSourceRepositoryPolling && job.Application.PendingFilesRevision != "" {
+		pending, err := gorm.G[models.ApplicationDeployment](db.DB).
+			Where("application_id = ? AND status = ? AND files_revision = ?",
+				job.Application.Id, models.DeploymentPending, job.Application.PendingFilesRevision).Count(ctx, "*")
+		if err != nil {
+			log.Error().Err(err).Str("applicationId", job.Application.Id).Msg("failed to check pending file deployment")
+			return
+		}
+		if pending != 0 {
+			return
+		}
+	}
 	if skipAutoSyncAfterRollback(job) {
 		log.Info().Str("applicationId", job.Application.Id).Str("commit", job.Commit).
 			Msg("skipping automatic sync of rolled back application")
@@ -92,8 +104,15 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	if err != nil {
 		message := err.Error()
 		log.Error().Err(err).Str("applicationId", job.Application.Id).Msg("failed to fetch additional files during sync")
-		_ = updateApplicationStatus(context.Background(), job.Application.Id, models.Application{LastSyncError: &message}, log)
-		failSyncJob(job.Application, log)
+		rows, updateErr := source.Updates(context.Background(), models.Application{
+			SyncStatus: models.OutOfSync, LastSyncError: &message,
+		})
+		if updateErr != nil {
+			log.Error().Err(updateErr).Str("applicationId", job.Application.Id).Msg("failed to update application status")
+		} else if rows != 0 {
+			sse.PublishUpdate(sse.TopicApplications.For(job.Application.Id))
+			notifications.SendForApplication(job.Application.Id, models.NotificationEventSyncFailed, "Error: sync failed for "+job.Application.Name.String(), log)
+		}
 		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, message, log)
 		return
 	}
@@ -132,8 +151,8 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	// current deployment succeeded and the additional files are up to date.
 	previousCompose := app.ComposeFile.String()
 	composeChanged := content != previousCompose
-	filesChanged := files != app.AdditionalFiles || app.PendingFilesRevision != ""
-	canSkipDeploy := !filesChanged && app.RolledBackAt == nil &&
+	fileContentsChanged := files != app.AdditionalFiles
+	canSkipDeploy := !fileContentsChanged && app.PendingFilesRevision == "" && app.RolledBackAt == nil &&
 		(!composeChanged || (app.SyncStatus == models.Synced && composeconfig.SameWithoutConfig(content, previousCompose)))
 	if canSkipDeploy {
 		now := time.Now()
@@ -178,6 +197,10 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	app.CommitMessage = job.CommitMessage
 	app.AdditionalFiles = files
 	columns := []string{"Commit", "CommitMessage", "AdditionalFiles"}
+	if fileContentsChanged {
+		app.PendingFilesRevision = uuid.NewString()
+		columns = append(columns, "PendingFilesRevision")
+	}
 	if composeChanged {
 		app.PreviousComposeFile = app.ComposeFile
 		app.ComposeFile = crypto.EncryptedString(content)
