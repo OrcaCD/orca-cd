@@ -444,3 +444,30 @@ func TestSchemaMatchesServiceSettings(t *testing.T) {
 		t.Errorf("schema keys = %v, want %v", paths, want)
 	}
 }
+
+// An application created through the API without an interval stores 0, which
+// polling enabled by x-orcacd must not use.
+func TestApply_ImagePollWithoutIntervalUsesDefault(t *testing.T) {
+	app := defaultApplication()
+	app.ImagePollIntervalSeconds = 0
+
+	changed := mustParse(t, "x-orcacd:\n  image-poll: true\n").Apply(&app)
+
+	if !app.ImagePollEnabled || app.ImagePollIntervalSeconds != 120 {
+		t.Errorf("expected polling every 2m, got %v every %ds", app.ImagePollEnabled, app.ImagePollIntervalSeconds)
+	}
+	if !slices.Equal(changed, []string{"ImagePollEnabled", "ImagePollIntervalSeconds"}) {
+		t.Errorf("changed = %v, want [ImagePollEnabled ImagePollIntervalSeconds]", changed)
+	}
+}
+
+func TestReleaseAgeChanged(t *testing.T) {
+	for _, columns := range [][]string{{"MinimumReleaseAgeSeconds"}, {"Icon", "ReleaseAgeAllowedRegistries"}, {"ReleaseAgeServiceOverrides"}} {
+		if !ReleaseAgeChanged(columns) {
+			t.Errorf("ReleaseAgeChanged(%v) = false, want true", columns)
+		}
+	}
+	if ReleaseAgeChanged([]string{"Icon", "ImagePollEnabled"}) {
+		t.Error("ReleaseAgeChanged = true for columns without a release age")
+	}
+}

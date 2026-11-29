@@ -100,7 +100,11 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		return
 	}
 	composeconfig.CopySettings(&job.Application, &current)
+	// Another job may have deployed meanwhile, so the deployed state is also
+	// taken from the stored application.
 	job.Application.SyncStatus = current.SyncStatus
+	job.Application.ComposeFile = current.ComposeFile
+	job.Application.RolledBackAt = current.RolledBackAt
 	settingColumns := cfg.Apply(&job.Application)
 
 	// A rolled back application runs an earlier compose file, so a new commit
@@ -132,6 +136,9 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		}
 		if len(settingColumns) > 0 {
 			hubws.SendAgentSettings(ctx, job.Application.AgentId, log)
+		}
+		if composeconfig.ReleaseAgeChanged(settingColumns) {
+			RecheckWaitingImages(ctx, job.Application.Id)
 		}
 		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventNoChange, "", log)
 		return

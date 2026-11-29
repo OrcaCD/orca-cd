@@ -345,10 +345,12 @@ var AdminUpdateReleaseAgeSettingsHandler = restapi.Handler(huma.Operation{
 // raiseReleaseAgesBelow makes the stored ages of applications and services
 // match a raised global minimum, so they show and save the age that applies.
 // An application age below it uses the global one again, and a service age
-// below it is raised to it. It returns the applications it changed.
+// below it is raised to it. Ages managed by x-orcacd are kept, as a sync of
+// the same commit wouldn't restore them; the global minimum still applies to
+// them when it is higher. It returns the applications it changed.
 func raiseReleaseAgesBelow(ctx context.Context, tx *gorm.DB, minimumSeconds int64) ([]string, error) {
 	applications, err := gorm.G[models.Application](tx).
-		Select("id", "minimum_release_age_seconds", "release_age_service_overrides").
+		Select("id", "minimum_release_age_seconds", "release_age_service_overrides", "managed_settings").
 		Find(ctx)
 	if err != nil {
 		return nil, err
@@ -356,7 +358,8 @@ func raiseReleaseAgesBelow(ctx context.Context, tx *gorm.DB, minimumSeconds int6
 	var raised []string
 	for _, application := range applications {
 		ownAge := application.MinimumReleaseAgeSeconds
-		changed := ownAge != nil && *ownAge < minimumSeconds
+		changed := ownAge != nil && *ownAge < minimumSeconds &&
+			!slices.Contains(application.ManagedSettings, composeconfig.SettingReleaseAgeMinimum)
 		if changed {
 			ownAge = nil
 		}
@@ -365,7 +368,7 @@ func raiseReleaseAgesBelow(ctx context.Context, tx *gorm.DB, minimumSeconds int6
 			overrides = map[string]int64{}
 		}
 		for service, seconds := range overrides {
-			if seconds < minimumSeconds {
+			if seconds < minimumSeconds && !slices.Contains(application.ManagedSettings, composeconfig.ServiceReleaseAgeSetting(service)) {
 				overrides[service] = minimumSeconds
 				changed = true
 			}

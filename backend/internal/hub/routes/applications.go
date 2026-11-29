@@ -477,6 +477,9 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	if oldAgentId != req.AgentId {
 		sendAgentSettings(c, oldAgentId)
 	}
+	if composeconfig.ReleaseAgeChanged(settingColumns) {
+		hubApplications.RecheckWaitingImages(ctx, id)
+	}
 
 	return &applicationOutput{Body: toApplicationResponse(&updatedApplication)}, nil
 })

@@ -5,8 +5,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/composeconfig"
+	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	application_deployer "github.com/OrcaCD/orca-cd/internal/hub/deployer"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
@@ -253,5 +255,58 @@ func TestProcessSyncJob_ComposeConfig_KeepsServiceReleaseAgesSetWhileQueued(t *t
 	want := map[string]int64{"web": 3600, "app": 7200}
 	if got := loadApp(t, app.Id).ReleaseAgeServiceOverrides; !maps.Equal(got, want) {
 		t.Errorf("ReleaseAgeServiceOverrides = %v, want %v", got, want)
+	}
+}
+
+// A job queued before another one deployed must compare its file with the one
+// deployed now, not the one stored when it was queued.
+func TestProcessSyncJob_ComposeConfig_ComparesWithFileDeployedWhileQueued(t *testing.T) {
+	setupTestDB(t)
+	app := seedSyncedApp(t)
+	deployed := strings.Replace(composeWithoutConfig, "1.0", "2.0", 1)
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Updates(t.Context(), models.Application{ComposeFile: crypto.EncryptedString(deployed)}); err != nil {
+		t.Fatal(err)
+	}
+
+	stub := runComposeSync(t, app, composeWithoutConfig)
+
+	if !stub.called {
+		t.Fatal("expected a deployment, as the file differs from the one deployed meanwhile")
+	}
+	if got := loadApp(t, app.Id).PreviousComposeFile.String(); got != deployed {
+		t.Errorf("PreviousComposeFile = %q, want the file deployed meanwhile", got)
+	}
+}
+
+// A release age from x-orcacd checks the image updates waiting for it again,
+// as the API handlers do.
+func TestProcessSyncJob_ComposeConfig_ReleaseAgeRechecksWaitingImages(t *testing.T) {
+	setupTestDB(t)
+	if err := db.DB.AutoMigrate(&models.ApplicationImageUpdate{}); err != nil {
+		t.Fatalf("migrate image updates: %v", err)
+	}
+	app, client := seedConnectedApp(t)
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Updates(t.Context(), models.Application{SyncStatus: models.Synced}); err != nil {
+		t.Fatal(err)
+	}
+	seedWaitingImageUpdate(t, app.Id, "app", "ghcr.io/org/app:1.0")
+
+	runComposeSync(t, loadApp(t, app.Id), "x-orcacd:\n  release-age:\n    minimum: 1h\nservices: {}\n")
+
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case msg := <-client.Send:
+			if req := msg.GetPullImagesRequest(); req != nil {
+				if !slices.Equal(req.WebhookImages, []string{"ghcr.io/org/app:1.0"}) {
+					t.Errorf("pulled images = %v, want the waiting image", req.WebhookImages)
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("expected the waiting image to be pulled again")
+		}
 	}
 }

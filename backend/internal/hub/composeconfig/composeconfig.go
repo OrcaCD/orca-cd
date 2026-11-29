@@ -142,9 +142,25 @@ func (c *Config) Apply(app *models.Application) []string {
 			changed = append(changed, s.column)
 		}
 	}
+	// An application created without an interval stores 0, which polling
+	// enabled by x-orcacd must not use.
+	if app.ImagePollEnabled && app.ImagePollIntervalSeconds < models.MinImagePollIntervalSeconds {
+		app.ImagePollIntervalSeconds = defaultImagePollIntervalSeconds
+		if !slices.Contains(changed, "ImagePollIntervalSeconds") {
+			changed = append(changed, "ImagePollIntervalSeconds")
+		}
+	}
 	changed = append(changed, c.applyServices(app)...)
 	app.ManagedSettings = c.Managed()
 	return changed
+}
+
+// ReleaseAgeChanged reports whether columns that Apply changed include a
+// release age setting, so the image updates waiting for it are checked again.
+func ReleaseAgeChanged(columns []string) bool {
+	return slices.ContainsFunc(columns, func(column string) bool {
+		return column == "MinimumReleaseAgeSeconds" || column == "ReleaseAgeAllowedRegistries" || column == "ReleaseAgeServiceOverrides"
+	})
 }
 
 // CopySettings copies the settings x-orcacd can change, and which of them

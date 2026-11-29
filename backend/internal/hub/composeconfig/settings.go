@@ -30,6 +30,8 @@ const (
 
 const maxIconLength = 128
 
+const defaultImagePollIntervalSeconds = 120
+
 // setting is a setting of an application that x-orcacd can manage.
 type setting struct {
 	name string
@@ -63,7 +65,7 @@ var settings = []setting{
 		func(a *models.Application) *string { return &a.Icon }),
 	newSetting(SettingImagePollEnabled, "image-poll.enabled", "ImagePollEnabled", false, parseBool,
 		func(a *models.Application) *bool { return &a.ImagePollEnabled }),
-	newSetting(SettingImagePollIntervalSeconds, "image-poll.interval", "ImagePollIntervalSeconds", int64(120),
+	newSetting(SettingImagePollIntervalSeconds, "image-poll.interval", "ImagePollIntervalSeconds", int64(defaultImagePollIntervalSeconds),
 		durationBetween(models.MinImagePollIntervalSeconds, models.MaxImagePollIntervalSeconds),
 		func(a *models.Application) *int64 { return &a.ImagePollIntervalSeconds }),
 	newSetting(SettingDeleteOldImages, "delete-old-images", "DeleteOldImages", false, parseBool,
