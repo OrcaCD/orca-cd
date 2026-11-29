@@ -1019,6 +1019,8 @@
 	"oauthBackToApp": "Back to {host}",
 	"oauthReturningTo": "Returning to {clientName}",
 	"oauthReturningDescription": "You can close this tab once the app shows that it is connected.",
+	"oauthDeniedDescription": "You can close this tab. The app was told that you didn't allow access.",
+	"oauthInvalidRedirect": "This browser can't open the address the app wants you to return to.",
 	"apiTokenLastUsed": "Last used",
 	"loadingApiTokens": "Loading API tokens...",
 	"apiTokensLoadFailed": "Failed to load API tokens",

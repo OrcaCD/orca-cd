@@ -19,7 +19,9 @@ import { apiTokenScopeLabel, type ApiTokenScope } from "@/lib/api-tokens";
 import { useAuth } from "@/lib/auth";
 import {
 	answerOAuthAuthorizationRequest,
+	oauthAuthorizeQuery,
 	oauthErrorRedirect,
+	parseOAuthRedirect,
 	rememberLoginRedirect,
 	type OAuthAuthorizationRequest,
 } from "@/lib/oauth";
@@ -31,7 +33,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/oauth/authorize")({
 	beforeLoad: ({ context }) => {
 		if (!context.auth.isAuthenticated) {
-			rememberLoginRedirect(window.location.pathname + window.location.search);
+			rememberLoginRedirect();
 			throw redirect({ to: "/login" });
 		}
 	},
@@ -48,33 +50,39 @@ export const Route = createFileRoute("/oauth/authorize")({
 // The hub checked the redirect when the client registered. This only keeps a
 // page that runs code from being opened, should that check ever miss one.
 function leaveTo(url: string) {
-	const protocol = new URL(url).protocol;
-	if (["javascript:", "data:", "vbscript:"].includes(protocol)) {
+	const protocol = parseOAuthRedirect(url)?.protocol;
+	if (!protocol || ["javascript:", "data:", "vbscript:"].includes(protocol)) {
 		return;
 	}
 	window.location.assign(url);
 }
 
 function OAuthAuthorizePage() {
-	// Read once and passed on as it is, the router would parse and reformat it
-	const [query] = useState(() => window.location.search.slice(1));
+	const query = oauthAuthorizeQuery();
 	const { data, error } = useFetch<OAuthAuthorizationRequest>(`/oauth/authorize?${query}`, {
 		revalidateOnFocus: false,
 		revalidateOnReconnect: false,
 		shouldRetryOnError: false,
 	});
+	const redirect = data ? parseOAuthRedirect(data.redirectUri) : null;
 	return (
 		<AuthLayout>
-			{error ? (
+			{error || (data && !redirect) ? (
 				<div className="flex flex-col gap-4">
 					<h1 className="text-3xl font-semibold tracking-tight">{m.oauthAuthorizeFailed()}</h1>
 					<AuthErrorBanner
-						message={error instanceof Error ? error.message : m.oauthAuthorizeFailed()}
+						message={
+							error instanceof Error
+								? error.message
+								: error
+									? m.oauthAuthorizeFailed()
+									: m.oauthInvalidRedirect()
+						}
 					/>
-					<BackToAppButton redirectUrl={oauthErrorRedirect(error)} />
+					<BackToAppButton redirectUrl={error ? oauthErrorRedirect(error) : null} />
 				</div>
-			) : data ? (
-				<ConsentForm query={query} request={data} />
+			) : data && redirect ? (
+				<ConsentForm query={query} request={data} redirect={redirect} />
 			) : (
 				<div className="flex flex-col gap-4" aria-busy="true">
 					<Skeleton className="h-10 w-3/4" />
@@ -86,16 +94,23 @@ function OAuthAuthorizePage() {
 	);
 }
 
-function ConsentForm({ query, request }: { query: string; request: OAuthAuthorizationRequest }) {
+function ConsentForm({
+	query,
+	request,
+	redirect,
+}: {
+	query: string;
+	request: OAuthAuthorizationRequest;
+	redirect: URL;
+}) {
 	const { auth } = useAuth();
 	const [scopes, setScopes] = useState<ApiTokenScope[]>(() =>
 		request.scopes.filter(({ grantable }) => grantable).map(({ scope }) => scope),
 	);
 	const [submitting, setSubmitting] = useState<"approve" | "deny" | null>(null);
-	const [leaving, setLeaving] = useState(false);
+	const [answered, setAnswered] = useState<"approve" | "deny" | null>(null);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 	const [errorRedirect, setErrorRedirect] = useState<string | null>(null);
-	const redirect = new URL(request.redirectUri);
 
 	async function answer(approve: boolean) {
 		setSubmitting(approve ? "approve" : "deny");
@@ -103,7 +118,7 @@ function ConsentForm({ query, request }: { query: string; request: OAuthAuthoriz
 		setErrorRedirect(null);
 		try {
 			const url = await answerOAuthAuthorizationRequest(query, approve, approve ? scopes : []);
-			setLeaving(true);
+			setAnswered(approve ? "approve" : "deny");
 			leaveTo(url);
 		} catch (err) {
 			setSubmitError(err instanceof Error ? err.message : m.oauthAuthorizeFailed());
@@ -113,13 +128,15 @@ function ConsentForm({ query, request }: { query: string; request: OAuthAuthoriz
 		}
 	}
 
-	if (leaving) {
+	if (answered) {
 		return (
 			<div className="flex flex-col gap-2">
 				<h1 className="text-3xl font-semibold tracking-tight">
 					{m.oauthReturningTo({ clientName: request.clientName })}
 				</h1>
-				<p className="text-sm text-muted-foreground">{m.oauthReturningDescription()}</p>
+				<p className="text-sm text-muted-foreground">
+					{answered === "approve" ? m.oauthReturningDescription() : m.oauthDeniedDescription()}
+				</p>
 			</div>
 		);
 	}
@@ -207,10 +224,10 @@ function ConsentForm({ query, request }: { query: string; request: OAuthAuthoriz
 // can register an app, so a link to the consent page must not redirect to it
 // on its own (RFC 9700 section 4.11.2).
 function BackToAppButton({ redirectUrl }: { redirectUrl: string | null }) {
-	if (!redirectUrl) {
+	const url = redirectUrl ? parseOAuthRedirect(redirectUrl) : null;
+	if (!redirectUrl || !url) {
 		return null;
 	}
-	const url = new URL(redirectUrl);
 	return (
 		<Button
 			variant="outline"
