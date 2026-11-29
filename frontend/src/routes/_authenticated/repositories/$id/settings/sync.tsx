@@ -62,15 +62,15 @@ function fromOIDCAllowedActions(value: OIDCAllowedActions): {
 	};
 }
 
-// Free-text multi-value combobox: since workflow file names can't be enumerated from
-// an API, the dropdown offers a single "Add "<query>"" item for whatever is typed.
 function WorkflowsComboboxField({
+	repositoryId,
 	id,
 	value,
 	onChange,
 	onBlur,
 	disabled,
 }: {
+	repositoryId: string;
 	id: string;
 	value: string[];
 	onChange: (value: string[]) => void;
@@ -79,8 +79,17 @@ function WorkflowsComboboxField({
 }) {
 	const anchor = useComboboxAnchor();
 	const [query, setQuery] = useState("");
+	// Spare the rate limit of the Git provider
+	const { data: workflows = [] } = useFetch<string[]>(`/repositories/${repositoryId}/workflows`, {
+		revalidateOnFocus: false,
+		shouldRetryOnError: false,
+	});
+
 	const trimmed = query.trim();
-	const items = trimmed && !value.includes(trimmed) ? [trimmed] : [];
+	const matches = workflows.filter((name) => name.toLowerCase().includes(trimmed.toLowerCase()));
+	const canAdd =
+		/\.ya?ml$/i.test(trimmed) && !value.includes(trimmed) && !matches.includes(trimmed);
+	const items = canAdd ? [trimmed, ...matches] : matches;
 
 	return (
 		<Combobox
@@ -120,7 +129,7 @@ function WorkflowsComboboxField({
 				<ComboboxList>
 					{(item: string) => (
 						<ComboboxItem key={item} value={item}>
-							{m.githubActionsOIDCAddWorkflow({ value: item })}
+							{canAdd && item === trimmed ? m.githubActionsOIDCAddWorkflow({ value: item }) : item}
 						</ComboboxItem>
 					)}
 				</ComboboxList>
@@ -554,6 +563,7 @@ function RepositorySyncPage() {
 																		</InfoTooltip>
 																	</div>
 																	<WorkflowsComboboxField
+																		repositoryId={id}
 																		id={field.name}
 																		value={field.state.value}
 																		onChange={field.handleChange}

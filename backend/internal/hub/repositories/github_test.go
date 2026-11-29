@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -601,6 +602,75 @@ func TestGitHubListTreeErrors(t *testing.T) {
 		}
 		if tree != nil {
 			t.Fatalf("expected nil tree, got %v", tree)
+		}
+	})
+}
+
+func TestGitHubListWorkflowFiles(t *testing.T) {
+	p := githubProvider{}
+	originalClient := httpclient.Default
+	t.Cleanup(func() {
+		httpclient.Default = originalClient
+	})
+	repo := &models.Repository{Url: testRepoURL, AuthMethod: models.AuthMethodNone}
+
+	t.Run("lists the workflow files of the default branch", func(t *testing.T) {
+		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
+			expectedURL := testRepoAPIURL + "/contents/.github/workflows"
+			if req.URL.String() != expectedURL {
+				t.Fatalf("unexpected URL: %s", req.URL.String())
+			}
+
+			return jsonResponseWithBody(http.StatusOK, `[
+				{"name":"release.yaml","type":"file"},
+				{"name":"Deploy.YML","type":"file"},
+				{"name":"README.md","type":"file"},
+				{"name":"scripts.yml","type":"dir"}
+			]`), nil
+		})
+
+		files, err := p.ListWorkflowFiles(context.Background(), repo)
+		if err != nil {
+			t.Fatalf("expected success, got error: %v", err)
+		}
+		if !slices.Equal(files, []string{"Deploy.YML", "release.yaml"}) {
+			t.Fatalf("unexpected files: %v", files)
+		}
+	})
+
+	t.Run("no workflows directory", func(t *testing.T) {
+		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusNotFound), nil
+		})
+
+		files, err := p.ListWorkflowFiles(context.Background(), repo)
+		if err != nil {
+			t.Fatalf("expected success, got error: %v", err)
+		}
+		if files == nil || len(files) != 0 {
+			t.Fatalf("expected empty list, got %#v", files)
+		}
+	})
+
+	t.Run("forbidden response", func(t *testing.T) {
+		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusForbidden), nil
+		})
+
+		_, err := p.ListWorkflowFiles(context.Background(), repo)
+		if err == nil || !strings.Contains(err.Error(), "authentication failed or access denied") {
+			t.Fatalf("expected auth error, got: %v", err)
+		}
+	})
+
+	t.Run("unexpected status", func(t *testing.T) {
+		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusBadGateway), nil
+		})
+
+		_, err := p.ListWorkflowFiles(context.Background(), repo)
+		if err == nil || !strings.Contains(err.Error(), "unexpected status") {
+			t.Fatalf("expected unexpected status error, got: %v", err)
 		}
 	})
 }

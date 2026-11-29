@@ -1045,6 +1045,55 @@ func TestListRepositoryTreeHandler_Success(t *testing.T) {
 	}
 }
 
+func TestListRepositoryWorkflowsHandler(t *testing.T) {
+	tests := []struct {
+		name         string
+		provider     models.RepositoryProvider
+		url          string
+		githubStatus int
+		wantStatus   int
+		wantBody     string
+	}{
+		{"success", models.GitHub, "https://github.com/owner/repo", http.StatusOK, http.StatusOK, `["deploy.yml"]`},
+		{"provider error", models.GitHub, "https://github.com/owner/repo", http.StatusForbidden, http.StatusUnprocessableEntity, ""},
+		{"provider without workflows", models.GitLab, "https://gitlab.com/owner/repo", http.StatusOK, http.StatusBadRequest, ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			setupTestDBWithRepos(t)
+
+			repo := models.Repository{
+				Name:       "owner/repo",
+				Url:        tc.url,
+				Provider:   tc.provider,
+				AuthMethod: models.AuthMethodNone,
+				SyncType:   models.SyncTypeManual,
+				SyncStatus: models.SyncStatusUnknown,
+				CreatedBy:  "user-1",
+			}
+			if err := db.DB.Select("*").Create(&repo).Error; err != nil {
+				t.Fatalf("failed to seed repo: %v", err)
+			}
+
+			t.Cleanup(mockHTTPClientWithBody(tc.githubStatus, `[{"name":"deploy.yml","type":"file"}]`))
+
+			c, w := makeAuthContext(t, "user-1")
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/repositories/"+repo.Id+"/workflows", nil)
+			c.Params = gin.Params{{Key: "id", Value: repo.Id}}
+
+			ListRepositoryWorkflowsHandler(c)
+
+			if w.Code != tc.wantStatus {
+				t.Fatalf("expected %d, got %d: %s", tc.wantStatus, w.Code, w.Body.String())
+			}
+			if tc.wantBody != "" && strings.TrimSpace(w.Body.String()) != tc.wantBody {
+				t.Fatalf("expected body %s, got %s", tc.wantBody, w.Body.String())
+			}
+		})
+	}
+}
+
 func TestCreateRepositoryHandler_DuplicateUrlAndSyncType(t *testing.T) {
 	setupTestDBWithRepos(t)
 
