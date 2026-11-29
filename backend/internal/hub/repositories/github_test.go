@@ -652,27 +652,41 @@ func TestGitHubListWorkflowFiles(t *testing.T) {
 		}
 	})
 
-	t.Run("forbidden response", func(t *testing.T) {
-		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
+	errorTests := []struct {
+		name    string
+		repo    *models.Repository
+		respond roundTripFunc
+		wantErr string
+	}{
+		{"nil repository", nil, nil, "repository is required"},
+		{"invalid repository URL", &models.Repository{Url: "https://github.com/invalid-only-owner"}, nil, "invalid repository URL"},
+		{"request transport error", repo, func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("temporary network error")
+		}, "failed to fetch GitHub workflows"},
+		{"decode error", repo, func(*http.Request) (*http.Response, error) {
+			return jsonResponseWithBody(http.StatusOK, `[invalid-json]`), nil
+		}, "failed to decode GitHub workflows response"},
+		{"forbidden response", repo, func(*http.Request) (*http.Response, error) {
 			return jsonResponse(http.StatusForbidden), nil
-		})
-
-		_, err := p.ListWorkflowFiles(context.Background(), repo)
-		if err == nil || !strings.Contains(err.Error(), "authentication failed or access denied") {
-			t.Fatalf("expected auth error, got: %v", err)
-		}
-	})
-
-	t.Run("unexpected status", func(t *testing.T) {
-		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
+		}, "authentication failed or access denied"},
+		{"unexpected status", repo, func(*http.Request) (*http.Response, error) {
 			return jsonResponse(http.StatusBadGateway), nil
-		})
+		}, "unexpected status"},
+	}
 
-		_, err := p.ListWorkflowFiles(context.Background(), repo)
-		if err == nil || !strings.Contains(err.Error(), "unexpected status") {
-			t.Fatalf("expected unexpected status error, got: %v", err)
-		}
-	})
+	for _, tc := range errorTests {
+		t.Run(tc.name, func(t *testing.T) {
+			httpclient.Default = mockClient(tc.respond)
+
+			files, err := p.ListWorkflowFiles(context.Background(), tc.repo)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected %q error, got: %v", tc.wantErr, err)
+			}
+			if files != nil {
+				t.Fatalf("expected nil files, got %v", files)
+			}
+		})
+	}
 }
 
 func TestGitHubGetFileContent(t *testing.T) {

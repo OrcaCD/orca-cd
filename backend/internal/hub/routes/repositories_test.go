@@ -1045,6 +1045,20 @@ func TestListRepositoryTreeHandler_Success(t *testing.T) {
 	}
 }
 
+func TestListRepositoryWorkflowsHandler_NotFound(t *testing.T) {
+	setupTestDBWithRepos(t)
+
+	c, w := makeAuthContext(t, "user-1")
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/repositories/nonexistent/workflows", nil)
+	c.Params = gin.Params{{Key: "id", Value: "nonexistent"}}
+
+	ListRepositoryWorkflowsHandler(c)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
 func TestListRepositoryWorkflowsHandler(t *testing.T) {
 	tests := []struct {
 		name         string
