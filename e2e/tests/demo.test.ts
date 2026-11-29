@@ -218,7 +218,14 @@ test.describe("signed in", () => {
 				"releaseAge.serviceOverrides.web",
 			]),
 			releaseAge: { serviceOverrides: { web: 3 * 24 * 60 * 60 } },
+			composeSettingsEnabled: true,
+			composeSettingsDisabledByHub: false,
 		});
+
+		await page.goto(`/applications/${WEB_APP.id}/settings/general`);
+		await expect(
+			page.getByRole("switch", { name: "Settings from the compose file" }),
+		).toBeChecked();
 
 		await page.goto(`/applications/${WEB_APP.id}/settings/image-polling`);
 		await expect(page.getByRole("switch", { name: "Enable image polling" })).toBeDisabled();

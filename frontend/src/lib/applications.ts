@@ -40,6 +40,10 @@ export interface Application {
 	releaseAge: ReleaseAgeSettings;
 	// managedSettings come from x-orcacd in the compose file and can only be changed there.
 	managedSettings: ManagedSetting[];
+	// composeSettingsEnabled applies x-orcacd of the compose file to the application.
+	composeSettingsEnabled: boolean;
+	// composeSettingsDisabledByHub means DISABLE_COMPOSE_SETTINGS turned x-orcacd off for all applications.
+	composeSettingsDisabledByHub: boolean;
 }
 
 // ManagedSetting is the path of a setting in the application, like "rollback.enabled".
@@ -173,6 +177,7 @@ interface UpdateApplicationRequest {
 	imagePollEnabled: boolean;
 	imagePollIntervalSeconds: number;
 	deleteOldImages: boolean;
+	composeSettingsEnabled?: boolean;
 }
 
 interface DeployApplicationResponse {
