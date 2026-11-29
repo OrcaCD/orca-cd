@@ -12,6 +12,7 @@ import {
 import { CardStackSkeleton } from "@/components/collection-states";
 import ErrorAlert from "@/components/alerts/error-alert";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
+import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { RelativeTime } from "@/components/relative-time";
 import { useNow } from "@/hooks/use-now";
 import { apiTokenScopeLabel, type ApiToken } from "@/lib/api-tokens";
@@ -93,7 +94,20 @@ function ApiTokenRow({
 	return (
 		<TableRow>
 			<TableCell className="pl-(--card-spacing)">
-				<div className="font-medium">{token.name}</div>
+				<div className="flex items-center gap-2 font-medium">
+					{token.name}
+					{token.oauth && (
+						<InfoTooltip>
+							<InfoTooltipTrigger
+								render={<Badge variant="secondary" className="cursor-help" />}
+								nativeButton={false}
+							>
+								{m.apiTokenConnectedApp()}
+							</InfoTooltipTrigger>
+							<InfoTooltipContent>{m.apiTokenConnectedAppDescription()}</InfoTooltipContent>
+						</InfoTooltip>
+					)}
+				</div>
 				<code className="font-mono text-xs text-muted-foreground">{token.prefix}…</code>
 			</TableCell>
 			{showOwner && (
