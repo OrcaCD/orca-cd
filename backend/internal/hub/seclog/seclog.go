@@ -24,6 +24,7 @@ const (
 	AccessDenied         = "access_denied"
 	AgentAuthFailed      = "agent_auth_failed"
 	WebhookAuthFailed    = "webhook_auth_failed"
+	OAuthGrantFailed     = "oauth_grant_failed"
 )
 
 const message = "security event"
