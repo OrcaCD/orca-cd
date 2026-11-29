@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -25,12 +26,13 @@ import (
 )
 
 const (
-	// oauthRefreshReuseGrace is how long a replaced refresh token is only
+	// oauthRefreshReuseGrace is how long the replaced refresh token is only
 	// refused, before using it revokes the grant.
 	oauthRefreshReuseGrace = time.Minute
-	// maxUsedRefreshTokens is how many replaced refresh tokens a grant keeps,
-	// four days of hourly refreshes.
-	maxUsedRefreshTokens = 100
+	// refreshTokenPrefix lets secret scanners spot a leaked refresh token.
+	refreshTokenPrefix = "orca_rt_"
+	// maxRefreshTokenLength is more than a refresh token needs.
+	maxRefreshTokenLength = 256
 )
 
 var errTooManyAPITokens = fmt.Errorf("the user can't have more than %d api tokens, they have to revoke one first", maxAPITokensPerUser)
@@ -78,29 +80,44 @@ func exchangeOAuthCode(c *gin.Context) {
 		oauthError(c, http.StatusBadRequest, "invalid_grant", "the code is invalid, expired or was already used")
 	}
 
-	entry, ok, reusedTokenId := oauthCodes.redeem(code)
-	if reusedTokenId != "" {
-		// The code leaked, so the token it got may be in the wrong hands too.
-		token, err := gorm.G[models.APIToken](db.DB).Where("id = ?", reusedTokenId).First(c.Request.Context())
-		switch {
-		case err == nil:
-			revokeOAuthToken(c, &token, "oauth_code_reused")
-		case !errors.Is(err, gorm.ErrRecordNotFound):
-			utils.Log.Error().Err(err).Str("api_token_id", reusedTokenId).Msg("Failed to revoke the OAuth token of a reused code")
+	entry, result, reusedTokenId := oauthCodes.redeem(code)
+	switch result {
+	case codeRedeemed:
+	case codeExpired:
+		invalidGrant()
+		return
+	case codeReused:
+		seclog.Warn(c, seclog.OAuthGrantFailed, "reason", "code_reused")
+		if reusedTokenId != "" {
+			// The code leaked, so the token it got may be in the wrong hands too.
+			token, err := gorm.G[models.APIToken](db.DB).Where("id = ?", reusedTokenId).First(c.Request.Context())
+			switch {
+			case err == nil:
+				revokeOAuthToken(c, &token, "oauth_code_reused")
+			case !errors.Is(err, gorm.ErrRecordNotFound):
+				utils.Log.Error().Err(err).Str("api_token_id", reusedTokenId).Msg("Failed to revoke the OAuth token of a reused code")
+			}
 		}
 		invalidGrant()
 		return
-	}
-	if !ok {
+	default:
+		seclog.Warn(c, seclog.OAuthGrantFailed, "reason", "unknown_code")
 		invalidGrant()
 		return
 	}
 
 	redirectURI := form.Get("redirect_uri")
-	if entry.clientId != clientId ||
-		(entry.redirectURIGiven && redirectURI != entry.redirectURI) ||
-		(redirectURI != "" && redirectURI != entry.redirectURI) ||
-		!verifyCodeChallenge(form.Get("code_verifier"), entry.codeChallenge) {
+	var mismatch string
+	switch {
+	case entry.clientId != clientId:
+		mismatch = "client_mismatch"
+	case (entry.redirectURIGiven && redirectURI != entry.redirectURI) || (redirectURI != "" && redirectURI != entry.redirectURI):
+		mismatch = "redirect_uri_mismatch"
+	case !verifyCodeChallenge(form.Get("code_verifier"), entry.codeChallenge):
+		mismatch = "pkce_mismatch"
+	}
+	if mismatch != "" {
+		seclog.Warn(c, seclog.OAuthGrantFailed, "reason", mismatch, "user_id", entry.userId)
 		invalidGrant()
 		return
 	}
@@ -234,17 +251,43 @@ func uniqueTokenName(name string, takenNames []string) string {
 	return candidate
 }
 
-// newRefreshToken returns a refresh token and its hash. It starts with the id
-// of the grant, so a replaced one that comes back can be told from a wrong one.
+// newRefreshToken returns a refresh token and its hash. It names the grant and
+// is signed, so any token the grant had can be told from a made up one without
+// keeping them all.
 func newRefreshToken(tokenId string) (string, string) {
-	plain := tokenId + "." + rand.Text() + rand.Text()
+	signed := refreshTokenPrefix + tokenId + "." + rand.Text() + rand.Text()
+	plain := signed + "." + base64.RawURLEncoding.EncodeToString(refreshTokenMAC(signed))
 	return plain, apitoken.Hash(plain)
 }
 
-// usedRefreshTokenHash is what is kept of a replaced refresh token: enough to
-// recognize it, as nothing can be done with it anymore.
-func usedRefreshTokenHash(hash string) string {
-	return hash[:32]
+// parseRefreshToken returns the grant of a refresh token the hub issued.
+func parseRefreshToken(plain string) (string, bool) {
+	if len(plain) > maxRefreshTokenLength {
+		return "", false
+	}
+	signed, signature, ok := strings.CutLast(plain, ".")
+	if !ok {
+		return "", false
+	}
+	rest, ok := strings.CutPrefix(signed, refreshTokenPrefix)
+	if !ok {
+		return "", false
+	}
+	tokenId, _, ok := strings.Cut(rest, ".")
+	if !ok || uuid.Validate(tokenId) != nil {
+		return "", false
+	}
+	mac, err := base64.RawURLEncoding.Strict().DecodeString(signature)
+	if err != nil || !hmac.Equal(mac, refreshTokenMAC(signed)) {
+		return "", false
+	}
+	return tokenId, true
+}
+
+func refreshTokenMAC(signed string) []byte {
+	mac := hmac.New(sha256.New, oauthRefreshTokenKey)
+	mac.Write([]byte(signed))
+	return mac.Sum(nil)
 }
 
 func refreshOAuthToken(c *gin.Context) {
@@ -253,8 +296,9 @@ func refreshOAuthToken(c *gin.Context) {
 	invalidGrant := func() {
 		oauthError(c, http.StatusBadRequest, "invalid_grant", "the refresh token is invalid, expired or revoked")
 	}
-	tokenId, _, ok := strings.Cut(plain, ".")
-	if !ok || uuid.Validate(tokenId) != nil {
+	tokenId, ok := parseRefreshToken(plain)
+	if !ok {
+		seclog.Warn(c, seclog.OAuthGrantFailed, "reason", "invalid_refresh_token")
 		invalidGrant()
 		return
 	}
@@ -276,23 +320,27 @@ func refreshOAuthToken(c *gin.Context) {
 
 	now := oauthNow().UTC()
 	hash := apitoken.Hash(plain)
-	if subtle.ConstantTimeCompare([]byte(hash), []byte(*token.RefreshTokenHash)) != 1 {
-		// A replaced refresh token is only used again when it was copied, so
-		// whoever has the current one may not be the client (RFC 9700 section
-		// 4.14.2). Right after the refresh, it is a client that refreshed twice
-		// at once instead, which only fails.
-		used := token.UsedRefreshTokenHashes
-		if i := slices.Index(used, usedRefreshTokenHash(hash)); i >= 0 {
-			justReplaced := i == len(used)-1 && token.RefreshedAt != nil && now.Sub(*token.RefreshedAt) < oauthRefreshReuseGrace
-			if !justReplaced {
-				revokeOAuthToken(c, &token, "oauth_refresh_token_reused")
-			}
+	if !equalHash(hash, *token.RefreshTokenHash) {
+		// The hub signed the token for this grant, so it is one the grant had
+		// before. A replaced refresh token is only used again when it was
+		// copied, so whoever has the current one may not be the client (RFC 9700
+		// section 4.14.2). Right after the refresh, the previous one is a client
+		// that refreshed twice at once instead, which only fails.
+		justReplaced := token.PreviousRefreshTokenHash != nil && equalHash(hash, *token.PreviousRefreshTokenHash) &&
+			token.RefreshedAt != nil && now.Sub(*token.RefreshedAt) < oauthRefreshReuseGrace
+		if !justReplaced {
+			revokeOAuthToken(c, &token, "oauth_refresh_token_reused")
 		}
 		invalidGrant()
 		return
 	}
 
-	if *token.OAuthClientId != form.Get("client_id") || token.RefreshExpiresAt == nil || !now.Before(*token.RefreshExpiresAt) {
+	if *token.OAuthClientId != form.Get("client_id") {
+		seclog.Warn(c, seclog.OAuthGrantFailed, "reason", "client_mismatch", "user_id", token.UserId, "api_token_id", token.Id)
+		invalidGrant()
+		return
+	}
+	if token.RefreshExpiresAt == nil || !now.Before(*token.RefreshExpiresAt) {
 		invalidGrant()
 		return
 	}
@@ -317,23 +365,19 @@ func refreshOAuthToken(c *gin.Context) {
 	if expiresAt.After(refreshExpiresAt) {
 		expiresAt = refreshExpiresAt
 	}
-	used := append(slices.Clone(token.UsedRefreshTokenHashes), usedRefreshTokenHash(hash))
-	if len(used) > maxUsedRefreshTokens {
-		used = used[len(used)-maxUsedRefreshTokens:]
-	}
 	access := apitoken.Generate()
 	refresh, refreshHash := newRefreshToken(token.Id)
 	// Matching the old refresh token makes one of two refreshes at once fail.
 	updated, err := gorm.G[models.APIToken](db.DB).
 		Where("id = ? AND refresh_token_hash = ?", token.Id, hash).
 		Updates(ctx, models.APIToken{
-			TokenHash:              access.Hash,
-			Prefix:                 access.Prefix,
-			ExpiresAt:              expiresAt,
-			RefreshTokenHash:       &refreshHash,
-			UsedRefreshTokenHashes: used,
-			RefreshExpiresAt:       &refreshExpiresAt,
-			RefreshedAt:            &now,
+			TokenHash:                access.Hash,
+			Prefix:                   access.Prefix,
+			ExpiresAt:                expiresAt,
+			RefreshTokenHash:         &refreshHash,
+			PreviousRefreshTokenHash: &hash,
+			RefreshExpiresAt:         &refreshExpiresAt,
+			RefreshedAt:              &now,
 		})
 	if err != nil {
 		oauthError(c, http.StatusInternalServerError, "server_error", "internal server error")
@@ -368,6 +412,10 @@ func respondOAuthToken(c *gin.Context, token *models.APIToken, access, refresh s
 		RefreshToken: refresh,
 		Scope:        joinScopes(token.Scopes),
 	})
+}
+
+func equalHash(a, b string) bool {
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
 // isValidCodeChallenge checks that the challenge is a base64url SHA-256 hash.

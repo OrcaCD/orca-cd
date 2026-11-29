@@ -34,6 +34,8 @@ const (
 var (
 	oauthIssuer    string
 	oauthClientKey []byte
+	// oauthRefreshTokenKey signs the refresh tokens.
+	oauthRefreshTokenKey []byte
 	// oauthNow is replaced in tests.
 	oauthNow = time.Now
 )
@@ -46,15 +48,20 @@ var mcpScopes = []models.APITokenScope{
 	models.NewAPITokenScope(models.ResourceApplication, models.ActionDeploy),
 }
 
-// InitOAuth sets the issuer, which is the app URL, and derives the key that
-// signs the client IDs, so they keep working across restarts.
+// InitOAuth sets the issuer, which is the app URL, and derives the keys that
+// sign the client IDs and refresh tokens, so they keep working across restarts.
 func InitOAuth(appSecret, appURL string) error {
-	key, err := hkdf.Key(sha256.New, []byte(appSecret), nil, "OAUTH_CLIENT_ID_KEY", sha256.Size)
+	clientKey, err := hkdf.Key(sha256.New, []byte(appSecret), nil, "OAUTH_CLIENT_ID_KEY", sha256.Size)
+	if err != nil {
+		return fmt.Errorf("routes.InitOAuth: %w", err)
+	}
+	refreshKey, err := hkdf.Key(sha256.New, []byte(appSecret), nil, "OAUTH_REFRESH_TOKEN_KEY", sha256.Size)
 	if err != nil {
 		return fmt.Errorf("routes.InitOAuth: %w", err)
 	}
 	oauthIssuer = appURL
-	oauthClientKey = key
+	oauthClientKey = clientKey
+	oauthRefreshTokenKey = refreshKey
 	return nil
 }
 

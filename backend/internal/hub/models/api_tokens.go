@@ -74,10 +74,10 @@ type APIToken struct {
 	// and RefreshExpiresAt ends the grant.
 	OAuthClientId    *string `gorm:"column:oauth_client_id;type:text"`
 	RefreshTokenHash *string `gorm:"type:text"`
-	// UsedRefreshTokenHashes are the start of the hashes of the replaced refresh
-	// tokens, the latest last. One coming back was copied.
-	UsedRefreshTokenHashes []string `gorm:"type:text;not null;default:'[]';serializer:json"`
-	RefreshExpiresAt       *time.Time
+	// PreviousRefreshTokenHash is the hash of the refresh token RefreshTokenHash
+	// replaced, which a client that refreshed twice at once sends again.
+	PreviousRefreshTokenHash *string `gorm:"type:text"`
+	RefreshExpiresAt         *time.Time
 	// RefreshedAt is when the refresh token was replaced last.
 	RefreshedAt *time.Time
 }

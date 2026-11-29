@@ -397,28 +397,43 @@ func (s *oauthCodeStore) add(code string, entry *oauthAuthorizationCode) bool {
 	return true
 }
 
+// codeRedemption is the outcome of redeeming a code.
+type codeRedemption int
+
+const (
+	codeRedeemed codeRedemption = iota
+	// codeUnknown is a code the hub doesn't know (anymore), which a client
+	// doesn't send by mistake.
+	codeUnknown
+	// codeExpired is a code that wasn't exchanged in time.
+	codeExpired
+	// codeReused is a code that was already exchanged.
+	codeReused
+)
+
 // redeem returns the authorization of a code that wasn't used yet. A code can
 // only be tried once. When it was already exchanged, someone else has the code,
 // so it returns the token it was exchanged for to revoke it (RFC 6749 section
 // 4.1.2). If that token isn't created yet, setToken reports it instead.
-func (s *oauthCodeStore) redeem(code string) (entry oauthAuthorizationCode, ok bool, reusedTokenId string) {
+func (s *oauthCodeStore) redeem(code string) (entry oauthAuthorizationCode, result codeRedemption, reusedTokenId string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	now := oauthNow()
 	existing := s.codes[code]
-	if existing == nil || existing.isGone(now) {
-		return oauthAuthorizationCode{}, false, ""
-	}
-	if existing.redeemed {
+	switch {
+	case existing == nil:
+		return oauthAuthorizationCode{}, codeUnknown, ""
+	case existing.redeemed && existing.isGone(now):
+		return oauthAuthorizationCode{}, codeUnknown, ""
+	case existing.redeemed:
 		existing.reused = true
-		return oauthAuthorizationCode{}, false, existing.tokenId
-	}
-	if now.After(existing.expiresAt) {
-		return oauthAuthorizationCode{}, false, ""
+		return oauthAuthorizationCode{}, codeReused, existing.tokenId
+	case now.After(existing.expiresAt):
+		return oauthAuthorizationCode{}, codeExpired, ""
 	}
 	existing.redeemed = true
-	return *existing, true, ""
+	return *existing, codeRedeemed, ""
 }
 
 // setToken records the token a code was exchanged for. It reports whether the

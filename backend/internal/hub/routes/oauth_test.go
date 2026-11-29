@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"crypto/hkdf"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -19,6 +21,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/rbac"
+	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -162,6 +165,28 @@ func authorizeOAuthClient(t *testing.T, router *gin.Engine, name string, scopes 
 	return clientId, decodeOAuthToken(t, requestOAuthToken(router, codeForm(clientId, redirect.Query().Get("code"))))
 }
 
+// refreshTokenGrantId returns the id of the grant a refresh token belongs to.
+func refreshTokenGrantId(t *testing.T, refreshToken string) string {
+	t.Helper()
+	grantId, ok := parseRefreshToken(refreshToken)
+	if !ok {
+		t.Fatalf("invalid refresh token %q", refreshToken)
+	}
+	return grantId
+}
+
+// signedRefreshToken signs a refresh token with the key of another app secret.
+func signedRefreshToken(t *testing.T, signed, appSecret string) string {
+	t.Helper()
+	key, err := hkdf.Key(sha256.New, []byte(appSecret), nil, "OAUTH_REFRESH_TOKEN_KEY", sha256.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(signed))
+	return signed + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
 func findOAuthToken(t *testing.T, accessToken string) (models.APIToken, bool) {
 	t.Helper()
 	token, err := gorm.G[models.APIToken](db.DB).Where("token_hash = ?", apitoken.Hash(accessToken)).First(t.Context())
@@ -200,7 +225,8 @@ func TestOAuthFlow_IssuesScopedTokenAndRefreshesIt(t *testing.T) {
 	}
 
 	resp := decodeOAuthToken(t, requestOAuthToken(router, codeForm(clientId, redirect.Query().Get("code"))))
-	if resp.TokenType != "Bearer" || resp.Scope != "application:read" || resp.ExpiresIn <= 0 || resp.ExpiresIn > 3600 {
+	if resp.TokenType != "Bearer" || resp.Scope != "application:read" || resp.ExpiresIn <= 0 || resp.ExpiresIn > 3600 ||
+		!strings.HasPrefix(resp.RefreshToken, refreshTokenPrefix) {
 		t.Errorf("unexpected token response: %+v", resp)
 	}
 	token, ok := findOAuthToken(t, resp.AccessToken)
@@ -516,21 +542,26 @@ func TestOAuthToken_RejectsInvalidCodeExchanges(t *testing.T) {
 	tests := []struct {
 		name   string
 		change func(url.Values)
+		reason string
 	}{
-		{"wrong verifier", func(f url.Values) { f.Set("code_verifier", strings.Repeat("a", 43)) }},
-		{"no verifier", func(f url.Values) { f.Del("code_verifier") }},
-		{"other client", func(f url.Values) { f.Set("client_id", otherClientId) }},
-		{"other redirect", func(f url.Values) { f.Set("redirect_uri", "http://127.0.0.1:1/callback") }},
-		{"no redirect", func(f url.Values) { f.Del("redirect_uri") }},
-		{"unknown code", func(f url.Values) { f.Set("code", "unknown") }},
+		{"wrong verifier", func(f url.Values) { f.Set("code_verifier", strings.Repeat("a", 43)) }, "pkce_mismatch"},
+		{"no verifier", func(f url.Values) { f.Del("code_verifier") }, "pkce_mismatch"},
+		{"other client", func(f url.Values) { f.Set("client_id", otherClientId) }, "client_mismatch"},
+		{"other redirect", func(f url.Values) { f.Set("redirect_uri", "http://127.0.0.1:1/callback") }, "redirect_uri_mismatch"},
+		{"no redirect", func(f url.Values) { f.Del("redirect_uri") }, "redirect_uri_mismatch"},
+		{"unknown code", func(f url.Values) { f.Set("code", "unknown") }, "unknown_code"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, redirect := approveOAuth(t, router, authorizationQuery(clientId), true, "application:read")
 			form := codeForm(clientId, redirect.Query().Get("code"))
 			tt.change(form)
+			events := seclog.CaptureForTest(t)
 			if w := requestOAuthToken(router, form); w.Code != http.StatusBadRequest || oauthErrorCode(w) != "invalid_grant" {
 				t.Errorf("expected invalid_grant, got %d: %s", w.Code, w.Body.String())
+			}
+			if !events.Has(seclog.OAuthGrantFailed, tt.reason) {
+				t.Errorf("expected a security event with the reason %s, got %s", tt.reason, events)
 			}
 			// A code can only be tried once.
 			if tt.name == "unknown code" {
@@ -546,8 +577,13 @@ func TestOAuthToken_RejectsInvalidCodeExchanges(t *testing.T) {
 		_, redirect := approveOAuth(t, router, authorizationQuery(clientId), true, "application:read")
 		oauthNow = func() time.Time { return time.Now().Add(oauthCodeLifetime + time.Second) }
 		t.Cleanup(func() { oauthNow = time.Now })
+		events := seclog.CaptureForTest(t)
 		if w := requestOAuthToken(router, codeForm(clientId, redirect.Query().Get("code"))); oauthErrorCode(w) != "invalid_grant" {
 			t.Errorf("expected invalid_grant, got %d: %s", w.Code, w.Body.String())
+		}
+		// A slow client is no attack.
+		if events.Has(seclog.OAuthGrantFailed, "") {
+			t.Errorf("an expired code was logged as a security event: %s", events)
 		}
 	})
 }
@@ -580,11 +616,11 @@ func TestOAuthCodeStore_ReuseDuringExchange(t *testing.T) {
 	store := oauthCodeStore{codes: map[string]*oauthAuthorizationCode{}}
 	store.add("code", &oauthAuthorizationCode{userId: "u", expiresAt: time.Now().Add(time.Minute)})
 
-	if _, ok, _ := store.redeem("code"); !ok {
+	if _, result, _ := store.redeem("code"); result != codeRedeemed {
 		t.Fatal("the first redeem failed")
 	}
-	if _, ok, reused := store.redeem("code"); ok || reused != "" {
-		t.Fatalf("the second redeem = %v, %q", ok, reused)
+	if _, result, reused := store.redeem("code"); result != codeReused || reused != "" {
+		t.Fatalf("the second redeem = %v, %q", result, reused)
 	}
 	if !store.setToken("code", "token") {
 		t.Error("setToken didn't report the reuse")
@@ -608,8 +644,12 @@ func TestOAuthToken_Refresh(t *testing.T) {
 	t.Run("other client", func(t *testing.T) {
 		_, resp := authorizeOAuthClient(t, router, "App", "application:read")
 		otherClientId := registerOAuthClient(t, router, "Other", testOAuthRedirect)
+		events := seclog.CaptureForTest(t)
 		if w := refresh(otherClientId, resp.RefreshToken, ""); oauthErrorCode(w) != "invalid_grant" {
 			t.Errorf("expected invalid_grant, got %d: %s", w.Code, w.Body.String())
+		}
+		if !events.Has(seclog.OAuthGrantFailed, "client_mismatch") {
+			t.Errorf("expected a security event, got %s", events)
 		}
 	})
 	t.Run("access token is no refresh token", func(t *testing.T) {
@@ -650,15 +690,41 @@ func TestOAuthToken_Refresh(t *testing.T) {
 			t.Error("the grant still works after an old refresh token was used")
 		}
 	})
+	t.Run("refresh token that predates many rotations revokes the grant", func(t *testing.T) {
+		clientId, first := authorizeOAuthClient(t, router, "App", "application:read")
+		current := first
+		for range 150 {
+			current = decodeOAuthToken(t, refresh(clientId, current.RefreshToken, ""))
+		}
+		if w := refresh(clientId, first.RefreshToken, ""); oauthErrorCode(w) != "invalid_grant" {
+			t.Fatalf("expected invalid_grant, got %d: %s", w.Code, w.Body.String())
+		}
+		if _, ok := findOAuthToken(t, current.AccessToken); ok {
+			t.Error("the grant still works after its first refresh token was used")
+		}
+	})
 	t.Run("made up refresh token of a grant", func(t *testing.T) {
 		clientId, resp := authorizeOAuthClient(t, router, "App", "application:read")
-		grantId, _, _ := strings.Cut(resp.RefreshToken, ".")
-		if w := refresh(clientId, grantId+".guessed", ""); oauthErrorCode(w) != "invalid_grant" {
-			t.Fatalf("expected invalid_grant, got %d: %s", w.Code, w.Body.String())
+		grantId := refreshTokenGrantId(t, resp.RefreshToken)
+		signed, _, _ := strings.Cut(resp.RefreshToken[len(refreshTokenPrefix+grantId)+1:], ".")
+		events := seclog.CaptureForTest(t)
+		for _, guessed := range []string{
+			grantId + ".guessed",
+			refreshTokenPrefix + grantId + ".guessed",
+			refreshTokenPrefix + grantId + "." + signed + ".c2lnbmF0dXJl",
+			// Signed with another key, as by a hub with another app secret.
+			signedRefreshToken(t, refreshTokenPrefix+grantId+".guessed", "another-secret-that-is-long-enough-32"),
+		} {
+			if w := refresh(clientId, guessed, ""); oauthErrorCode(w) != "invalid_grant" {
+				t.Fatalf("%s: expected invalid_grant, got %d: %s", guessed, w.Code, w.Body.String())
+			}
 		}
 		// Only a refresh token the grant had revokes it.
 		if _, ok := findOAuthToken(t, resp.AccessToken); !ok {
 			t.Error("a made up refresh token revoked the grant")
+		}
+		if !events.Has(seclog.OAuthGrantFailed, "invalid_refresh_token") {
+			t.Errorf("expected a security event, got %s", events)
 		}
 	})
 	t.Run("reused refresh token revokes the grant", func(t *testing.T) {
@@ -678,7 +744,7 @@ func TestOAuthToken_Refresh(t *testing.T) {
 	})
 	t.Run("grant ends after a year at most", func(t *testing.T) {
 		clientId, resp := authorizeOAuthClient(t, router, "App", "application:read")
-		grantId, _, _ := strings.Cut(resp.RefreshToken, ".")
+		grantId := refreshTokenGrantId(t, resp.RefreshToken)
 		// The grant was created almost a year ago and refreshed since.
 		createdAt := time.Now().AddDate(-1, 0, -1).Add(10 * time.Minute)
 		if _, err := gorm.G[models.APIToken](db.DB).Where("id = ?", grantId).Update(t.Context(), "created_at", createdAt); err != nil {
@@ -724,10 +790,10 @@ func TestOAuthToken_Refresh(t *testing.T) {
 			t.Errorf("%d refreshes succeeded, want 1", succeeded)
 		}
 		// The client refreshed twice at once, the grant keeps working.
-		grantId, _, _ := strings.Cut(resp.RefreshToken, ".")
+		grantId := refreshTokenGrantId(t, resp.RefreshToken)
 		if token, err := gorm.G[models.APIToken](db.DB).Where("id = ?", grantId).First(t.Context()); err != nil {
 			t.Errorf("the grant was revoked: %v", err)
-		} else if token.RefreshedAt == nil || len(token.UsedRefreshTokenHashes) != 1 {
+		} else if token.RefreshedAt == nil || token.PreviousRefreshTokenHash == nil {
 			t.Errorf("unexpected grant after refresh: %+v", token)
 		}
 	})
@@ -753,7 +819,7 @@ func TestOAuthToken_GrantLimits(t *testing.T) {
 		oauthNow = func() time.Time { return time.Now().Add(oauthRefreshTokenLifetime + time.Minute) }
 		t.Cleanup(func() { oauthNow = time.Now })
 		authorizeOAuthClient(t, router, "New", "application:read")
-		grantId, _, _ := strings.Cut(ended.RefreshToken, ".")
+		grantId := refreshTokenGrantId(t, ended.RefreshToken)
 		if count, _ := gorm.G[models.APIToken](db.DB).Where("id = ?", grantId).Count(t.Context(), "*"); count != 0 {
 			t.Error("the ended grant is still stored")
 		}
@@ -843,7 +909,7 @@ func TestOAuthCodeStore_LimitsExchangedCodesPerUser(t *testing.T) {
 		if !store.add(code, newCode("user-1")) {
 			t.Fatalf("add %s failed", code)
 		}
-		if _, ok, _ := store.redeem(code); !ok {
+		if _, result, _ := store.redeem(code); result != codeRedeemed {
 			t.Fatalf("redeem %s failed", code)
 		}
 		current = current.Add(time.Second)
