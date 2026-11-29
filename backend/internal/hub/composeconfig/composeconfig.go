@@ -22,11 +22,22 @@ import (
 // Key is the name of the compose extension.
 const Key = "x-orcacd"
 
+// Disabled turns x-orcacd off for every application. It is set by the
+// DISABLE_COMPOSE_SETTINGS environment variable of the hub.
+var Disabled bool
+
+// Enabled reports whether x-orcacd applies to the application.
+func Enabled(app *models.Application) bool {
+	return !Disabled && !app.ComposeSettingsDisabled
+}
+
 // Config holds the settings found in x-orcacd, by setting name.
 type Config struct {
 	values map[string]any
 	// unreadable is set for a file that isn't valid YAML.
 	unreadable bool
+	// ignored is set when x-orcacd is turned off for the application.
+	ignored bool
 	// serviceReleaseAges holds the release ages that x-orcacd of the compose
 	// services sets, by service name.
 	serviceReleaseAges map[string]int64
@@ -55,6 +66,16 @@ func Parse(compose string) (*Config, error) {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+// ParseFor reads x-orcacd from the compose file of an application. When
+// x-orcacd is turned off for it, the file isn't read and the config manages
+// nothing: the settings keep their values and can be changed through the API.
+func ParseFor(app *models.Application, compose string) (*Config, error) {
+	if !Enabled(app) {
+		return &Config{ignored: true}, nil
+	}
+	return Parse(compose)
 }
 
 // parseBlock reads the top-level x-orcacd block.
@@ -128,6 +149,10 @@ func (c *Config) Apply(app *models.Application) []string {
 	if c.unreadable {
 		return nil
 	}
+	if c.ignored {
+		app.ManagedSettings = []string{}
+		return nil
+	}
 	var changed []string
 	for _, s := range settings {
 		before := s.get(app)
@@ -171,6 +196,7 @@ func CopySettings(dst, src *models.Application) {
 	}
 	dst.ManagedSettings = src.ManagedSettings
 	dst.ReleaseAgeServiceOverrides = src.ReleaseAgeServiceOverrides
+	dst.ComposeSettingsDisabled = src.ComposeSettingsDisabled
 }
 
 // ManagedChanges returns the settings managed by Git whose value differs

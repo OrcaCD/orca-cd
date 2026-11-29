@@ -105,8 +105,11 @@ type Application struct {
 	ReleaseAgeServiceOverrides map[string]int64 `gorm:"serializer:json;type:text;not null;default:'{}'"`
 	// ManagedSettings are the settings that come from x-orcacd in the compose
 	// file, which can't be changed through the API.
-	ManagedSettings []string       `gorm:"serializer:json;type:text;not null;default:'[]'"`
-	Notifications   []Notification `gorm:"many2many:application_notifications;"`
+	ManagedSettings []string `gorm:"serializer:json;type:text;not null;default:'[]'"`
+	// ComposeSettingsDisabled turns x-orcacd in the compose file off for the
+	// application.
+	ComposeSettingsDisabled bool           `gorm:"not null;default:false"`
+	Notifications           []Notification `gorm:"many2many:application_notifications;"`
 }
 
 // HealthGate returns how long a new deployment is watched before it counts as

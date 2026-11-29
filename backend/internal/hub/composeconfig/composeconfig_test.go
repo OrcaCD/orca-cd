@@ -471,3 +471,37 @@ func TestReleaseAgeChanged(t *testing.T) {
 		t.Error("ReleaseAgeChanged = true for columns without a release age")
 	}
 }
+
+func TestParseFor_Off(t *testing.T) {
+	const compose = "x-orcacd:\n  icon: rocket\n  sync: auto\n"
+	for name, setup := range map[string]func(app *models.Application){
+		"for the application": func(app *models.Application) { app.ComposeSettingsDisabled = true },
+		"for the hub": func(app *models.Application) {
+			Disabled = true
+			t.Cleanup(func() { Disabled = false })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app := defaultApplication()
+			app.DeleteOldImages = true
+			app.ManagedSettings = []string{SettingDeleteOldImages}
+			setup(&app)
+
+			cfg, err := ParseFor(&app, compose)
+			if err != nil {
+				t.Fatalf("expected an invalid x-orcacd to be ignored, got %v", err)
+			}
+			changed := cfg.Apply(&app)
+			if changed != nil || app.Icon != "box" || !app.DeleteOldImages || len(app.ManagedSettings) != 0 {
+				t.Errorf("expected the settings to be kept and released, got %+v, changed %v", app, changed)
+			}
+		})
+	}
+}
+
+func TestParseFor_On(t *testing.T) {
+	app := defaultApplication()
+	if _, err := ParseFor(&app, "x-orcacd:\n  sync: auto\n"); err == nil {
+		t.Error("expected an invalid x-orcacd to be rejected")
+	}
+}

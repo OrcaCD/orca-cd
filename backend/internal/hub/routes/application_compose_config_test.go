@@ -269,3 +269,95 @@ func TestUpdateServiceReleaseAgeHandler_ManagedService(t *testing.T) {
 		t.Errorf("managedSettings = %v", response.ManagedSettings)
 	}
 }
+
+func TestUpdateApplicationHandler_TurnsComposeSettingsOffAndOn(t *testing.T) {
+	setupTestDBWithApplications(t)
+	useComposeFile(t, composeWithConfig)
+	app := seedManagedApplication(t)
+
+	// Turning x-orcacd off releases its settings, which keep their values
+	// unless the request changes them.
+	w := invokeUpdateApplication(t, app, map[string]any{"composeSettingsEnabled": false, "deleteOldImages": false})
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var body applicationResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if body.ComposeSettingsEnabled || len(body.ManagedSettings) != 0 {
+		t.Errorf("expected x-orcacd to be off without managed settings, got %v and %v", body.ComposeSettingsEnabled, body.ManagedSettings)
+	}
+	if body.DeleteOldImages || body.Icon != "rocket" || !body.Rollback.Enabled {
+		t.Errorf("expected the settings to keep their values except deleteOldImages, got %+v", body)
+	}
+
+	// Leaving the field out keeps it off.
+	if w := invokeUpdateApplication(t, app, map[string]any{"deleteOldImages": false}); w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	if loaded := loadApplication(t, app.Id); !loaded.ComposeSettingsDisabled || len(loaded.ManagedSettings) != 0 {
+		t.Errorf("expected x-orcacd to stay off, got %+v", loaded)
+	}
+
+	// Turning it on applies the compose file again.
+	if w := invokeUpdateApplication(t, app, map[string]any{"composeSettingsEnabled": true}); w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	loaded := loadApplication(t, app.Id)
+	want := []string{composeconfig.SettingIcon, composeconfig.SettingDeleteOldImages, composeconfig.SettingRollbackEnabled}
+	if loaded.ComposeSettingsDisabled || !loaded.DeleteOldImages || !slices.Equal(loaded.ManagedSettings, want) {
+		t.Errorf("expected the settings of the compose file, got %+v", loaded)
+	}
+}
+
+func TestCreateApplicationHandler_ComposeSettingsOff(t *testing.T) {
+	setupTestDBWithApplications(t)
+	// An invalid x-orcacd doesn't matter when it is off.
+	useComposeFile(t, "x-orcacd:\n  icon: rocket\n  sync: auto\nservices: {}\n")
+	repo := seedTestRepository(t, "https://github.com/owner/repo-create-config-off")
+	agent := seedTestAgent(t, "agent-create-config-off")
+	body := validApplicationRequestBody(repo.Id, agent.Id)
+	body["composeSettingsEnabled"] = false
+
+	w := invokeCreateApplication(t, body)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", w.Code, w.Body.String())
+	}
+	var created applicationResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if created.ComposeSettingsEnabled || created.Icon == "rocket" || len(created.ManagedSettings) != 0 {
+		t.Errorf("expected x-orcacd to be ignored, got %+v", created)
+	}
+}
+
+func TestComposeSettingsDisabledByHub(t *testing.T) {
+	setupTestDBWithApplications(t)
+	useComposeFile(t, composeWithConfig)
+	app := seedManagedApplication(t)
+	composeconfig.Disabled = true
+	t.Cleanup(func() { composeconfig.Disabled = false })
+
+	w := invokeUpdateApplication(t, app, map[string]any{"deleteOldImages": false})
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var body applicationResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if !body.ComposeSettingsDisabledByHub || !body.ComposeSettingsEnabled || len(body.ManagedSettings) != 0 || body.DeleteOldImages {
+		t.Errorf("expected x-orcacd to be off for the hub while the application keeps it on, got %+v", body)
+	}
+}
+
+func loadApplication(t *testing.T, id string) models.Application {
+	t.Helper()
+	app, err := gorm.G[models.Application](db.DB).Where("id = ?", id).First(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app
+}

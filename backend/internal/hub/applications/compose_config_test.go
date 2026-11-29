@@ -310,3 +310,22 @@ func TestProcessSyncJob_ComposeConfig_ReleaseAgeRechecksWaitingImages(t *testing
 		}
 	}
 }
+
+func TestProcessSyncJob_ComposeConfig_OffKeepsSettings(t *testing.T) {
+	setupTestDB(t)
+	app := seedSyncedApp(t)
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Update(t.Context(), "compose_settings_disabled", true); err != nil {
+		t.Fatal(err)
+	}
+
+	stub := runComposeSync(t, app, "x-orcacd:\n  icon: rocket\n  sync: auto\n\n"+composeWithoutConfig)
+
+	if stub.called {
+		t.Error("expected no deployment when only x-orcacd changed")
+	}
+	updated := loadApp(t, app.Id)
+	if updated.Icon == "rocket" || len(updated.ManagedSettings) != 0 || updated.LastSyncError == nil || *updated.LastSyncError != "" {
+		t.Errorf("expected x-orcacd to be ignored, got %+v", updated)
+	}
+}

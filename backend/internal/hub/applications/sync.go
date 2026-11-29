@@ -79,7 +79,16 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		return
 	}
 
-	cfg, err := composeconfig.Parse(content)
+	// The settings are applied to their values now, not when the job was
+	// queued, so changes made through the API meanwhile are kept.
+	current, err := gorm.G[models.Application](db.DB).Where("id = ?", job.Application.Id).First(ctx)
+	if err != nil {
+		log.Error().Err(err).Str("applicationId", job.Application.Id).Msg("failed to load application during sync")
+		failSyncJob(job.Application, log)
+		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, "failed to load the application: "+err.Error(), log)
+		return
+	}
+	cfg, err := composeconfig.ParseFor(&current, content)
 	if err != nil {
 		message := "invalid " + composeconfig.Key + " in the compose file: " + err.Error()
 		log.Warn().Err(err).Str("applicationId", job.Application.Id).Msg("invalid compose settings during sync")
@@ -90,15 +99,6 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	}
 	rejectedConfigs.set(job.Application.Id, "")
 
-	// The settings are applied to their values now, not when the job was
-	// queued, so changes made through the API meanwhile are kept.
-	current, err := gorm.G[models.Application](db.DB).Where("id = ?", job.Application.Id).First(ctx)
-	if err != nil {
-		log.Error().Err(err).Str("applicationId", job.Application.Id).Msg("failed to load application during sync")
-		failSyncJob(job.Application, log)
-		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, "failed to load the application: "+err.Error(), log)
-		return
-	}
 	composeconfig.CopySettings(&job.Application, &current)
 	// Another job may have deployed meanwhile, so the deployed state is also
 	// taken from the stored application.

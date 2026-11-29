@@ -52,6 +52,10 @@
           "commit": {
             "type": "string"
           },
+          "disableComposeSettings": {
+            "description": "Whether x-orcacd in compose files is turned off for every application",
+            "type": "boolean"
+          },
           "disableLocalAuth": {
             "description": "Whether login with a password or passkey is disabled",
             "type": "boolean"
@@ -87,6 +91,7 @@
           "allowedIps",
           "appUrl",
           "disableLocalAuth",
+          "disableComposeSettings",
           "version",
           "commit",
           "buildDate"
@@ -674,6 +679,14 @@
           "composeFile": {
             "type": "string"
           },
+          "composeSettingsDisabledByHub": {
+            "description": "x-orcacd is turned off for every application by DISABLE_COMPOSE_SETTINGS on the hub",
+            "type": "boolean"
+          },
+          "composeSettingsEnabled": {
+            "description": "Whether x-orcacd in the compose file applies to the application",
+            "type": "boolean"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -828,7 +841,9 @@
           "releaseAge",
           "imageWebhookEnabled",
           "warnings",
-          "managedSettings"
+          "managedSettings",
+          "composeSettingsEnabled",
+          "composeSettingsDisabledByHub"
         ],
         "type": "object"
       },
@@ -1372,6 +1387,10 @@
           "branch": {
             "minLength": 1,
             "type": "string"
+          },
+          "composeSettingsEnabled": {
+            "description": "Whether x-orcacd in the compose file applies to the application. Leave it out to keep it, it is on for a new application.",
+            "type": "boolean"
           },
           "deleteOldImages": {
             "type": "boolean"
@@ -3564,6 +3583,10 @@
           "branch": {
             "minLength": 1,
             "type": "string"
+          },
+          "composeSettingsEnabled": {
+            "description": "Whether x-orcacd in the compose file applies to the application. Leave it out to keep it, it is on for a new application.",
+            "type": "boolean"
           },
           "deleteOldImages": {
             "type": "boolean"

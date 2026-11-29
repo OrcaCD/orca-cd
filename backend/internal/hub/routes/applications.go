@@ -56,6 +56,7 @@ type createApplicationRequest struct {
 	ImagePollEnabled         bool   `json:"imagePollEnabled"`
 	ImagePollIntervalSeconds int64  `json:"imagePollIntervalSeconds" doc:"At least 60 when image polling is enabled, at most 30 days"`
 	DeleteOldImages          bool   `json:"deleteOldImages"`
+	ComposeSettingsEnabled   *bool  `json:"composeSettingsEnabled,omitempty" doc:"Whether x-orcacd in the compose file applies to the application. Leave it out to keep it, it is on for a new application."`
 }
 
 type updateApplicationRequest struct {
@@ -68,6 +69,7 @@ type updateApplicationRequest struct {
 	ImagePollEnabled         bool   `json:"imagePollEnabled"`
 	ImagePollIntervalSeconds int64  `json:"imagePollIntervalSeconds" doc:"At least 60 when image polling is enabled, at most 30 days"`
 	DeleteOldImages          bool   `json:"deleteOldImages"`
+	ComposeSettingsEnabled   *bool  `json:"composeSettingsEnabled,omitempty" doc:"Whether x-orcacd in the compose file applies to the application. Leave it out to keep it, it is on for a new application."`
 }
 
 type applicationListResponse struct {
@@ -126,6 +128,9 @@ type applicationResponse struct {
 	ImageWebhookUrl          *string                   `json:"imageWebhookUrl,omitempty"`
 	Warnings                 []composewarnings.Warning `json:"warnings" required:"true" doc:"Problems found in the compose file"`
 	ManagedSettings          []string                  `json:"managedSettings" required:"true" nullable:"false" doc:"Settings that come from x-orcacd in the compose file, by field path like rollback.enabled. They can't be changed through the API."`
+	ComposeSettingsEnabled   bool                      `json:"composeSettingsEnabled" required:"true" doc:"Whether x-orcacd in the compose file applies to the application"`
+	// ComposeSettingsDisabledByHub means x-orcacd is off for every application.
+	ComposeSettingsDisabledByHub bool `json:"composeSettingsDisabledByHub" required:"true" doc:"x-orcacd is turned off for every application by DISABLE_COMPOSE_SETTINGS on the hub"`
 }
 
 type rollbackSettingsResponse struct {
@@ -240,7 +245,8 @@ var CreateApplicationHandler = restapi.Handler(huma.Operation{
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := parseComposeConfig(composeFile)
+	composeSettingsDisabled := req.ComposeSettingsEnabled != nil && !*req.ComposeSettingsEnabled
+	cfg, err := parseComposeConfig(&models.Application{ComposeSettingsDisabled: composeSettingsDisabled}, composeFile)
 	if err != nil {
 		return nil, err
 	}
@@ -264,6 +270,7 @@ var CreateApplicationHandler = restapi.Handler(huma.Operation{
 		ImagePollEnabled:         req.ImagePollEnabled,
 		ImagePollIntervalSeconds: req.ImagePollIntervalSeconds,
 		DeleteOldImages:          req.DeleteOldImages,
+		ComposeSettingsDisabled:  composeSettingsDisabled,
 	}
 	cfg.Apply(&application)
 
@@ -349,8 +356,14 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	requested.ImagePollEnabled = req.ImagePollEnabled
 	requested.ImagePollIntervalSeconds = req.ImagePollIntervalSeconds
 	requested.DeleteOldImages = req.DeleteOldImages
-	if err := checkUnmanaged(&application, &requested); err != nil {
-		return nil, err
+	if req.ComposeSettingsEnabled != nil {
+		requested.ComposeSettingsDisabled = !*req.ComposeSettingsEnabled
+	}
+	// Turning x-orcacd off releases its settings, so they can change with it.
+	if composeconfig.Enabled(&requested) {
+		if err := checkUnmanaged(&application, &requested); err != nil {
+			return nil, err
+		}
 	}
 
 	// Only a new source needs read access, so the settings of an application
@@ -396,7 +409,7 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := parseComposeConfig(composeFile)
+	cfg, err := parseComposeConfig(&requested, composeFile)
 	if err != nil {
 		return nil, err
 	}
@@ -440,6 +453,7 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	application.ImagePollEnabled = req.ImagePollEnabled
 	application.ImagePollIntervalSeconds = req.ImagePollIntervalSeconds
 	application.DeleteOldImages = req.DeleteOldImages
+	application.ComposeSettingsDisabled = requested.ComposeSettingsDisabled
 	settingColumns := cfg.Apply(&application)
 
 	// The other settings have their own endpoints, so they are only saved
@@ -484,10 +498,10 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	return &applicationOutput{Body: toApplicationResponse(&updatedApplication)}, nil
 })
 
-// parseComposeConfig reads x-orcacd of a compose file, answering 422 when it
-// is invalid.
-func parseComposeConfig(composeFile string) (*composeconfig.Config, error) {
-	cfg, err := composeconfig.Parse(composeFile)
+// parseComposeConfig reads x-orcacd of the compose file of an application,
+// answering 422 when it is invalid.
+func parseComposeConfig(app *models.Application, composeFile string) (*composeconfig.Config, error) {
+	cfg, err := composeconfig.ParseFor(app, composeFile)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity("invalid " + composeconfig.Key + " in the compose file: " + err.Error())
 	}
@@ -778,6 +792,9 @@ func toApplicationResponse(app *models.Application) applicationResponse {
 		ImageWebhookEnabled: app.ImageWebhookSecret != nil,
 		Warnings:            warnings,
 		ManagedSettings:     nonNil(app.ManagedSettings),
+
+		ComposeSettingsEnabled:       !app.ComposeSettingsDisabled,
+		ComposeSettingsDisabledByHub: composeconfig.Disabled,
 	}
 	if app.ImageWebhookSecret != nil {
 		webhookUrl := fmt.Sprintf("%s/api/v1/webhooks/images/%s", appUrl, app.Id)
