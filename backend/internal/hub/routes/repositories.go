@@ -588,6 +588,36 @@ var ListRepositoryTreeHandler = restapi.Handler(huma.Operation{
 	return &struct{ Body []repositories.TreeEntry }{Body: entries}, nil
 })
 
+var ListRepositoryWorkflowsHandler = restapi.Handler(huma.Operation{
+	OperationID: "list-repository-workflows",
+	Method:      http.MethodGet,
+	Path:        "/repositories/{id}/workflows",
+	Summary:     "List the workflow files of a repository",
+	Description: "Lists the names of the GitHub Actions workflow files on the default branch, such as `deploy.yml`. " +
+		"Only GitHub repositories are supported. Asks the Git provider, which answers 422 with the provider's error when it fails. " +
+		requires(models.ResourceRepository, models.ActionRead),
+	Tags:     []string{tagRepositories},
+	Security: restapi.Authenticated,
+	Errors:   []int{http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusForbidden},
+}, func(ctx context.Context, input *idInput) (*struct{ Body []string }, error) {
+	repo, provider, err := resolveRepository(ctx, input.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	lister, ok := provider.(repositories.WorkflowLister)
+	if !ok {
+		return nil, huma.Error400BadRequest("workflows are not supported for this repository provider")
+	}
+
+	files, err := lister.ListWorkflowFiles(ctx, &repo)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	}
+
+	return &struct{ Body []string }{Body: files}, nil
+})
+
 var DeleteRepositoryHandler = restapi.Handler(huma.Operation{
 	OperationID: "delete-repository",
 	Method:      http.MethodDelete,

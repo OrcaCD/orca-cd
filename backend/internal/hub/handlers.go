@@ -174,6 +174,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			protected.PUT("/repositories/:id", repo(models.ActionUpdate), routes.UpdateRepositoryHandler)
 			protected.GET("/repositories/:id/branches", repo(models.ActionRead), routes.ListRepositoryBranchesHandler)
 			protected.GET("/repositories/:id/tree", repo(models.ActionRead), routes.ListRepositoryTreeHandler)
+			protected.GET("/repositories/:id/workflows", repo(models.ActionRead), routes.ListRepositoryWorkflowsHandler)
 			protected.POST("/repositories/:id/sync", repo(models.ActionSync), routes.SyncRepositoryHandler)
 
 			agent := func(action models.PermissionAction) gin.HandlerFunc {
