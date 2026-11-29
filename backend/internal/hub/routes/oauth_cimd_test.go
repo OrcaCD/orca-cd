@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -100,9 +101,18 @@ func TestValidateOAuthClientMetadataURL(t *testing.T) {
 		{"https://app.example/a/%2e%2e/client", false},
 		{"https:app.example/client", false},
 		{"https://app.example/" + strings.Repeat("a", maxOAuthClientMetadataURLLength), false},
-		// The hub itself
+		// The hub itself, on any port and with a trailing dot
 		{testOAuthIssuer + "/client", false},
 		{"https://HUB.example.com/client", false},
+		{"https://hub.example.com:443/client", false},
+		{"https://hub.example.com./client", false},
+		{"https://hub.example.com.:443/client", false},
+		// Another service on the same host
+		{"https://hub.example.com:8443/client", true},
+		// Unicode hosts could pass for others on the consent page
+		{"https://сlaude.ai/client", false},
+		{"https://%D1%81laude.ai/client", false},
+		{"https://xn--laude-2we.ai/client", true},
 	}
 	for _, tt := range tests {
 		if err := validateOAuthClientMetadataURL(tt.clientId); (err == nil) != tt.valid {
@@ -281,6 +291,82 @@ func TestFetchOAuthClientMetadata(t *testing.T) {
 			t.Errorf("fetch error = %v", err)
 		}
 	})
+}
+
+// A document that was valid covers any failure to fetch it again, while one
+// the site serves invalid replaces it.
+func TestFetchOAuthClientMetadata_FallsBackOnFailedFetches(t *testing.T) {
+	setupOAuthTest(t)
+	current := time.Now()
+	oauthNow = func() time.Time { return current }
+
+	t.Run("refused connection", func(t *testing.T) {
+		server := newClientMetadataServer(t)
+		clientId := server.serve("/client", validClientMetadata())
+		if _, err := fetchOAuthClientMetadata(t.Context(), clientId); err != nil {
+			t.Fatal(err)
+		}
+		server.Close()
+		current = current.Add(oauthClientMetadataDefaultCache + time.Minute)
+		if client, err := fetchOAuthClientMetadata(t.Context(), clientId); err != nil || client.Name != "Claude Code" {
+			t.Errorf("expected the cached document, got %+v, %v", client, err)
+		}
+		if oauthClientMetadataCache.get(clientId) == nil {
+			t.Error("the cached document was dropped")
+		}
+	})
+
+	t.Run("cancelled request", func(t *testing.T) {
+		server := newClientMetadataServer(t)
+		clientId := server.serve("/client", validClientMetadata())
+		if _, err := fetchOAuthClientMetadata(t.Context(), clientId); err != nil {
+			t.Fatal(err)
+		}
+		current = current.Add(oauthClientMetadataDefaultCache + time.Minute)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := fetchOAuthClientMetadata(ctx, clientId); err != nil {
+			t.Errorf("expected the cached document, got %v", err)
+		}
+		if oauthClientMetadataCache.get(clientId) == nil {
+			t.Error("the cached document was dropped")
+		}
+	})
+}
+
+func TestClientMetadataCache_EvictsTheOldestWhenFull(t *testing.T) {
+	current := time.Now()
+	oauthNow = func() time.Time { return current }
+	t.Cleanup(func() { oauthNow = time.Now })
+	cache := clientMetadataCache{entries: map[string]*cachedClientMetadata{}}
+	entry := func(name string) *cachedClientMetadata {
+		return &cachedClientMetadata{client: &oauthClient{Name: name}, fetchedAt: current, freshUntil: current.Add(oauthClientMetadataMaxCache)}
+	}
+	for i := range maxOAuthClientMetadataCached {
+		cache.set(fmt.Sprintf("https://app.example/%d", i), entry("old"))
+		current = current.Add(time.Second)
+	}
+
+	// A cached document is still updated, without evicting another one.
+	cache.set("https://app.example/0", entry("updated"))
+	if got := cache.get("https://app.example/0"); got == nil || got.client.Name != "updated" {
+		t.Errorf("the cached document wasn't updated: %+v", got)
+	}
+	if len(cache.entries) != maxOAuthClientMetadataCached {
+		t.Errorf("cache has %d entries, want %d", len(cache.entries), maxOAuthClientMetadataCached)
+	}
+
+	// A new one takes the place of the one fetched longest ago, which is 1 now.
+	cache.set("https://app.example/new", entry("new"))
+	if cache.get("https://app.example/new") == nil {
+		t.Error("the new document wasn't cached")
+	}
+	if cache.get("https://app.example/1") != nil {
+		t.Error("the oldest document wasn't evicted")
+	}
+	if len(cache.entries) != maxOAuthClientMetadataCached {
+		t.Errorf("cache has %d entries, want %d", len(cache.entries), maxOAuthClientMetadataCached)
+	}
 }
 
 // The real client refuses local addresses, so a user can't make the hub

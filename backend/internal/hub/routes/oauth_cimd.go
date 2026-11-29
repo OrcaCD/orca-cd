@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/utils"
 	"github.com/OrcaCD/orca-cd/internal/shared/httpclient"
@@ -107,6 +108,12 @@ func validateOAuthClientMetadataURL(clientId string) error {
 	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.Host == "" {
 		return invalid("must be an https URL")
 	}
+	// The consent page shows the host, where a Unicode one could pass for
+	// another (сlaude.ai with a Cyrillic с). The parsed host is unescaped, so
+	// this covers percent-encoded ones too. Punycode stays as it is.
+	if strings.ContainsFunc(u.Host, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return invalid("must have an ASCII host, use the punycode form")
+	}
 	if u.User != nil {
 		return invalid("must not contain a user name or password")
 	}
@@ -120,10 +127,20 @@ func validateOAuthClientMetadataURL(clientId string) error {
 	}
 	// The hub would fetch from itself, and a client could pose as the hub
 	// (draft section 10.1).
-	if issuer, err := url.Parse(oauthIssuer); err == nil && strings.EqualFold(u.Host, issuer.Host) {
+	if issuer, err := url.Parse(oauthIssuer); err == nil && normalizedHostPort(u) == normalizedHostPort(issuer) {
 		return invalid("must not be on the OrcaCD hub")
 	}
 	return nil
+}
+
+// normalizedHostPort returns the host of a URL in a form that is the same for
+// every spelling of it: lower case, without a trailing dot and with the port.
+func normalizedHostPort(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return net.JoinHostPort(strings.TrimSuffix(strings.ToLower(u.Hostname()), "."), port)
 }
 
 // oauthClientMetadataDocument holds the fields of a document the hub uses or
@@ -205,18 +222,24 @@ func (s *clientMetadataCache) get(clientId string) *cachedClientMetadata {
 	return s.entries[clientId]
 }
 
+// set caches a document. When the cache is full, the documents that are too
+// old to use are dropped, and then the one fetched longest ago.
 func (s *clientMetadataCache) set(clientId string, entry *cachedClientMetadata) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.entries) >= maxOAuthClientMetadataCached {
+	if _, ok := s.entries[clientId]; !ok && len(s.entries) >= maxOAuthClientMetadataCached {
 		now := oauthNow()
+		oldest := ""
 		for key, existing := range s.entries {
-			if now.Sub(existing.fetchedAt) > oauthClientMetadataMaxStale {
+			switch {
+			case now.Sub(existing.fetchedAt) > oauthClientMetadataMaxStale:
 				delete(s.entries, key)
+			case oldest == "" || existing.fetchedAt.Before(s.entries[oldest].fetchedAt):
+				oldest = key
 			}
 		}
 		if len(s.entries) >= maxOAuthClientMetadataCached {
-			return
+			delete(s.entries, oldest)
 		}
 	}
 	s.entries[clientId] = entry
@@ -242,17 +265,19 @@ func fetchOAuthClientMetadata(ctx context.Context, clientId string) (*oauthClien
 	}
 
 	client, cacheFor, err := downloadOAuthClientMetadata(ctx, clientId)
-	if err != nil {
-		if transient, ok := errors.AsType[*transientClientMetadataError](err); ok {
-			if cached != nil && now.Sub(cached.fetchedAt) < oauthClientMetadataMaxStale {
-				return cached.client, nil
-			}
-			utils.Log.Warn().Err(transient.err).Str("client_id", clientId).Msg("Failed to fetch the metadata document of an OAuth client")
-			return nil, errOAuthClientMetadataUnavailable
-		}
-		// The document was fetched and is invalid, so the cached one is gone too.
+	if errors.Is(err, errOAuthClientMetadataInvalid) {
+		// The site served an invalid document, so the cached one is gone too.
 		oauthClientMetadataCache.delete(clientId)
 		return nil, err
+	}
+	if err != nil {
+		// The document couldn't be fetched, which may pass: the site is down,
+		// refuses connections, or the user closed the page.
+		if cached != nil && now.Sub(cached.fetchedAt) < oauthClientMetadataMaxStale {
+			return cached.client, nil
+		}
+		utils.Log.Warn().Err(err).Str("client_id", clientId).Msg("Failed to fetch the metadata document of an OAuth client")
+		return nil, errOAuthClientMetadataUnavailable
 	}
 	if cacheFor > 0 {
 		oauthClientMetadataCache.set(clientId, &cachedClientMetadata{client: client, fetchedAt: now, freshUntil: now.Add(cacheFor)})
@@ -262,16 +287,9 @@ func fetchOAuthClientMetadata(ctx context.Context, clientId string) (*oauthClien
 	return client, nil
 }
 
-// transientClientMetadataError is a failure to fetch a document that may pass,
-// like a timeout. A cached document is used instead for a while.
-type transientClientMetadataError struct {
-	err error
-}
-
-func (e *transientClientMetadataError) Error() string {
-	return e.err.Error()
-}
-
+// downloadOAuthClientMetadata fetches a document. Its errors wrap
+// errOAuthClientMetadataInvalid when the site answered with an invalid one,
+// other errors are failures to fetch it.
 func downloadOAuthClientMetadata(ctx context.Context, clientId string) (*oauthClient, time.Duration, error) {
 	req, err := httpclient.NewRequest(ctx, http.MethodGet, clientId, nil)
 	if err != nil {
@@ -280,21 +298,14 @@ func downloadOAuthClientMetadata(ctx context.Context, clientId string) (*oauthCl
 	req.Header.Set("Accept", "application/json")
 	resp, err := oauthClientMetadataHTTPClient.Do(req)
 	if err != nil {
-		// Refused addresses are not transient, a timeout or a DNS error may be.
-		var netErr net.Error
-		var dnsErr *net.DNSError
-		if (errors.As(err, &netErr) && netErr.Timeout()) || (errors.As(err, &dnsErr) && dnsErr.IsTemporary) {
-			return nil, 0, &transientClientMetadataError{err: err}
-		}
-		utils.Log.Warn().Err(err).Str("client_id", clientId).Msg("Failed to fetch the metadata document of an OAuth client")
-		return nil, 0, errOAuthClientMetadataUnavailable
+		return nil, 0, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	switch {
 	case resp.StatusCode == http.StatusOK:
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError:
-		return nil, 0, &transientClientMetadataError{err: fmt.Errorf("status %d", resp.StatusCode)}
+		return nil, 0, fmt.Errorf("status %d", resp.StatusCode)
 	default:
 		// Including redirects, which the hub doesn't follow.
 		return nil, 0, fmt.Errorf("%w: it was served with status %d instead of 200", errOAuthClientMetadataInvalid, resp.StatusCode)
@@ -305,7 +316,7 @@ func downloadOAuthClientMetadata(ctx context.Context, clientId string) (*oauthCl
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxOAuthClientMetadataBytes+1))
 	if err != nil {
-		return nil, 0, &transientClientMetadataError{err: err}
+		return nil, 0, err
 	}
 	if len(body) > maxOAuthClientMetadataBytes {
 		return nil, 0, fmt.Errorf("%w: it is larger than %d bytes", errOAuthClientMetadataInvalid, maxOAuthClientMetadataBytes)
