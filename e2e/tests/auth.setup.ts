@@ -20,6 +20,12 @@ setup("Authenticate", async ({ page }) => {
 	await expect(page.getByText("invalid setup code")).toBeVisible();
 	await expect(setupCodeInput).toBeVisible();
 
+	await page.goto("about:blank");
+	await page.goto("/register#setup-code=AAAA-BBBB-CCCC-DDDD");
+	await expect(page.getByText("invalid setup code")).toBeVisible();
+	expect(new URL(page.url()).hash).toBe("");
+	await expect(page.getByRole("button", { name: "Next" })).toBeEnabled();
+
 	await setupCodeInput.fill(setupCode);
 	await page.locator("form button[type='submit']").click();
 	await expect(page.getByRole("textbox", { name: "name" })).toBeVisible();
