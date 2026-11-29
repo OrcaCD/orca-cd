@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import { test, expect, request, type Page } from "@playwright/test";
 import { ADMIN_ROLE_ID, APP_URL } from "./const.ts";
 import { deleteApiTokens, listApiTokens } from "./helpers/api-tokens.ts";
@@ -36,7 +36,7 @@ async function registerClient(): Promise<OAuthClient> {
 		baseURL: APP_URL,
 		storageState: { cookies: [], origins: [] },
 		// Registering is rate limited per client IP
-		extraHTTPHeaders: { "X-Forwarded-For": `198.18.${randomByte()}.${1 + (randomByte() % 254)}` },
+		extraHTTPHeaders: { "X-Forwarded-For": `198.18.${randomInt(256)}.${randomInt(1, 255)}` },
 	});
 	try {
 		const response = await context.post("/api/v1/oauth/register", {
@@ -48,10 +48,6 @@ async function registerClient(): Promise<OAuthClient> {
 	} finally {
 		await context.dispose();
 	}
-}
-
-function randomByte() {
-	return randomBytes(1)[0];
 }
 
 function authorizePath(client: OAuthClient, scope = "application:read agent:read") {
