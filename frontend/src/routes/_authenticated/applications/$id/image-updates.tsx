@@ -169,9 +169,10 @@ function ImageUpdatesPage() {
 												}
 												onUpdated={(updated) => mutateApplication(updated, { revalidate: false })}
 											/>
-											{isManaged(application, `releaseAge.serviceOverrides.${image.service}`) && (
-												<ManagedSettingHint />
-											)}
+											{image.ageSource !== "label" &&
+												isManaged(application, `releaseAge.serviceOverrides.${image.service}`) && (
+													<ManagedSettingHint />
+												)}
 										</TableCell>
 									</TableRow>
 								))}
