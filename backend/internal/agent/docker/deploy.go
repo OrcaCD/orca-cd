@@ -175,11 +175,14 @@ func (c *Client) DeployWithWarnings(ctx context.Context, req DeployRequest) (_ [
 		}
 		manifest = filesUpdate.current
 	}
+	// A failed Compose-only update keeps the same on-disk state as a
+	// deployment without additional files.
+	bundleChanged := filesUpdate != nil && filesUpdate.manifestChanged
 	previousComposeFile, hadPreviousComposeFile := readDeploymentFile(applicationDir, composeFileName)
 	if err := writeFileAtomic(composePath, []byte(req.ComposeFile)); err != nil {
 		return nil, fmt.Errorf("write compose file: %w", err)
 	}
-	if filesUpdate != nil {
+	if bundleChanged {
 		defer func() {
 			if deployErr != nil {
 				c.restoreComposeFile(composePath, previousComposeFile, hadPreviousComposeFile)
@@ -189,7 +192,7 @@ func (c *Client) DeployWithWarnings(ctx context.Context, req DeployRequest) (_ [
 
 	project, err := loadProject(ctx, c.compose, composeProjectLoadOptions(projectName, composePath, applicationDir, cli.WithoutEnvironmentResolution))
 	if err != nil {
-		if filesUpdate == nil {
+		if !bundleChanged {
 			c.restoreComposeFile(composePath, previousComposeFile, hadPreviousComposeFile)
 		}
 		err = fmt.Errorf("load compose project: %w", err)
@@ -201,12 +204,16 @@ func (c *Client) DeployWithWarnings(ctx context.Context, req DeployRequest) (_ [
 	// Analyze before resolveEnvFiles, which returns a nil project on error.
 	warnings := analyzeComposeWarnings(project)
 	if err = c.enforceDeployPolicy(req.ApplicationID, project, applicationDir); err == nil {
-		project, err = resolveEnvFiles(applicationDir, project)
+		var envFileChanges *deploymentFilesUpdate
+		if bundleChanged {
+			envFileChanges = filesUpdate
+		}
+		project, err = resolveEnvFiles(applicationDir, project, envFileChanges)
 	}
 	if err != nil {
 		// Image pulls redeploy the compose file on disk, so a rejected file must
 		// not stay there.
-		if filesUpdate == nil {
+		if !bundleChanged {
 			c.restoreComposeFile(composePath, previousComposeFile, hadPreviousComposeFile)
 		}
 		return warnings, err
@@ -220,7 +227,7 @@ func (c *Client) DeployWithWarnings(ctx context.Context, req DeployRequest) (_ [
 	pinServiceImages(project, pins)
 	applyOrcaLabels(project, req.ApplicationID)
 	applyDeploymentFilesLabel(project, manifest.Revision)
-	if filesUpdate != nil {
+	if bundleChanged {
 		previous, existed := readDeploymentFile(applicationDir, overrideFileName)
 		defer func() {
 			if deployErr != nil {

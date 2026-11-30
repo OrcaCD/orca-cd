@@ -625,6 +625,11 @@ func TestRemove_DownsProjectAndRemovesDir(t *testing.T) {
 	if err := os.MkdirAll(appDir, 0o750); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
+	if err := storeDeploymentFilesManifest(appDir, deploymentFilesManifest{
+		Paths: []string{"app.conf"}, Revision: "deployed-files",
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := c.Remove(t.Context(), DeleteRequest{ApplicationID: "app-1", ApplicationName: "billing"}); err != nil {
 		t.Fatalf("Remove: %v", err)
@@ -638,6 +643,10 @@ func TestRemove_DownsProjectAndRemovesDir(t *testing.T) {
 	}
 	if _, err := os.Stat(appDir); !os.IsNotExist(err) {
 		t.Fatalf("expected deployment directory to be removed, stat err = %v", err)
+	}
+	manifest, err := loadDeploymentFilesManifest(appDir)
+	if err != nil || len(manifest.Paths) != 0 || manifest.Revision != "" {
+		t.Fatalf("manifest after removal = %+v, error %v", manifest, err)
 	}
 }
 
@@ -1170,13 +1179,32 @@ func TestDeploySyncsAdditionalFiles(t *testing.T) {
 		t.Fatalf("local deploy: revision %q, error %v", revision, err)
 	}
 
+	reject = true
+	req.ComposeFile = "services:\n  app:\n    image: alpine:edge\n"
+	req.AdditionalFiles = map[string][]byte{"config/nginx.conf": []byte(expected)}
+	if err := c.Deploy(t.Context(), req); err == nil {
+		t.Fatal("expected the Compose-only update to fail")
+	}
+	if got := readTestFile(t, filepath.Join(dir, composeFileName)); got != req.ComposeFile {
+		t.Fatalf("after failed Compose-only update the file should retain the sent Compose: %q", got)
+	}
+	previousCompose := req.ComposeFile
+	previousOverride := readTestFile(t, filepath.Join(dir, overrideFileName))
+
 	expected, reject = "second", true
+	req.ComposeFile = "services:\n  app:\n    image: alpine:3.22\n"
 	req.AdditionalFiles = map[string][]byte{"config/nginx.conf": []byte(expected)}
 	if err := c.Deploy(t.Context(), req); err == nil {
 		t.Fatal("expected the deployment to fail")
 	}
 	if got, err := readFile(); got != "first" || err != nil {
 		t.Fatalf("file after failed deployment = %q, %v", got, err)
+	}
+	if got := readTestFile(t, filepath.Join(dir, composeFileName)); got != previousCompose {
+		t.Fatalf("Compose was not restored: %q", got)
+	}
+	if got := readTestFile(t, filepath.Join(dir, overrideFileName)); got != previousOverride {
+		t.Fatalf("Compose override was not restored: %q", got)
 	}
 
 	reject = false
@@ -1192,6 +1220,51 @@ func TestDeploySyncsAdditionalFiles(t *testing.T) {
 	manifest, err := loadDeploymentFilesManifest(dir)
 	if err != nil || len(manifest.Paths) != 0 {
 		t.Fatalf("manifest after deselection = %+v, %v", manifest, err)
+	}
+}
+
+func TestDeployRestoresManagedFileAfterCreatingEnvPlaceholder(t *testing.T) {
+	c := newTestClient(t)
+	c.deploymentsDir = t.TempDir()
+	dir := filepath.Join(c.deploymentsDir, "billing")
+	originalLoad, originalUp := loadProject, upProject
+	t.Cleanup(func() { loadProject, upProject = originalLoad, originalUp })
+	changingPath := false
+	loadProject = func(_ context.Context, _ api.Compose, opts api.ProjectLoadOptions) (*composetypes.Project, error) {
+		service := composetypes.ServiceConfig{Image: "alpine"}
+		if changingPath {
+			service.EnvFiles = []composetypes.EnvFile{{
+				Path: filepath.Join(dir, "config", "env", "app.env"), Required: true,
+			}}
+		}
+		return &composetypes.Project{
+			Name: opts.ProjectName, Services: composetypes.Services{"app": service},
+		}, nil
+	}
+	upProject = func(context.Context, api.Compose, *composetypes.Project, api.UpOptions) error {
+		if changingPath {
+			if got := readTestFile(t, filepath.Join(dir, "config", "env", "app.env")); got != "" {
+				t.Fatalf("generated env file is not empty: %q", got)
+			}
+			return errors.New("compose rejected deployment")
+		}
+		return nil
+	}
+	req := DeployRequest{
+		ApplicationID: "app-1", ApplicationName: "billing",
+		ComposeFile:     "services:\n  app:\n    image: alpine\n",
+		AdditionalFiles: map[string][]byte{"config": []byte("previous config")},
+	}
+	if err := c.Deploy(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	changingPath = true
+	req.AdditionalFiles = map[string][]byte{"config/app.conf": []byte("new config")}
+	if err := c.Deploy(t.Context(), req); err == nil || err.Error() != "compose up: compose rejected deployment" {
+		t.Fatalf("deploy error = %v", err)
+	}
+	if got := readTestFile(t, filepath.Join(dir, "config")); got != "previous config" {
+		t.Fatalf("restored config = %q", got)
 	}
 }
 

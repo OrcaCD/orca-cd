@@ -52,7 +52,11 @@ func writeFileAtomic(path string, data []byte) error {
 }
 
 func writeRootFileAtomic(root *os.Root, name string, data []byte) error {
-	return writeRootFileAtomicWithMode(root, name, data, 0o600)
+	mode := os.FileMode(0o600)
+	if info, err := root.Lstat(filepath.FromSlash(name)); err == nil && info.Mode().IsRegular() {
+		mode = info.Mode().Perm()
+	}
+	return writeRootFileAtomicWithMode(root, name, data, mode)
 }
 
 func writeRootFileAtomicWithMode(root *os.Root, name string, data []byte, mode os.FileMode) error {
@@ -64,13 +68,10 @@ func writeRootFileAtomicWithMode(root *os.Root, name string, data []byte, mode o
 		}
 	}
 
-	fileMode := mode
 	info, err := root.Lstat(name)
 	switch {
 	case err == nil && info.Mode()&os.ModeSymlink != 0:
 		return fmt.Errorf("%s is a symlink, which can not be edited", filepath.ToSlash(name))
-	case err == nil && info.Mode().IsRegular():
-		fileMode = info.Mode().Perm()
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
@@ -87,7 +88,7 @@ func writeRootFileAtomicWithMode(root *os.Root, name string, data []byte, mode o
 	}
 	defer func() { _ = root.Remove(tmpName) }()
 
-	if err := tmp.Chmod(fileMode); err != nil {
+	if err := tmp.Chmod(mode); err != nil {
 		_ = tmp.Close()
 		return err
 	}
