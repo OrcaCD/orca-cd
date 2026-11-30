@@ -20,8 +20,9 @@ interface ApiApplication {
 	commit: string;
 	lastSyncError?: string;
 	deleteOldImages: boolean;
-	rollback: { enabled: boolean; healthTimeoutSeconds: number };
+	rollback: { enabled: boolean; onDeployFailure: boolean; healthTimeoutSeconds: number };
 	managedSettings: string[];
+	composeSettingsEnabled: boolean;
 }
 
 async function getApplication(page: Page) {
@@ -91,6 +92,43 @@ test.describe("Settings from the compose file", () => {
 		});
 		expect(update.status).toBe(409);
 		expect(update.body.error).toContain("rollback.enabled");
+	});
+
+	test("save next to editable settings and can be turned off", async ({ page }) => {
+		await gotoApp(page, `/applications/${appId}/settings/rollback`);
+		const deployFails = page.getByRole("checkbox", { name: "Deploy fails" });
+		await deployFails.click();
+		await expect(deployFails).not.toBeChecked();
+		await page.getByRole("button", { name: "Save Changes" }).click();
+		await expect
+			.poll(async () => (await getApplication(page)).rollback)
+			.toMatchObject({ enabled: true, onDeployFailure: false, healthTimeoutSeconds: 120 });
+
+		await gotoApp(page, `/applications/${appId}/settings/general`);
+		const composeSettings = page.getByRole("switch", { name: /Settings from the compose file/ });
+		await expect(composeSettings).toBeChecked();
+		await composeSettings.click();
+		await page.getByRole("button", { name: "Save Changes" }).click();
+		// The settings keep their values, but can be changed in the UI again.
+		await expect.poll(async () => (await getApplication(page)).composeSettingsEnabled).toBe(false);
+		expect(await getApplication(page)).toMatchObject({
+			deleteOldImages: true,
+			rollback: { enabled: true, healthTimeoutSeconds: 120 },
+			managedSettings: [],
+		});
+		await expect(page.getByRole("switch", { name: /Delete old images/ })).toBeEnabled();
+
+		await gotoApp(page, `/applications/${appId}/settings/rollback`);
+		await expect(page.getByRole("switch", { name: "Automatic rollback" })).toBeEnabled();
+		await expect(page.getByText("Set in the compose file with")).toHaveCount(0);
+
+		await gotoApp(page, `/applications/${appId}/settings/general`);
+		await composeSettings.click();
+		await page.getByRole("button", { name: "Save Changes" }).click();
+		await expect
+			.poll(async () => (await getApplication(page)).managedSettings)
+			.toEqual(["deleteOldImages", "rollback.enabled", "rollback.healthTimeoutSeconds"]);
+		await expect(page.getByRole("switch", { name: /Delete old images/ })).toBeDisabled();
 	});
 
 	test("change on sync, and an invalid value fails the sync", async ({ page }) => {
