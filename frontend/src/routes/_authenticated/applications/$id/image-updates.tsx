@@ -169,10 +169,9 @@ function ImageUpdatesPage() {
 												}
 												onUpdated={(updated) => mutateApplication(updated, { revalidate: false })}
 											/>
-											{image.ageSource !== "label" &&
-												isManaged(application, `releaseAge.serviceOverrides.${image.service}`) && (
-													<ManagedSettingHint />
-												)}
+											{isManaged(application, `releaseAge.serviceOverrides.${image.service}`) && (
+												<ManagedSettingHint />
+											)}
 										</TableCell>
 									</TableRow>
 								))}
@@ -314,22 +313,6 @@ function MinimumAgeSelect({
 	onUpdated: (application: Application) => Promise<unknown>;
 }) {
 	const [saving, setSaving] = useState(false);
-
-	// The compose label wins over everything set in the UI, but not over the
-	// global minimum.
-	if (image.ageSource === "label") {
-		return (
-			<span
-				className="text-sm"
-				title={image.minimumAgeEnforced ? m.releaseAgeLabelRaised() : m.releaseAgeSetByLabel()}
-			>
-				{formatReleaseAge(image.minimumAgeSeconds)}{" "}
-				<span className="text-muted-foreground text-xs">
-					({image.minimumAgeEnforced ? m.releaseAgeLabelRaisedShort() : m.releaseAgeLabelShort()})
-				</span>
-			</span>
-		);
-	}
 
 	const allowed = presetAges.filter((seconds) => seconds >= globalAge);
 	if (!allowed.includes(globalAge)) {
