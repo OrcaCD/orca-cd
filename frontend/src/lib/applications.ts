@@ -38,6 +38,31 @@ export interface Application {
 	rollback: RollbackSettings;
 	warnings: ApplicationWarning[];
 	releaseAge: ReleaseAgeSettings;
+	// managedSettings come from x-orcacd in the compose file and can only be changed there.
+	managedSettings: ManagedSetting[];
+	// composeSettingsEnabled applies x-orcacd of the compose file to the application.
+	composeSettingsEnabled: boolean;
+	// composeSettingsDisabledByHub means DISABLE_COMPOSE_SETTINGS turned x-orcacd off for all applications.
+	composeSettingsDisabledByHub: boolean;
+}
+
+// ManagedSetting is the path of a setting in the application, like "rollback.enabled".
+export type ManagedSetting =
+	| "icon"
+	| "imagePollEnabled"
+	| "imagePollIntervalSeconds"
+	| "deleteOldImages"
+	| "rollback.enabled"
+	| "rollback.onDeployFailure"
+	| "rollback.onUnhealthy"
+	| "rollback.healthTimeoutSeconds"
+	| "rollback.pauseAutoSync"
+	| "releaseAge.minimumSeconds"
+	| "releaseAge.allowedRegistries"
+	| `releaseAge.serviceOverrides.${string}`;
+
+export function isManaged(application: Application | undefined, setting: ManagedSetting): boolean {
+	return application?.managedSettings.includes(setting) ?? false;
 }
 
 export interface ReleaseAgeSettings {
@@ -140,6 +165,7 @@ interface CreateApplicationRequest {
 	imagePollEnabled: boolean;
 	imagePollIntervalSeconds: number;
 	deleteOldImages: boolean;
+	composeSettingsEnabled?: boolean;
 }
 
 interface UpdateApplicationRequest {
@@ -152,6 +178,7 @@ interface UpdateApplicationRequest {
 	imagePollEnabled: boolean;
 	imagePollIntervalSeconds: number;
 	deleteOldImages: boolean;
+	composeSettingsEnabled?: boolean;
 }
 
 interface DeployApplicationResponse {
@@ -167,6 +194,28 @@ export function updateApplication(
 	data: UpdateApplicationRequest,
 ): Promise<Application> {
 	return fetcher<Application>(`/applications/${id}`, "PUT", data);
+}
+
+const updateRequestSettings = [
+	"icon",
+	"imagePollEnabled",
+	"imagePollIntervalSeconds",
+	"deleteOldImages",
+] as const;
+
+// withManagedValues sends the current values of the settings that x-orcacd
+// manages, which a sync may have changed after the form was opened.
+export function withManagedValues(
+	application: Application,
+	data: UpdateApplicationRequest,
+): UpdateApplicationRequest {
+	const result = { ...data };
+	for (const setting of updateRequestSettings) {
+		if (isManaged(application, setting)) {
+			Object.assign(result, { [setting]: application[setting] });
+		}
+	}
+	return result;
 }
 
 export function deleteApplication(id: string): Promise<void> {
