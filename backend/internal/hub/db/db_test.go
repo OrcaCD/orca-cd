@@ -84,6 +84,7 @@ func TestRunMigrations_AllTablesExist(t *testing.T) {
 		"api_tokens",
 		"settings",
 		"application_image_updates",
+		"agent_updates",
 	}
 	for _, table := range tables {
 		if !db.Migrator().HasTable(table) {
@@ -308,7 +309,9 @@ func TestRunMigrations_RolesKeepExistingAccess(t *testing.T) {
 		}
 		for _, action := range actions {
 			// Added with roles in place, so the user role has to opt in.
-			if resource != models.ResourceApplication || action != models.ActionInspect {
+			optIn := resource == models.ResourceApplication && action == models.ActionInspect ||
+				resource == models.ResourceAgent && action == models.ActionUpgrade
+			if !optIn {
 				want++
 			}
 		}
@@ -820,6 +823,123 @@ func TestRunMigrations_AgentAndRepositoryNotificationsDown(t *testing.T) {
 	}
 	if events != `["application.deployment.failed"]` {
 		t.Errorf("expected events added in version 30 to be removed, got %s", events)
+	}
+}
+
+func TestRunMigrations_AgentSelfUpdate(t *testing.T) {
+	gormDB, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "test.db")+"?_foreign_keys=ON"), &gorm.Config{Logger: gormlogger.Discard})
+	if err != nil {
+		t.Fatalf("failed to open test db: %v", err)
+	}
+	sqlDB, err := gormDB.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := runMigrations(gormDB); err != nil {
+		t.Fatalf("runMigrations() error: %v", err)
+	}
+	if err := crypto.Init("test-secret-that-is-long-enough-32chars"); err != nil {
+		t.Fatalf("crypto.Init() error: %v", err)
+	}
+
+	createAgent := func(name string) models.Agent {
+		t.Helper()
+		agent := models.Agent{
+			Name:          crypto.EncryptedString(name),
+			KeyId:         crypto.EncryptedString(name),
+			ImageRef:      "ghcr.io/orcacd/agent:latest",
+			UpdateBlocker: models.AgentUpdateBlockerDisabled,
+		}
+		if err := gorm.G[models.Agent](gormDB).Create(t.Context(), &agent); err != nil {
+			t.Fatalf("failed to create agent: %v", err)
+		}
+		return agent
+	}
+	createUpdate := func(agentId string, state models.AgentUpdateState) error {
+		return gorm.G[models.AgentUpdate](gormDB).Create(t.Context(), &models.AgentUpdate{
+			AgentId: agentId, State: state, FromVersion: "1.0.0", TargetVersion: "1.1.0",
+		})
+	}
+
+	agent, other := createAgent("agent"), createAgent("other")
+	got, err := gorm.G[models.Agent](gormDB).Where("id = ?", agent.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("failed to load agent: %v", err)
+	}
+	if got.ImageRef != agent.ImageRef || got.UpdateBlocker != agent.UpdateBlocker {
+		t.Errorf("unexpected agent %+v", got)
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	failed := models.AgentUpdate{
+		AgentId: agent.Id, State: models.AgentUpdateStateFailed, FromVersion: "1.0.0", TargetVersion: "1.1.0",
+		Error: "pull failed", Log: "log", ReplacingAt: &now, FinishedAt: &now,
+	}
+	if err := gorm.G[models.AgentUpdate](gormDB).Create(t.Context(), &failed); err != nil {
+		t.Fatalf("failed to create update: %v", err)
+	}
+	stored, err := gorm.G[models.AgentUpdate](gormDB).Where("id = ?", failed.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("failed to load update: %v", err)
+	}
+	if stored.AgentId != agent.Id || stored.State != failed.State || stored.FromVersion != failed.FromVersion ||
+		stored.TargetVersion != failed.TargetVersion || stored.Error != failed.Error || stored.Log != failed.Log {
+		t.Errorf("unexpected update %+v", stored)
+	}
+	if stored.ReplacingAt == nil || !stored.ReplacingAt.Equal(now) || stored.FinishedAt == nil || !stored.FinishedAt.Equal(now) {
+		t.Errorf("unexpected update times %v %v", stored.ReplacingAt, stored.FinishedAt)
+	}
+
+	for _, state := range []models.AgentUpdateState{models.AgentUpdateStateFailed, models.AgentUpdateStateSucceeded, models.AgentUpdateStatePending} {
+		if err := createUpdate(agent.Id, state); err != nil {
+			t.Fatalf("expected a %s update to be kept in the history: %v", state, err)
+		}
+	}
+	for _, state := range []models.AgentUpdateState{models.AgentUpdateStatePending, models.AgentUpdateStatePulling, models.AgentUpdateStateReplacing} {
+		if err := createUpdate(agent.Id, state); err == nil {
+			t.Errorf("expected a %s update to be rejected while another one runs", state)
+		}
+	}
+	if err := createUpdate(other.Id, models.AgentUpdateStatePending); err != nil {
+		t.Fatalf("expected another agent to be able to update: %v", err)
+	}
+
+	if _, err := gorm.G[models.Agent](gormDB).Where("id = ?", agent.Id).Delete(t.Context()); err != nil {
+		t.Fatalf("failed to delete agent: %v", err)
+	}
+	remaining, err := gorm.G[models.AgentUpdate](gormDB).Find(t.Context())
+	if err != nil {
+		t.Fatalf("failed to list updates: %v", err)
+	}
+	if len(remaining) != 1 || remaining[0].AgentId != other.Id {
+		t.Errorf("expected only the update of the other agent to be left, got %+v", remaining)
+	}
+
+	if err := newTestMigrator(t, sqlDB).Migrate(53); err != nil {
+		t.Fatalf("failed to migrate down to version 53: %v", err)
+	}
+	if gormDB.Migrator().HasTable("agent_updates") {
+		t.Error("expected agent_updates table to be dropped")
+	}
+	cols := columnNames(t, sqlDB, "agents")
+	if cols["image_ref"] || cols["update_blocker"] {
+		t.Errorf("expected image_ref and update_blocker to be dropped, got %v", cols)
+	}
+}
+
+func TestRunMigrations_AgentUpgradeNotGranted(t *testing.T) {
+	gormDB := openTestDB(t)
+	if err := runMigrations(gormDB); err != nil {
+		t.Fatalf("runMigrations() error: %v", err)
+	}
+
+	count, err := gorm.G[models.RolePermission](gormDB).Where("action = ?", models.ActionUpgrade).Count(t.Context(), "*")
+	if err != nil {
+		t.Fatalf("failed to count permissions: %v", err)
+	}
+	if count != 0 {
+		t.Errorf("expected no role to be granted upgrade, got %d grants", count)
 	}
 }
 

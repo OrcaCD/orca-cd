@@ -3156,7 +3156,7 @@
         "additionalProperties": true,
         "properties": {
           "action": {
-            "description": "An action the resource supports, like read, create, update, delete, deploy, pull_images, rollback, sync or inspect",
+            "description": "An action the resource supports, like read, create, update, delete, deploy, pull_images, rollback, sync, inspect or upgrade",
             "minLength": 1,
             "type": "string"
           },
@@ -3192,7 +3192,8 @@
               "pull_images",
               "rollback",
               "sync",
-              "inspect"
+              "inspect",
+              "upgrade"
             ],
             "type": "string"
           },

@@ -186,6 +186,7 @@ export const actionLabels: Record<PermissionAction, () => string> = {
 	rollback: () => m.permissionRollback(),
 	sync: () => m.permissionSync(),
 	inspect: () => m.permissionInspect(),
+	upgrade: () => m.permissionUpgrade(),
 };
 
 export function actionDescription(resource: PermissionResource, action: PermissionAction): string {
@@ -212,6 +213,8 @@ export function actionDescription(resource: PermissionResource, action: Permissi
 			return m.permissionAgentUpdateDescription();
 		case "agent.delete":
 			return m.permissionAgentDeleteDescription();
+		case "agent.upgrade":
+			return m.permissionAgentUpgradeDescription();
 		case "notification.update":
 			return m.permissionNotificationUpdateDescription();
 		case "api_token.create":

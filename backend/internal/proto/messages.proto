@@ -25,6 +25,7 @@ message ClientMessage {
     ContainerStatsSample container_stats_sample = 15;
     StreamEnd stream_end = 16;
     StreamStarted stream_started = 17;
+    AgentUpdateStatus agent_update_status = 18;
   }
 }
 
@@ -45,6 +46,7 @@ message ServerMessage {
     ContainerStatsRequest container_stats_request = 13;
     StreamCancel stream_cancel = 14;
     StreamKeepAlive stream_keep_alive = 15;
+    AgentUpdateRequest agent_update_request = 16;
   }
 }
 
@@ -271,6 +273,42 @@ message AgentInfo {
   bool docker_unreachable = 3;
   // Supported features, e.g. "container-monitoring".
   repeated string capabilities = 4;
+  AgentInstallation installation = 5;
+}
+
+enum AgentUpdateBlocker {
+  AGENT_UPDATE_BLOCKER_UNSPECIFIED = 0;
+  AGENT_UPDATE_BLOCKER_NOT_IN_CONTAINER = 1;
+  AGENT_UPDATE_BLOCKER_LOCAL_IMAGE = 2;
+  AGENT_UPDATE_BLOCKER_ORCHESTRATED = 3;
+  AGENT_UPDATE_BLOCKER_AUTO_REMOVE = 4;
+  AGENT_UPDATE_BLOCKER_DISABLED = 5;
+}
+
+message AgentInstallation {
+  string image_ref = 1;
+  AgentUpdateBlocker blocker = 2;
+}
+
+message AgentUpdateRequest {
+  string request_id = 1;
+  string target_version = 2;
+}
+
+enum AgentUpdatePhase {
+  AGENT_UPDATE_PHASE_UNSPECIFIED = 0;
+  AGENT_UPDATE_PHASE_PULLING = 1;
+  AGENT_UPDATE_PHASE_REPLACING = 2;
+  AGENT_UPDATE_PHASE_FAILED = 3;
+  AGENT_UPDATE_PHASE_ROLLED_BACK = 4;
+  AGENT_UPDATE_PHASE_COMPLETED = 5;
+}
+
+message AgentUpdateStatus {
+  string request_id = 1;
+  AgentUpdatePhase phase = 2;
+  string error_message = 3;
+  string log_tail = 4;
 }
 
 message EnvListRequest {

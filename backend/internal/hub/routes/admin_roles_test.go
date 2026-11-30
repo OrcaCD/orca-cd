@@ -142,6 +142,33 @@ func TestAdminCreateRoleHandler_Success(t *testing.T) {
 	}
 }
 
+func TestAdminCreateRoleHandler_AgentUpgrade(t *testing.T) {
+	setupRolesTestDB(t)
+	createTestUser(t, "Admin", "admin@example.com", rbac.AdminRoleID, "password123")
+	member := createTestUser(t, "Member", "member@example.com", "", "password123")
+	agent := seedTestAgent(t, "agent")
+
+	w := serveRoleRequest(t, http.MethodPost, "/api/v1/admin/roles", map[string]any{
+		"name":        "Upgraders",
+		"permissions": []map[string]any{{"resource": "agent", "action": "upgrade", "resourceId": agent.Id}},
+		"userIds":     []string{member.Id},
+	})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", w.Code, w.Body.String())
+	}
+
+	perms, err := rbac.Load(t.Context(), db.DB, member.Id)
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if !perms.Can(models.ResourceAgent, models.ActionUpgrade, agent.Id) {
+		t.Fatal("expected the member to be allowed to upgrade the agent")
+	}
+	if perms.Can(models.ResourceAgent, models.ActionUpdate, agent.Id) {
+		t.Fatal("expected upgrade not to include update")
+	}
+}
+
 func TestAdminCreateRoleHandler_Validation(t *testing.T) {
 	setupRolesTestDB(t)
 

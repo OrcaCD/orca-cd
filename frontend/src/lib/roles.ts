@@ -17,7 +17,8 @@ export type PermissionAction =
 	| "pull_images"
 	| "rollback"
 	| "sync"
-	| "inspect";
+	| "inspect"
+	| "upgrade";
 
 export type RoleBuiltIn = "admin" | "user";
 
@@ -48,7 +49,7 @@ export const permissionActions: Record<PermissionResource, PermissionAction[]> =
 		"inspect",
 	],
 	repository: ["read", "create", "update", "delete", "sync"],
-	agent: ["read", "create", "update", "delete"],
+	agent: ["read", "create", "update", "delete", "upgrade"],
 	notification: ["read", "create", "update", "delete"],
 	api_token: ["create"],
 };
