@@ -35,16 +35,17 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 	routes.OIDCAppURL = cfg.AppURL
 	routes.DemoMode = cfg.Demo
 	routes.SetAdminSystemInfoConfig(routes.AdminSystemInfoConfig{
-		Host:             cfg.Host,
-		Port:             cfg.Port,
-		LogLevel:         cfg.LogLevel.String(),
-		TrustedProxies:   cfg.TrustedProxies,
-		AllowedIPs:       cfg.AllowedIPs,
-		AppURL:           cfg.AppURL,
-		DisableLocalAuth: cfg.DisableLocalAuth,
-		Version:          version.Version,
-		Commit:           version.Commit,
-		BuildDate:        version.BuildDate,
+		Host:                   cfg.Host,
+		Port:                   cfg.Port,
+		LogLevel:               cfg.LogLevel.String(),
+		TrustedProxies:         cfg.TrustedProxies,
+		AllowedIPs:             cfg.AllowedIPs,
+		AppURL:                 cfg.AppURL,
+		DisableLocalAuth:       cfg.DisableLocalAuth,
+		DisableComposeSettings: cfg.DisableComposeSettings,
+		Version:                version.Version,
+		Commit:                 version.Commit,
+		BuildDate:              version.BuildDate,
 	})
 	routes.SetRepositoriesConfig(cfg.AppURL)
 	routes.SetGitHubActionsConfig(cfg.AppURL)

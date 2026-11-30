@@ -35,6 +35,10 @@ func TestProcessSyncJob_RolledBackApplication(t *testing.T) {
 			now := time.Now()
 			app.RolledBackAt = &now
 			app.AutoSyncPaused = tt.paused
+			if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+				Select("RolledBackAt", "AutoSyncPaused").Updates(t.Context(), app); err != nil {
+				t.Fatal(err)
+			}
 
 			stub := &stubDeployer{}
 			prev := application_deployer.DefaultApplicationDeployer

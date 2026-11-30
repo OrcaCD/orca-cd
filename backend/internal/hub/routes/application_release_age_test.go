@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/auth"
+	"github.com/OrcaCD/orca-cd/internal/hub/composeconfig"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/middleware"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
@@ -144,7 +145,7 @@ func TestUpdateServiceReleaseAgeHandler(t *testing.T) {
 }
 
 func tooManyRegistries() string {
-	registries := make([]string, maxReleaseAgeAllowedRegistries+1)
+	registries := make([]string, 51)
 	for i := range registries {
 		registries[i] = fmt.Sprintf("registry%d.local", i)
 	}
@@ -540,4 +541,39 @@ func TestAdminUpdateReleaseAgeSettingsHandler_RaisesStoredAgesBelowTheMinimum(t 
 
 	// The stored settings can be saved again unchanged.
 	decodeApplication(t, invokeReleaseAgeSettingsHandler(t, below.Id, `{"minimumSeconds":null,"allowedRegistries":[]}`))
+}
+
+// Ages managed by x-orcacd are kept, as a sync of the same commit wouldn't
+// restore them when the global minimum is lowered again.
+func TestAdminUpdateReleaseAgeSettingsHandler_KeepsManagedAges(t *testing.T) {
+	setupTestDBWithApplications(t)
+	repo := seedTestRepository(t, "https://github.com/owner/repo-release-age-managed")
+	agent := seedTestAgent(t, "agent-release-age-managed")
+	app := seedTestApplication(t, repo.Id, agent.Id, "Release Age Managed App")
+	ownAge := int64(86400)
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Select("MinimumReleaseAgeSeconds", "ReleaseAgeServiceOverrides", "ManagedSettings").
+		Updates(t.Context(), models.Application{
+			MinimumReleaseAgeSeconds:   &ownAge,
+			ReleaseAgeServiceOverrides: map[string]int64{"web": 3600, "db": 3600},
+			ManagedSettings:            []string{composeconfig.SettingReleaseAgeMinimum, composeconfig.ServiceReleaseAgeSetting("web")},
+		}); err != nil {
+		t.Fatal(err)
+	}
+
+	if w := invokeReleaseAgeHandler(t, AdminUpdateReleaseAgeSettingsHandler, http.MethodPut,
+		"/api/v1/admin/settings/release-age", `{"minimumSeconds":604800,"allowedRegistries":[]}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	got, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MinimumReleaseAgeSeconds == nil || *got.MinimumReleaseAgeSeconds != ownAge {
+		t.Errorf("expected the managed application age to stay, got %v", got.MinimumReleaseAgeSeconds)
+	}
+	if want := map[string]int64{"web": 3600, "db": 604800}; !maps.Equal(got.ReleaseAgeServiceOverrides, want) {
+		t.Errorf("service overrides = %v, want %v", got.ReleaseAgeServiceOverrides, want)
+	}
 }
