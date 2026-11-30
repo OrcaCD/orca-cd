@@ -31,6 +31,7 @@ const (
 	ActionRollback   PermissionAction = "rollback"
 	ActionSync       PermissionAction = "sync"
 	ActionInspect    PermissionAction = "inspect"
+	ActionUpgrade    PermissionAction = "upgrade"
 )
 
 // PermissionResources lists every resource type in display order.
@@ -46,7 +47,7 @@ var PermissionResources = []PermissionResource{
 var PermissionActions = map[PermissionResource][]PermissionAction{
 	ResourceApplication:  {ActionRead, ActionCreate, ActionUpdate, ActionDelete, ActionDeploy, ActionPullImages, ActionRollback, ActionInspect},
 	ResourceRepository:   {ActionRead, ActionCreate, ActionUpdate, ActionDelete, ActionSync},
-	ResourceAgent:        {ActionRead, ActionCreate, ActionUpdate, ActionDelete},
+	ResourceAgent:        {ActionRead, ActionCreate, ActionUpdate, ActionDelete, ActionUpgrade},
 	ResourceNotification: {ActionRead, ActionCreate, ActionUpdate, ActionDelete},
 	ResourceAPIToken:     {ActionCreate},
 }

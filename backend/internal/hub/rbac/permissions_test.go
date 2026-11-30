@@ -252,7 +252,8 @@ func TestLoad_AdminAndDefaultRoles(t *testing.T) {
 			continue
 		}
 		for _, action := range models.PermissionActions[resource] {
-			if resource == models.ResourceApplication && action == models.ActionInspect {
+			if resource == models.ResourceApplication && action == models.ActionInspect ||
+				resource == models.ResourceAgent && action == models.ActionUpgrade {
 				continue
 			}
 			if !user.CanAll(resource, action) {
@@ -265,6 +266,9 @@ func TestLoad_AdminAndDefaultRoles(t *testing.T) {
 	}
 	if user.CanAny(models.ResourceApplication, models.ActionInspect) {
 		t.Error("expected the user role not to allow inspecting applications by default")
+	}
+	if user.CanAny(models.ResourceAgent, models.ActionUpgrade) {
+		t.Error("expected the user role not to allow upgrading agents by default")
 	}
 	if user.IsAdmin() {
 		t.Error("expected the user role not to be admin")
