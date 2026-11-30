@@ -8,7 +8,14 @@ import { Input } from "@/components/ui/input";
 
 export const maxAdditionalFiles = 64;
 
-const reserved = new Set(["compose.yaml", "compose.override.yaml", ".env"]);
+const reserved = new Set([
+	"compose.yaml",
+	"compose.override.yaml",
+	"compose.override.yml",
+	"docker-compose.override.yaml",
+	"docker-compose.override.yml",
+	".env",
+]);
 
 export function additionalFileDestination(composePath: string, repositoryPath: string) {
 	if (!composePath || repositoryPath === composePath || repositoryPath.trim() !== repositoryPath) {
