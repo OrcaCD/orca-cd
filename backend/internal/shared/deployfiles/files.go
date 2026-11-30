@@ -29,8 +29,13 @@ func ValidatePaths(paths []string) error {
 	}
 	seen := make(map[string]bool, len(paths))
 	for _, name := range paths {
-		if err := ValidatePath(name); err != nil {
+		if err := ValidateTrackedPath(name); err != nil {
 			return err
+		}
+		first, _, _ := strings.Cut(name, "/")
+		switch strings.ToLower(first) {
+		case "compose.override.yml", "docker-compose.override.yml", "docker-compose.override.yaml":
+			return fmt.Errorf("deployment file path %q is reserved", name)
 		}
 		if seen[name] {
 			return fmt.Errorf("duplicate deployment file path %q", name)
@@ -47,7 +52,9 @@ func ValidatePaths(paths []string) error {
 	return nil
 }
 
-func ValidatePath(name string) error {
+// ValidateTrackedPath allows cleanup of alternate Compose override names
+// recorded before they were reserved for new selections.
+func ValidateTrackedPath(name string) error {
 	if !ValidPath(name) {
 		return fmt.Errorf("invalid deployment file path %q", name)
 	}

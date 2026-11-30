@@ -380,8 +380,8 @@ func (c *Client) Redeploy(ctx context.Context, appID, appName string) error {
 // resolveEnvFiles reads the env_files of a project that was loaded without
 // resolving them, after creating the missing required ones inside the
 // application directory, so the first deploy does not fail on them.
-func resolveEnvFiles(dir string, project *composetypes.Project) (*composetypes.Project, error) {
-	if err := createMissingEnvFiles(dir, project); err != nil {
+func resolveEnvFiles(dir string, project *composetypes.Project, filesUpdate *deploymentFilesUpdate) (*composetypes.Project, error) {
+	if err := createMissingEnvFiles(dir, project, filesUpdate); err != nil {
 		return nil, fmt.Errorf("create missing env files: %w", err)
 	}
 	resolved, err := project.WithServicesEnvironmentResolved(false)
@@ -399,13 +399,17 @@ func serviceEnvFiles(service composetypes.ServiceConfig) []composetypes.EnvFile 
 	return envFiles
 }
 
-func createMissingEnvFiles(dir string, project *composetypes.Project) error {
+func createMissingEnvFiles(dir string, project *composetypes.Project, filesUpdate *deploymentFilesUpdate) error {
 	var root *os.Root
-	defer func() {
-		if root != nil {
-			_ = root.Close()
-		}
-	}()
+	if filesUpdate != nil {
+		root = filesUpdate.root
+	} else {
+		defer func() {
+			if root != nil {
+				_ = root.Close()
+			}
+		}()
+	}
 
 	for _, service := range project.Services {
 		for _, envFile := range serviceEnvFiles(service) {
@@ -427,19 +431,38 @@ func createMissingEnvFiles(dir string, project *composetypes.Project) error {
 				return fmt.Errorf("check %q: %w", rel, err)
 			}
 
-			if parent := filepath.Dir(name); parent != "." {
-				if err := root.MkdirAll(parent, 0o750); err != nil {
-					return fmt.Errorf("create directory of %q: %w", rel, err)
-				}
-			}
-			file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-			if err != nil {
-				return fmt.Errorf("create %q: %w", rel, err)
-			}
-			if err := file.Close(); err != nil {
+			if err := createEnvPlaceholder(root, rel, filesUpdate); err != nil {
 				return fmt.Errorf("create %q: %w", rel, err)
 			}
 		}
 	}
 	return nil
+}
+
+func createEnvPlaceholder(root *os.Root, rel string, filesUpdate *deploymentFilesUpdate) error {
+	parent := root
+	name := filepath.FromSlash(rel)
+	if filesUpdate != nil {
+		// Track generated env files and directories alongside the synced ones
+		// so they cannot obstruct restoring a previously managed path.
+		var err error
+		parent, err = openDeploymentAssetParent(root, rel, 0o750, filesUpdate.recordCreatedDirectory)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = parent.Close() }()
+		name = filepath.Base(name)
+	} else if dir := filepath.Dir(name); dir != "." {
+		if err := root.MkdirAll(dir, 0o750); err != nil {
+			return fmt.Errorf("create directory: %w", err)
+		}
+	}
+	file, err := parent.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if filesUpdate != nil {
+		filesUpdate.recordCreatedEnvFile(rel)
+	}
+	return file.Close()
 }

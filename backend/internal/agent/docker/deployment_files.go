@@ -9,9 +9,11 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/OrcaCD/orca-cd/internal/shared/deployfiles"
 	composetypes "github.com/compose-spec/compose-go/v2/types"
@@ -29,13 +31,17 @@ type deploymentFilesManifest struct {
 	Revision string   `json:"revision"`
 }
 
-type deploymentFileChange struct {
-	name     string
-	previous []byte
-	mode     fs.FileMode
-	existed  bool
-	content  []byte
-	selected bool
+type deploymentAsset struct {
+	content []byte
+	mode    fs.FileMode
+	exists  bool
+	// Empty placeholders can be adopted or removed only while they are empty.
+	requireEmpty bool
+}
+
+type deploymentAssetChange struct {
+	name              string
+	previous, current deploymentAsset
 }
 
 type deploymentFilesUpdate struct {
@@ -43,8 +49,10 @@ type deploymentFilesUpdate struct {
 	dir             string
 	previous        deploymentFilesManifest
 	current         deploymentFilesManifest
-	changes         []deploymentFileChange
-	applied         int
+	removals        []deploymentAssetChange
+	writes          []deploymentAssetChange
+	pruneDirs       []string
+	applied         []deploymentAssetChange
 	manifestChanged bool
 }
 
@@ -54,7 +62,7 @@ func openDeploymentFiles(dir string) (*os.Root, deploymentFilesManifest, error) 
 		return nil, deploymentFilesManifest{}, err
 	}
 	defer func() { _ = base.Close() }()
-	root, err := openDeploymentAssetDir(base, filepath.Base(dir), false)
+	root, err := openDeploymentAssetDir(base, filepath.Base(dir))
 	if err != nil {
 		return nil, deploymentFilesManifest{}, err
 	}
@@ -76,15 +84,15 @@ func loadDeploymentFilesManifest(dir string) (deploymentFilesManifest, error) {
 		return manifest, err
 	}
 	defer func() { _ = root.Close() }()
-	data, exists, _, err := readDeploymentAsset(root, filepath.Base(dir)+".json", maxManifestBytes)
-	if err != nil || !exists {
+	asset, err := readDeploymentAsset(root, filepath.Base(dir)+".json", maxManifestBytes)
+	if err != nil || !asset.exists {
 		return manifest, err
 	}
-	if err := json.Unmarshal(data, &manifest); err != nil {
+	if err := json.Unmarshal(asset.content, &manifest); err != nil {
 		return manifest, fmt.Errorf("invalid managed file manifest: %w", err)
 	}
 	for _, name := range manifest.Paths {
-		if err := deployfiles.ValidatePath(name); err != nil {
+		if err := deployfiles.ValidateTrackedPath(name); err != nil {
 			return manifest, fmt.Errorf("invalid managed file manifest: %w", err)
 		}
 	}
@@ -105,32 +113,73 @@ func prepareDeploymentFiles(root *os.Root, dir string, previous deploymentFilesM
 	}
 	oldPaths := make(map[string]bool, len(previous.Paths))
 	allPaths := make(map[string]bool, len(previous.Paths)+len(files))
+	newDirs := make(map[string]bool)
 	for _, name := range previous.Paths {
 		oldPaths[name], allPaths[name] = true, true
 	}
 	for _, name := range paths {
 		allPaths[name] = true
+		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+			newDirs[dir] = true
+		}
 	}
 
 	update := &deploymentFilesUpdate{root: root, dir: dir, previous: previous, current: previous}
+	managedFiles := make(map[string]bool)
+	pruneDirs := make(map[string]bool)
 	oldSize := 0
 	for _, name := range slices.Sorted(maps.Keys(allPaths)) {
-		old, exists, mode, err := readDeploymentAsset(root, name, 2*deployfiles.MaxBytes-oldSize)
-		if err != nil {
-			return nil, fmt.Errorf("read deployment file %q: %w", name, err)
+		// A managed file can be replaced by a directory. It shadows its
+		// descendants until removal, including paths from an interrupted sync.
+		var old deploymentAsset
+		shadowed := hasManagedFileAncestor(name, managedFiles)
+		if !shadowed {
+			var err error
+			old, err = readDeploymentAsset(root, name, 2*deployfiles.MaxBytes-oldSize)
+			if err != nil {
+				return nil, fmt.Errorf("read deployment file %q: %w", name, err)
+			}
+			oldSize += len(old.content)
+			if oldPaths[name] && old.exists && old.mode.IsRegular() {
+				managedFiles[name] = true
+			}
 		}
-		oldSize += len(old)
-		if exists && !oldPaths[name] {
-			return nil, fmt.Errorf("deployment file %q already exists and is not managed by Git sync", name)
-		}
+
 		content, selected := files[name]
-		if exists != selected || (selected && !bytes.Equal(content, old)) {
-			update.changes = append(update.changes, deploymentFileChange{
-				name: name, previous: old, mode: mode, existed: exists, content: content, selected: selected,
-			})
+		if !selected {
+			if old.exists && old.mode.IsRegular() {
+				update.removals = append(update.removals, deploymentAssetChange{name: name, previous: old})
+			}
+			if !shadowed {
+				for dir := path.Dir(name); dir != "." && !newDirs[dir]; dir = path.Dir(dir) {
+					if _, replacing := files[dir]; !replacing {
+						pruneDirs[dir] = true
+					}
+				}
+			}
+			continue
 		}
+
+		mode := fs.FileMode(0o644)
+		if old.exists && old.mode.IsRegular() {
+			if !oldPaths[name] {
+				if len(old.content) != 0 {
+					return nil, fmt.Errorf("deployment file %q already exists and is not managed by Git sync", name)
+				}
+				old.requireEmpty = true
+			}
+			if oldPaths[name] && bytes.Equal(content, old.content) {
+				continue
+			}
+			mode = old.mode.Perm()
+		}
+		update.writes = append(update.writes, deploymentAssetChange{
+			name: name, previous: old, current: deploymentAsset{content: content, mode: mode, exists: true},
+		})
 	}
-	if len(update.changes) != 0 || !slices.Equal(paths, previous.Paths) {
+	update.pruneDirs = slices.Sorted(maps.Keys(pruneDirs))
+	slices.Reverse(update.pruneDirs)
+	if len(update.removals)+len(update.writes) != 0 || !slices.Equal(paths, previous.Paths) {
 		update.current = deploymentFilesManifest{Paths: paths}
 		if len(paths) != 0 {
 			update.current.Revision = uuid.NewString()
@@ -139,8 +188,17 @@ func prepareDeploymentFiles(root *os.Root, dir string, previous deploymentFilesM
 	return update, nil
 }
 
+func hasManagedFileAncestor(name string, managedFiles map[string]bool) bool {
+	for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+		if managedFiles[dir] {
+			return true
+		}
+	}
+	return false
+}
+
 func (u *deploymentFilesUpdate) apply() error {
-	if len(u.changes) == 0 && slices.Equal(u.previous.Paths, u.current.Paths) {
+	if len(u.removals)+len(u.writes) == 0 && slices.Equal(u.previous.Paths, u.current.Paths) {
 		return nil
 	}
 	// Record ownership of new paths before installing them. If the agent stops
@@ -156,13 +214,91 @@ func (u *deploymentFilesUpdate) apply() error {
 		return err
 	}
 	u.manifestChanged = true
-	for _, change := range u.changes {
-		if err := setDeploymentAsset(u.root, change.name, change.content, change.selected, 0o644); err != nil {
+	for _, change := range u.removals {
+		if err := u.applyFileChange(change); err != nil {
+			return fmt.Errorf("remove deployment file %q: %w", change.name, err)
+		}
+	}
+	for _, name := range u.pruneDirs {
+		if err := u.removeDirectory(name, false); err != nil {
+			return fmt.Errorf("prune deployment directory %q: %w", name, err)
+		}
+	}
+	for _, change := range u.writes {
+		if change.previous.mode.IsDir() {
+			if err := u.removeDirectory(change.name, true); err != nil {
+				return fmt.Errorf("replace deployment directory %q: %w", change.name, err)
+			}
+			change.previous = deploymentAsset{}
+		}
+		if err := u.applyFileChange(change); err != nil {
 			return fmt.Errorf("apply deployment file %q: %w", change.name, err)
 		}
-		u.applied++
 	}
 	return nil
+}
+
+func (u *deploymentFilesUpdate) applyFileChange(change deploymentAssetChange) error {
+	var recordDirectory func(string)
+	if change.current.exists {
+		recordDirectory = u.recordCreatedDirectory
+	}
+	parent, err := openDeploymentAssetParent(u.root, change.name, 0o755, recordDirectory)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = parent.Close() }()
+	if err := setDeploymentAsset(parent, filepath.Base(change.name), change.previous, change.current); err != nil {
+		return err
+	}
+	u.applied = append(u.applied, change)
+	return nil
+}
+
+func (u *deploymentFilesUpdate) removeDirectory(name string, required bool) error {
+	parent, err := openDeploymentAssetParent(u.root, name, 0, nil)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	defer func() { _ = parent.Close() }()
+	base := filepath.Base(name)
+	info, err := parent.Lstat(base)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if !info.IsDir() {
+		if required {
+			return errors.New("path is no longer a directory")
+		}
+		return nil
+	}
+	change := deploymentAssetChange{name: name, previous: deploymentAsset{mode: info.Mode(), exists: true}}
+	if err := setDeploymentAsset(parent, base, change.previous, change.current); err != nil {
+		if !required && (errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, fs.ErrExist)) {
+			return nil
+		}
+		return err
+	}
+	u.applied = append(u.applied, change)
+	return nil
+}
+
+func (u *deploymentFilesUpdate) recordCreatedDirectory(name string) {
+	u.applied = append(u.applied, deploymentAssetChange{
+		name: name, current: deploymentAsset{mode: fs.ModeDir, exists: true},
+	})
+}
+
+func (u *deploymentFilesUpdate) recordCreatedEnvFile(name string) {
+	u.applied = append(u.applied, deploymentAssetChange{
+		name: name, current: deploymentAsset{exists: true, requireEmpty: true},
+	})
 }
 
 func (u *deploymentFilesUpdate) finish() error {
@@ -179,10 +315,14 @@ func (u *deploymentFilesUpdate) finish() error {
 
 func (u *deploymentFilesUpdate) restore() error {
 	var err error
-	for i := u.applied - 1; i >= 0; i-- {
-		change := u.changes[i]
-		if restoreErr := setDeploymentAsset(u.root, change.name, change.previous, change.existed, change.mode); restoreErr != nil {
-			err = errors.Join(err, fmt.Errorf("restore deployment file %q: %w", change.name, restoreErr))
+	for _, change := range slices.Backward(u.applied) {
+		parent, restoreErr := openDeploymentAssetParent(u.root, change.name, 0, nil)
+		if restoreErr == nil {
+			restoreErr = setDeploymentAsset(parent, filepath.Base(change.name), change.current, change.previous)
+			_ = parent.Close()
+		}
+		if restoreErr != nil && (change.previous.exists || !errors.Is(restoreErr, fs.ErrNotExist)) {
+			err = errors.Join(err, fmt.Errorf("restore deployment path %q: %w", change.name, restoreErr))
 		}
 	}
 	if u.manifestChanged && err == nil {
@@ -227,67 +367,85 @@ func storeDeploymentFilesManifest(dir string, manifest deploymentFilesManifest) 
 	return nil
 }
 
-func readDeploymentAsset(root *os.Root, name string, limit int) ([]byte, bool, fs.FileMode, error) {
-	parent, err := openDeploymentAssetParent(root, name, false)
+func readDeploymentAsset(root *os.Root, name string, limit int) (deploymentAsset, error) {
+	parent, err := openDeploymentAssetParent(root, name, 0, nil)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, false, 0, nil
+		return deploymentAsset{}, nil
 	}
 	if err != nil {
-		return nil, false, 0, err
+		return deploymentAsset{}, err
 	}
 	defer func() { _ = parent.Close() }()
 	base := filepath.Base(name)
 	info, err := parent.Lstat(base)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, false, 0, nil
+		return deploymentAsset{}, nil
 	}
 	if err != nil {
-		return nil, false, 0, err
+		return deploymentAsset{}, err
+	}
+	asset := deploymentAsset{mode: info.Mode(), exists: true}
+	if info.IsDir() {
+		return asset, nil
 	}
 	if !info.Mode().IsRegular() {
-		return nil, false, 0, errors.New("not a regular file")
+		return deploymentAsset{}, errors.New("not a regular file")
 	}
 	file, err := parent.Open(base)
 	if err != nil {
-		return nil, false, 0, err
+		return deploymentAsset{}, err
 	}
 	defer func() { _ = file.Close() }()
+	actual, err := file.Stat()
+	if err != nil {
+		return deploymentAsset{}, err
+	}
+	if !os.SameFile(info, actual) {
+		return deploymentAsset{}, errors.New("file changed while opening it")
+	}
 	data, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
 	if len(data) > limit {
-		return nil, false, 0, errors.New("managed files exceed the size limit")
+		return deploymentAsset{}, errors.New("managed files exceed the size limit")
 	}
-	return data, true, info.Mode().Perm(), err
+	asset.content = data
+	return asset, err
 }
 
-func setDeploymentAsset(root *os.Root, name string, content []byte, exists bool, mode fs.FileMode) error {
-	parent, err := openDeploymentAssetParent(root, name, exists)
-	if err != nil {
-		if !exists && errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
+func setDeploymentAsset(parent *os.Root, name string, previous, current deploymentAsset) error {
+	info, err := parent.Lstat(name)
+	missing := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !missing {
 		return err
 	}
-	defer func() { _ = parent.Close() }()
-	base := filepath.Base(name)
-	if exists {
-		return writeRootFileAtomicWithMode(parent, base, content, mode)
+	if !missing && (!previous.exists || info.Mode().Type() != previous.mode.Type()) {
+		return errors.New("path changed since it was checked")
 	}
-	info, err := parent.Lstat(base)
-	if errors.Is(err, fs.ErrNotExist) {
+	if !missing && previous.requireEmpty && info.Size() != 0 {
+		return errors.New("placeholder is no longer empty")
+	}
+	if !current.exists {
+		if !missing {
+			return parent.Remove(name)
+		}
 		return nil
 	}
-	if err != nil {
-		return err
+	if current.mode.IsDir() {
+		if err := parent.Mkdir(name, current.mode.Perm()); err != nil {
+			return err
+		}
+		dir, err := openDeploymentAssetDir(parent, name)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = dir.Close() }()
+		return dir.Chmod(".", current.mode.Perm())
 	}
-	if !info.Mode().IsRegular() {
-		return errors.New("not a regular file")
-	}
-	return parent.Remove(base)
+	return writeRootFileAtomicWithMode(parent, name, current.content, current.mode.Perm())
 }
 
 // Check and pin each parent directory so symlinks cannot redirect a write
 // into another directory, even when their target is inside the deployment.
-func openDeploymentAssetParent(root *os.Root, name string, create bool) (*os.Root, error) {
+func openDeploymentAssetParent(root *os.Root, name string, mode fs.FileMode, recordDirectory func(string)) (*os.Root, error) {
 	parent, err := root.OpenRoot(".")
 	if err != nil {
 		return nil, err
@@ -296,8 +454,19 @@ func openDeploymentAssetParent(root *os.Root, name string, create bool) (*os.Roo
 	if !nested {
 		return parent, nil
 	}
+	var relative string
 	for dir := range strings.SplitSeq(dirs, "/") {
-		child, err := openDeploymentAssetDir(parent, dir, create)
+		relative = path.Join(relative, dir)
+		child, err := openDeploymentAssetDir(parent, dir)
+		if recordDirectory != nil && errors.Is(err, fs.ErrNotExist) {
+			if mkdirErr := parent.Mkdir(dir, mode); mkdirErr == nil {
+				recordDirectory(relative)
+			} else if !errors.Is(mkdirErr, fs.ErrExist) {
+				_ = parent.Close()
+				return nil, mkdirErr
+			}
+			child, err = openDeploymentAssetDir(parent, dir)
+		}
 		_ = parent.Close()
 		if err != nil {
 			return nil, err
@@ -307,14 +476,8 @@ func openDeploymentAssetParent(root *os.Root, name string, create bool) (*os.Roo
 	return parent, nil
 }
 
-func openDeploymentAssetDir(parent *os.Root, name string, create bool) (*os.Root, error) {
+func openDeploymentAssetDir(parent *os.Root, name string) (*os.Root, error) {
 	info, err := parent.Lstat(name)
-	if create && errors.Is(err, fs.ErrNotExist) {
-		if err := parent.Mkdir(name, 0o750); err != nil && !errors.Is(err, fs.ErrExist) {
-			return nil, err
-		}
-		info, err = parent.Lstat(name)
-	}
 	if err != nil {
 		return nil, err
 	}
