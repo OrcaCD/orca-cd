@@ -165,6 +165,7 @@ interface CreateApplicationRequest {
 	imagePollEnabled: boolean;
 	imagePollIntervalSeconds: number;
 	deleteOldImages: boolean;
+	composeSettingsEnabled?: boolean;
 }
 
 interface UpdateApplicationRequest {

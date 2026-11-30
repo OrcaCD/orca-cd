@@ -1,5 +1,4 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import z from "zod";
 import { Button } from "@/components/ui/button";
 import {
 	deleteApplication,
@@ -77,8 +76,6 @@ export const Route = createFileRoute("/_authenticated/applications/$id/settings/
 	}),
 });
 
-const settingsSchema = applicationSchema.extend({ composeSettingsEnabled: z.boolean() });
-
 // Moving or renaming an application removes it from its agent, so it has to be deployed again
 function affectsDeployment(previous: Application, updated: Application): boolean {
 	return (
@@ -131,7 +128,7 @@ function GeneralSettingsPage() {
 			composeSettingsEnabled: application?.composeSettingsEnabled ?? true,
 		},
 		validators: {
-			onSubmit: settingsSchema,
+			onSubmit: applicationSchema,
 		},
 		onSubmit: async ({ value }) => {
 			const previous = application!;

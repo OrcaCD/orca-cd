@@ -57,6 +57,7 @@ export const applicationSchema = z.object({
 	imagePollEnabled: z.boolean(),
 	imagePollIntervalSeconds: z.number().int().min(60, m.validationImagePollIntervalMin()),
 	deleteOldImages: z.boolean(),
+	composeSettingsEnabled: z.boolean(),
 });
 
 const defaultApplicationIcon: LucideIconName = "box";
@@ -69,7 +70,7 @@ type ApplicationStepId = "details" | "source" | "imagePolling";
 
 const applicationStepFields = {
 	details: ["name", "icon", "agentId", "deleteOldImages"],
-	source: ["repositoryId", "branch", "path"],
+	source: ["repositoryId", "branch", "path", "composeSettingsEnabled"],
 	imagePolling: ["imagePollEnabled", "imagePollIntervalSeconds"],
 } satisfies Record<ApplicationStepId, (keyof ApplicationFormValues)[]>;
 
@@ -353,6 +354,7 @@ export default function UpsertApplicationDialog({
 			imagePollEnabled: application?.imagePollEnabled ?? false,
 			imagePollIntervalSeconds: application?.imagePollIntervalSeconds || 120,
 			deleteOldImages: application?.deleteOldImages ?? false,
+			composeSettingsEnabled: application?.composeSettingsEnabled ?? true,
 		},
 		validators: {
 			onSubmit: applicationSchema,
@@ -791,6 +793,27 @@ export default function UpsertApplicationDialog({
 																	</Field>
 																);
 															}}
+														/>
+
+														<form.Field
+															name="composeSettingsEnabled"
+															children={(field) => (
+																<Field>
+																	<div className="flex items-start gap-3">
+																		<Switch
+																			id={field.name}
+																			checked={field.state.value}
+																			onCheckedChange={(checked) => field.handleChange(checked)}
+																		/>
+																		<div className="space-y-1">
+																			<Label htmlFor={field.name}>{m.composeSettings()}</Label>
+																			<p className="text-muted-foreground text-xs">
+																				{m.composeSettingsDescription()}
+																			</p>
+																		</div>
+																	</div>
+																</Field>
+															)}
 														/>
 													</FieldGroup>
 												)}
