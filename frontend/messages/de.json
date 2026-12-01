@@ -1136,7 +1136,7 @@
 	"validationRegistryHost": "Gib einen Registry-Host wie registry.example.com:5000 ein",
 	"releaseAgeOff": "Aus",
 	"releaseAgeServiceLabel": "Mindestalter von {service}",
-	"releaseAgeDefaultHint": "Leer nutzt den Standard von {age}",
+	"releaseAgeDefaultHint": "Leer nutzt den Standard: {age}",
 	"releaseAgeAtLeastGlobal": "Mindestens das globale Mindestalter von {age}",
 	"releaseAgeUseDefaultFor": "Standard für {service} verwenden",
 	"releaseAgeServiceWait": "Auf das Mindestalter von {service} warten",

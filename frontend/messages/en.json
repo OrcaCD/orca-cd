@@ -1136,7 +1136,7 @@
 	"validationRegistryHost": "Enter a registry host like registry.example.com:5000",
 	"releaseAgeOff": "Off",
 	"releaseAgeServiceLabel": "Minimum release age of {service}",
-	"releaseAgeDefaultHint": "Empty uses the default of {age}",
+	"releaseAgeDefaultHint": "Empty uses the default: {age}",
 	"releaseAgeAtLeastGlobal": "At least the global minimum of {age}",
 	"releaseAgeUseDefaultFor": "Use the default for {service}",
 	"releaseAgeServiceWait": "Wait for the minimum release age of {service}",

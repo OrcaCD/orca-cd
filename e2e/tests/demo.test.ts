@@ -232,7 +232,7 @@ test.describe("signed in", () => {
 		await expect(page.getByText("Set in the compose file with").first()).toBeVisible();
 
 		await expect(page.getByText("ghcr.io/orcacd/demo-app:1.4.2")).toBeVisible();
-		await expect(page.getByLabel("Minimum release age of web")).toBeDisabled();
+		await expect(page.getByLabel("Minimum release age of web", { exact: true })).toBeDisabled();
 
 		await page.goto(`/applications/${WEB_APP.id}/settings/rollback`);
 		await expect(page.getByRole("switch", { name: "Automatic rollback" })).toBeEnabled();
