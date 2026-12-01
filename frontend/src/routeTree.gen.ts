@@ -38,7 +38,6 @@ import { Route as AuthenticatedApplicationsIdIndexRouteImport } from './routes/_
 import { Route as AuthenticatedApplicationsIdDetailsRouteImport } from './routes/_authenticated/applications/$id/details'
 import { Route as AuthenticatedApplicationsIdHealthRouteImport } from './routes/_authenticated/applications/$id/health'
 import { Route as AuthenticatedApplicationsIdHistoryRouteImport } from './routes/_authenticated/applications/$id/history'
-import { Route as AuthenticatedApplicationsIdImageUpdatesRouteImport } from './routes/_authenticated/applications/$id/image-updates'
 import { Route as AuthenticatedApplicationsIdMonitoringRouteImport } from './routes/_authenticated/applications/$id/monitoring'
 import { Route as AuthenticatedRepositoriesIdIndexRouteImport } from './routes/_authenticated/repositories/$id/index'
 import { Route as AuthenticatedApplicationsIdSettingsIndexRouteImport } from './routes/_authenticated/applications/$id/settings/index'
@@ -214,12 +213,6 @@ const AuthenticatedApplicationsIdHistoryRoute =
     path: '/history',
     getParentRoute: () => AuthenticatedApplicationsIdRoute,
   } as any)
-const AuthenticatedApplicationsIdImageUpdatesRoute =
-  AuthenticatedApplicationsIdImageUpdatesRouteImport.update({
-    id: '/image-updates',
-    path: '/image-updates',
-    getParentRoute: () => AuthenticatedApplicationsIdRoute,
-  } as any)
 const AuthenticatedApplicationsIdMonitoringRoute =
   AuthenticatedApplicationsIdMonitoringRouteImport.update({
     id: '/monitoring',
@@ -315,7 +308,6 @@ export interface FileRoutesByFullPath {
   '/applications/$id/details': typeof AuthenticatedApplicationsIdDetailsRoute
   '/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
-  '/applications/$id/image-updates': typeof AuthenticatedApplicationsIdImageUpdatesRoute
   '/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
   '/applications/$id/': typeof AuthenticatedApplicationsIdIndexRoute
   '/repositories/$id/': typeof AuthenticatedRepositoriesIdIndexRoute
@@ -353,7 +345,6 @@ export interface FileRoutesByTo {
   '/applications/$id/details': typeof AuthenticatedApplicationsIdDetailsRoute
   '/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
-  '/applications/$id/image-updates': typeof AuthenticatedApplicationsIdImageUpdatesRoute
   '/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
   '/applications/$id': typeof AuthenticatedApplicationsIdIndexRoute
   '/repositories/$id': typeof AuthenticatedRepositoriesIdIndexRoute
@@ -397,7 +388,6 @@ export interface FileRoutesById {
   '/_authenticated/applications/$id/details': typeof AuthenticatedApplicationsIdDetailsRoute
   '/_authenticated/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/_authenticated/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
-  '/_authenticated/applications/$id/image-updates': typeof AuthenticatedApplicationsIdImageUpdatesRoute
   '/_authenticated/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
   '/_authenticated/applications/$id/': typeof AuthenticatedApplicationsIdIndexRoute
   '/_authenticated/repositories/$id/': typeof AuthenticatedRepositoriesIdIndexRoute
@@ -441,7 +431,6 @@ export interface FileRouteTypes {
     | '/applications/$id/details'
     | '/applications/$id/health'
     | '/applications/$id/history'
-    | '/applications/$id/image-updates'
     | '/applications/$id/monitoring'
     | '/applications/$id/'
     | '/repositories/$id/'
@@ -479,7 +468,6 @@ export interface FileRouteTypes {
     | '/applications/$id/details'
     | '/applications/$id/health'
     | '/applications/$id/history'
-    | '/applications/$id/image-updates'
     | '/applications/$id/monitoring'
     | '/applications/$id'
     | '/repositories/$id'
@@ -522,7 +510,6 @@ export interface FileRouteTypes {
     | '/_authenticated/applications/$id/details'
     | '/_authenticated/applications/$id/health'
     | '/_authenticated/applications/$id/history'
-    | '/_authenticated/applications/$id/image-updates'
     | '/_authenticated/applications/$id/monitoring'
     | '/_authenticated/applications/$id/'
     | '/_authenticated/repositories/$id/'
@@ -749,13 +736,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedApplicationsIdHistoryRouteImport
       parentRoute: typeof AuthenticatedApplicationsIdRoute
     }
-    '/_authenticated/applications/$id/image-updates': {
-      id: '/_authenticated/applications/$id/image-updates'
-      path: '/image-updates'
-      fullPath: '/applications/$id/image-updates'
-      preLoaderRoute: typeof AuthenticatedApplicationsIdImageUpdatesRouteImport
-      parentRoute: typeof AuthenticatedApplicationsIdRoute
-    }
     '/_authenticated/applications/$id/monitoring': {
       id: '/_authenticated/applications/$id/monitoring'
       path: '/monitoring'
@@ -884,7 +864,6 @@ interface AuthenticatedApplicationsIdRouteChildren {
   AuthenticatedApplicationsIdDetailsRoute: typeof AuthenticatedApplicationsIdDetailsRoute
   AuthenticatedApplicationsIdHealthRoute: typeof AuthenticatedApplicationsIdHealthRoute
   AuthenticatedApplicationsIdHistoryRoute: typeof AuthenticatedApplicationsIdHistoryRoute
-  AuthenticatedApplicationsIdImageUpdatesRoute: typeof AuthenticatedApplicationsIdImageUpdatesRoute
   AuthenticatedApplicationsIdMonitoringRoute: typeof AuthenticatedApplicationsIdMonitoringRoute
   AuthenticatedApplicationsIdIndexRoute: typeof AuthenticatedApplicationsIdIndexRoute
   AuthenticatedApplicationsIdSettingsEnvironmentRoute: typeof AuthenticatedApplicationsIdSettingsEnvironmentRoute
@@ -902,8 +881,6 @@ const AuthenticatedApplicationsIdRouteChildren: AuthenticatedApplicationsIdRoute
       AuthenticatedApplicationsIdHealthRoute,
     AuthenticatedApplicationsIdHistoryRoute:
       AuthenticatedApplicationsIdHistoryRoute,
-    AuthenticatedApplicationsIdImageUpdatesRoute:
-      AuthenticatedApplicationsIdImageUpdatesRoute,
     AuthenticatedApplicationsIdMonitoringRoute:
       AuthenticatedApplicationsIdMonitoringRoute,
     AuthenticatedApplicationsIdIndexRoute:

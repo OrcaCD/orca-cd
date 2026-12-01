@@ -26,7 +26,6 @@ import {
 	ImageDown,
 	Braces,
 	RotateCcw,
-	PackageSearch,
 	Container,
 } from "lucide-react";
 
@@ -68,11 +67,6 @@ const sidebarGroups: SidebarGroup[] = [
 				title: () => m.applicationHistory(),
 				icon: History,
 				to: "/applications/$id/history",
-			},
-			{
-				title: () => m.upcomingUpdatesTitle(),
-				icon: PackageSearch,
-				to: "/applications/$id/image-updates",
 			},
 		],
 	},

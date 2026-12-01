@@ -300,17 +300,45 @@ test.describe("Permissions", () => {
 				).status,
 			).toBe(403);
 
-			const settingsUrl = `/applications/${appId}/settings/image-polling`;
-			await gotoApp(user.page, settingsUrl);
-			await expect(
-				user.page.getByRole("switch", { name: "Use the global default" }),
-			).toBeDisabled();
-			await expect(user.page.getByLabel("Registries without age check")).toBeDisabled();
-			await expect(user.page.getByRole("button", { name: "Add registry" })).toBeDisabled();
+			// Overriding the global minimum release age of a service needs the image pull permission.
+			const editorRole = await createRole(page, {
+				permissions: [
+					{ resource: "application", action: "read", resourceId: appId },
+					{ resource: "application", action: "update", resourceId: appId },
+				],
+			});
+			const editor = await createActiveUser(page, browser, { roleIds: [editorRole.id] });
+			expect(
+				(
+					await api(editor.page, "PUT", `/applications/${appId}/release-age/services/web`, {
+						minimumSeconds: 0,
+					})
+				).status,
+			).toBe(403);
 
-			await gotoApp(page, settingsUrl);
-			await expect(page.getByRole("switch", { name: "Use the global default" })).toBeEnabled();
-			await expect(page.getByLabel("Registries without age check")).toBeEnabled();
+			const pullerRole = await createRole(page, {
+				permissions: [
+					{ resource: "application", action: "read", resourceId: appId },
+					{ resource: "application", action: "pull_images", resourceId: appId },
+				],
+			});
+			const puller = await createActiveUser(page, browser, { roleIds: [pullerRole.id] });
+			// Only admins can turn it off, e.g. for images the users build themselves.
+			expect(
+				(
+					await api(puller.page, "PUT", `/applications/${appId}/release-age/services/web`, {
+						minimumSeconds: 0,
+					})
+				).status,
+			).toBe(403);
+			// Above any global minimum another test may set meanwhile.
+			expect(
+				(
+					await api(puller.page, "PUT", `/applications/${appId}/release-age/services/web`, {
+						minimumSeconds: 30 * 24 * 60 * 60,
+					})
+				).status,
+			).toBe(200);
 		} finally {
 			await api(page, "DELETE", `/applications/${appId}`);
 			await api(page, "DELETE", `/agents/${agent.body.id}`);
