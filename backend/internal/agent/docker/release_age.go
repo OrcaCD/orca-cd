@@ -24,9 +24,10 @@ type ReleaseAgePolicy struct {
 	AllowedRegistries []string
 	// EnforcedMinimumAge is the least age of every image, which neither labels,
 	// service overrides nor AllowedRegistries lower. Images of
-	// EnforcedExemptRegistries skip it.
+	// EnforcedExemptRegistries and EnforcedExemptServices skip it.
 	EnforcedMinimumAge       time.Duration
 	EnforcedExemptRegistries []string
+	EnforcedExemptServices   []string
 	// WebhookImages limit the pull to these images, e.g. the ones an image pull
 	// webhook announced. They wait for the release age like any other image.
 	WebhookImages []string
@@ -46,6 +47,7 @@ func ReleaseAgePolicyFromProto(policy *messages.ReleaseAgePolicy, webhookImages 
 		AllowedRegistries:        policy.GetAllowedRegistries(),
 		EnforcedMinimumAge:       time.Duration(policy.GetEnforcedMinimumSeconds()) * time.Second,
 		EnforcedExemptRegistries: policy.GetEnforcedExemptRegistries(),
+		EnforcedExemptServices:   policy.GetEnforcedExemptServices(),
 		WebhookImages:            webhookImages,
 	}
 }
@@ -56,6 +58,7 @@ func (p ReleaseAgePolicy) equal(other ReleaseAgePolicy) bool {
 		slices.Equal(p.AllowedRegistries, other.AllowedRegistries) &&
 		p.EnforcedMinimumAge == other.EnforcedMinimumAge &&
 		slices.Equal(p.EnforcedExemptRegistries, other.EnforcedExemptRegistries) &&
+		slices.Equal(p.EnforcedExemptServices, other.EnforcedExemptServices) &&
 		slices.Equal(p.WebhookImages, other.WebhookImages)
 }
 
@@ -67,9 +70,10 @@ func (p ReleaseAgePolicy) minimumAge(service composetypes.ServiceConfig) time.Du
 	return p.MinimumAge
 }
 
-// enforcedMinimumAge returns the enforced minimum release age of imageRef.
-func (p ReleaseAgePolicy) enforcedMinimumAge(imageRef string) time.Duration {
-	if slices.Contains(p.EnforcedExemptRegistries, registryHost(imageRef)) {
+// enforcedMinimumAge returns the enforced minimum release age of the service.
+func (p ReleaseAgePolicy) enforcedMinimumAge(service composetypes.ServiceConfig) time.Duration {
+	if slices.Contains(p.EnforcedExemptServices, service.Name) ||
+		slices.Contains(p.EnforcedExemptRegistries, registryHost(service.Image)) {
 		return 0
 	}
 	return p.EnforcedMinimumAge
@@ -79,7 +83,7 @@ func (p ReleaseAgePolicy) enforcedMinimumAge(imageRef string) time.Duration {
 // returns it. The enforced minimum raises a lower one.
 func (p ReleaseAgePolicy) setMinimumAge(service composetypes.ServiceConfig, update *messages.ImageUpdate) time.Duration {
 	age := p.minimumAge(service)
-	if enforced := p.enforcedMinimumAge(service.Image); enforced > age {
+	if enforced := p.enforcedMinimumAge(service); enforced > age {
 		age = enforced
 		update.MinimumAgeEnforced = true
 	}
@@ -93,10 +97,10 @@ func (p ReleaseAgePolicy) exempt(imageRef string) bool {
 	return slices.Contains(p.AllowedRegistries, registryHost(imageRef))
 }
 
-// setExemptMinimumAge records the minimum release age of an exempt image in
-// update and returns it.
-func (p ReleaseAgePolicy) setExemptMinimumAge(imageRef string, update *messages.ImageUpdate) time.Duration {
-	age := p.enforcedMinimumAge(imageRef)
+// setExemptMinimumAge records the minimum release age of the exempt image of
+// the service in update and returns it.
+func (p ReleaseAgePolicy) setExemptMinimumAge(service composetypes.ServiceConfig, update *messages.ImageUpdate) time.Duration {
+	age := p.enforcedMinimumAge(service)
 	update.MinimumAgeSeconds = int64(age / time.Second)
 	update.MinimumAgeEnforced = age > 0
 	return age
@@ -106,7 +110,7 @@ func (p ReleaseAgePolicy) setExemptMinimumAge(imageRef string, update *messages.
 // image of the service would wait for.
 func (p ReleaseAgePolicy) reportMinimumAge(service composetypes.ServiceConfig, update *messages.ImageUpdate) {
 	if p.setMinimumAge(service, update); p.exempt(service.Image) {
-		p.setExemptMinimumAge(service.Image, update)
+		p.setExemptMinimumAge(service, update)
 	}
 }
 
@@ -128,7 +132,7 @@ func (c *Client) evaluateUpdate(ctx context.Context, appID string, policy Releas
 		return false
 	}
 	if policy.exempt(service.Image) {
-		if minimumAge = policy.setExemptMinimumAge(service.Image, update); minimumAge <= 0 {
+		if minimumAge = policy.setExemptMinimumAge(service, update); minimumAge <= 0 {
 			return false
 		}
 	}
