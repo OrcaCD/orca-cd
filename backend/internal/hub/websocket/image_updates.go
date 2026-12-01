@@ -18,6 +18,7 @@ var imageUpdateStatuses = map[messages.ImageUpdateStatus]models.ImageUpdateStatu
 	messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_BLOCKED:    models.ImageUpdateBlocked,
 	messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED:    models.ImageUpdateUpdated,
 	messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_FAILED:     models.ImageUpdateFailed,
+	messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE:  models.ImageUpdateAvailable,
 }
 
 // handleImageUpdatesReport stores the update state of every image an image

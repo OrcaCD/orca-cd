@@ -12,6 +12,9 @@ const (
 	ImageUpdateBlocked ImageUpdateStatus = "blocked"
 	ImageUpdateUpdated ImageUpdateStatus = "updated"
 	ImageUpdateFailed  ImageUpdateStatus = "failed"
+	// ImageUpdateAvailable is a new image an image pull would update to, found
+	// by a check that doesn't pull.
+	ImageUpdateAvailable ImageUpdateStatus = "available"
 )
 
 // ApplicationImageUpdate is the update state of the image of one compose
