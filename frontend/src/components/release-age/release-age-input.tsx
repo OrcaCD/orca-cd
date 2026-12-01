@@ -9,16 +9,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { m } from "@/lib/paraglide/messages";
-import { dayInSeconds, hourInSeconds } from "@/lib/release-age";
-
-type Unit = "hours" | "days";
-
-const unitSeconds: Record<Unit, number> = { hours: hourInSeconds, days: dayInSeconds };
-
-// Whole days are shown as days, anything else as hours.
-function unitFor(seconds: number): Unit {
-	return seconds % dayInSeconds === 0 ? "days" : "hours";
-}
+import { unitFor, unitSeconds, type ReleaseAgeUnit as Unit } from "@/lib/release-age";
 
 // ReleaseAgeInput edits an age in seconds as a number of hours or days.
 export function ReleaseAgeInput({
