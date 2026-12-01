@@ -31,6 +31,7 @@ type releaseAgeSettings struct {
 	MinimumSeconds    *int64           `json:"minimumSeconds" required:"true" nullable:"true" doc:"The minimum release age of the images, null uses the global one"`
 	AllowedRegistries []string         `json:"allowedRegistries" required:"true" doc:"Registry hosts whose images skip the minimum release age of the application"`
 	ServiceOverrides  map[string]int64 `json:"serviceOverrides" required:"true" doc:"The minimum release age of single compose services, by service name"`
+	ExemptServices    []string         `json:"exemptServices" required:"true" doc:"Services whose override an admin set below the global minimum release age or to 0, which the global one doesn't raise"`
 }
 
 type globalReleaseAgeSettings struct {
@@ -47,6 +48,7 @@ func toReleaseAgeSettings(app *models.Application) releaseAgeSettings {
 		MinimumSeconds:    app.MinimumReleaseAgeSeconds,
 		AllowedRegistries: nonNil(app.ReleaseAgeAllowedRegistries),
 		ServiceOverrides:  overrides,
+		ExemptServices:    nonNil(releaseage.ExemptServices(app)),
 	}
 }
 
@@ -165,7 +167,34 @@ const (
 )
 
 type updateServiceReleaseAgeRequest struct {
-	MinimumSeconds *int64 `json:"minimumSeconds" required:"true" nullable:"true" doc:"The minimum release age of the service in seconds, at most 365 days and not below the global one. null removes the override."`
+	MinimumSeconds *int64 `json:"minimumSeconds" required:"true" nullable:"true" doc:"The minimum release age of the service in seconds, at most 365 days. Only admins can set 0 or an age below the global one. null removes the override."`
+}
+
+// checkServiceReleaseAge returns whether seconds lets the service wait less
+// than the global minimum or not at all, which only admins may set, e.g. for
+// images the users build themselves.
+func checkServiceReleaseAge(c *gin.Context, seconds *int64) (exempt bool, err error) {
+	if seconds == nil {
+		return false, nil
+	}
+	if !validMinimumSeconds(*seconds) {
+		return false, huma.Error400BadRequest("minimum release age must be between 0 and 365 days")
+	}
+	global, err := releaseage.Global(c.Request.Context())
+	if err != nil {
+		return false, internalError()
+	}
+	if *seconds != 0 && *seconds >= global.MinimumReleaseAgeSeconds {
+		return false, nil
+	}
+	perms, err := permissionsFor(c)
+	if err != nil {
+		return false, err
+	}
+	if !perms.IsAdmin() {
+		return false, huma.Error403Forbidden("only admins can turn off the minimum release age of a service or set it below the global one")
+	}
+	return true, nil
 }
 
 // serviceOverridesMu serializes changes to the service overrides, which are
@@ -180,8 +209,9 @@ var UpdateServiceReleaseAgeHandler = restapi.Handler(huma.Operation{
 	Path:        "/applications/{id}/release-age/services/{service}",
 	Summary:     "Override the release age of a service",
 	Description: "Sets the minimum release age of the images of one compose service of an application, at most 100 services can have one. " +
+		"Only admins can turn it off with 0 or set it below the global minimum, which then doesn't raise it (403). " +
 		"Not possible when x-orcacd of the service sets it (409). " +
-		requires(models.ResourceApplication, models.ActionUpdate),
+		requires(models.ResourceApplication, models.ActionPullImages),
 	Tags:     []string{tagApplications},
 	Security: restapi.Authenticated,
 	Errors:   []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden, http.StatusConflict},
@@ -195,7 +225,8 @@ var UpdateServiceReleaseAgeHandler = restapi.Handler(huma.Operation{
 	if service == "" || len(service) > maxServiceNameLength {
 		return nil, huma.Error400BadRequest("invalid request")
 	}
-	if err := checkReleaseAge(ctx, req.MinimumSeconds); err != nil {
+	exempt, err := checkServiceReleaseAge(restapi.GinContext(ctx), req.MinimumSeconds)
+	if err != nil {
 		return nil, err
 	}
 
@@ -225,10 +256,17 @@ var UpdateServiceReleaseAgeHandler = restapi.Handler(huma.Operation{
 		}
 		overrides[service] = *req.MinimumSeconds
 	}
+	exemptServices := slices.DeleteFunc(slices.Clone(application.ReleaseAgeExemptServices), func(name string) bool { return name == service })
+	if exempt {
+		exemptServices = append(exemptServices, service)
+	}
+	if exemptServices == nil {
+		exemptServices = []string{}
+	}
 	if _, err := gorm.G[models.Application](db.DB).
 		Where("id = ?", id).
-		Select("ReleaseAgeServiceOverrides").
-		Updates(ctx, models.Application{ReleaseAgeServiceOverrides: overrides}); err != nil {
+		Select("ReleaseAgeServiceOverrides", "ReleaseAgeExemptServices").
+		Updates(ctx, models.Application{ReleaseAgeServiceOverrides: overrides, ReleaseAgeExemptServices: exemptServices}); err != nil {
 		return nil, internalError()
 	}
 	return updatedApplication(restapi.GinContext(ctx), id)
@@ -346,10 +384,11 @@ var AdminUpdateReleaseAgeSettingsHandler = restapi.Handler(huma.Operation{
 // An application age below it uses the global one again, and a service age
 // below it is raised to it. Ages managed by x-orcacd are kept, as a sync of
 // the same commit wouldn't restore them; the global minimum still applies to
-// them when it is higher. It returns the applications it changed.
+// them when it is higher. Exempt service ages are kept, as an admin let them
+// wait less. It returns the applications it changed.
 func raiseReleaseAgesBelow(ctx context.Context, tx *gorm.DB, minimumSeconds int64) ([]string, error) {
 	applications, err := gorm.G[models.Application](tx).
-		Select("id", "minimum_release_age_seconds", "release_age_service_overrides", "managed_settings").
+		Select("id", "minimum_release_age_seconds", "release_age_service_overrides", "release_age_exempt_services", "managed_settings").
 		Find(ctx)
 	if err != nil {
 		return nil, err
@@ -367,7 +406,8 @@ func raiseReleaseAgesBelow(ctx context.Context, tx *gorm.DB, minimumSeconds int6
 			overrides = map[string]int64{}
 		}
 		for service, seconds := range overrides {
-			if seconds < minimumSeconds && !slices.Contains(application.ManagedSettings, composeconfig.ServiceReleaseAgeSetting(service)) {
+			if seconds < minimumSeconds && !slices.Contains(application.ManagedSettings, composeconfig.ServiceReleaseAgeSetting(service)) &&
+				!slices.Contains(application.ReleaseAgeExemptServices, service) {
 				overrides[service] = minimumSeconds
 				changed = true
 			}

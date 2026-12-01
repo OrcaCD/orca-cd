@@ -162,6 +162,9 @@ message ReleaseAgePolicy {
   // allowed_registries lower. Only enforced_exempt_registries skip it.
   int64 enforced_minimum_seconds = 4;
   repeated string enforced_exempt_registries = 5;
+  // Services an admin let wait less than enforced_minimum_seconds, so it
+  // doesn't raise their age.
+  repeated string enforced_exempt_services = 6;
 }
 
 message PullImagesRequest {

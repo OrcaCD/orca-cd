@@ -1788,8 +1788,11 @@ type ReleaseAgePolicy struct {
 	// allowed_registries lower. Only enforced_exempt_registries skip it.
 	EnforcedMinimumSeconds   int64    `protobuf:"varint,4,opt,name=enforced_minimum_seconds,json=enforcedMinimumSeconds,proto3" json:"enforced_minimum_seconds,omitempty"`
 	EnforcedExemptRegistries []string `protobuf:"bytes,5,rep,name=enforced_exempt_registries,json=enforcedExemptRegistries,proto3" json:"enforced_exempt_registries,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// Services an admin let wait less than enforced_minimum_seconds, so it
+	// doesn't raise their age.
+	EnforcedExemptServices []string `protobuf:"bytes,6,rep,name=enforced_exempt_services,json=enforcedExemptServices,proto3" json:"enforced_exempt_services,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ReleaseAgePolicy) Reset() {
@@ -1853,6 +1856,13 @@ func (x *ReleaseAgePolicy) GetEnforcedMinimumSeconds() int64 {
 func (x *ReleaseAgePolicy) GetEnforcedExemptRegistries() []string {
 	if x != nil {
 		return x.EnforcedExemptRegistries
+	}
+	return nil
+}
+
+func (x *ReleaseAgePolicy) GetEnforcedExemptServices() []string {
+	if x != nil {
+		return x.EnforcedExemptServices
 	}
 	return nil
 }
@@ -4555,13 +4565,14 @@ const file_messages_proto_rawDesc = "" +
 	"\x10application_name\x18\x05 \x01(\tR\x0fapplicationName\x12A\n" +
 	"\x0fimage_retention\x18\x06 \x01(\v2\x18.messages.ImageRetentionR\x0eimageRetention\x12;\n" +
 	"\vrelease_age\x18\a \x01(\v2\x1a.messages.ReleaseAgePolicyR\n" +
-	"releaseAge\"\x9b\x03\n" +
+	"releaseAge\"\xd5\x03\n" +
 	"\x10ReleaseAgePolicy\x12'\n" +
 	"\x0fminimum_seconds\x18\x01 \x01(\x03R\x0eminimumSeconds\x12-\n" +
 	"\x12allowed_registries\x18\x02 \x03(\tR\x11allowedRegistries\x12m\n" +
 	"\x17service_minimum_seconds\x18\x03 \x03(\v25.messages.ReleaseAgePolicy.ServiceMinimumSecondsEntryR\x15serviceMinimumSeconds\x128\n" +
 	"\x18enforced_minimum_seconds\x18\x04 \x01(\x03R\x16enforcedMinimumSeconds\x12<\n" +
-	"\x1aenforced_exempt_registries\x18\x05 \x03(\tR\x18enforcedExemptRegistries\x1aH\n" +
+	"\x1aenforced_exempt_registries\x18\x05 \x03(\tR\x18enforcedExemptRegistries\x128\n" +
+	"\x18enforced_exempt_services\x18\x06 \x03(\tR\x16enforcedExemptServices\x1aH\n" +
 	"\x1aServiceMinimumSecondsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xd7\x02\n" +

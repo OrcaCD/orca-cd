@@ -103,6 +103,9 @@ type Application struct {
 	// ReleaseAgeServiceOverrides overrides the minimum release age in seconds
 	// per compose service.
 	ReleaseAgeServiceOverrides map[string]int64 `gorm:"serializer:json;type:text;not null;default:'{}'"`
+	// ReleaseAgeExemptServices are services whose override an admin set below
+	// the global minimum release age or to 0, which the global one doesn't raise.
+	ReleaseAgeExemptServices []string `gorm:"serializer:json;type:text;not null;default:'[]'"`
 	// ManagedSettings are the settings that come from x-orcacd in the compose
 	// file, which can't be changed through the API.
 	ManagedSettings []string `gorm:"serializer:json;type:text;not null;default:'[]'"`
