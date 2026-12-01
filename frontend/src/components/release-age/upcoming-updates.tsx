@@ -98,14 +98,14 @@ export function UpcomingUpdates({
 					<EmptyUpdates checking={updates.checkRequested} />
 				) : (
 					<div className="overflow-x-auto">
-						<Table className="min-w-6xl table-fixed">
+						<Table className="min-w-5xl table-fixed">
 							<TableHeader>
 								<TableRow>
 									<TableHead>{m.upcomingUpdatesImage()}</TableHead>
 									<TableHead>{m.upcomingUpdatesVersion()}</TableHead>
 									<TableHead>{m.upcomingUpdatesPushed()}</TableHead>
 									<TableHead>{m.upcomingUpdatesStatus()}</TableHead>
-									<TableHead>{m.upcomingUpdatesMinimumAge()}</TableHead>
+									<TableHead className="w-60">{m.upcomingUpdatesMinimumAge()}</TableHead>
 									<TableHead className="w-24">{m.upcomingUpdatesWait()}</TableHead>
 								</TableRow>
 							</TableHeader>
@@ -135,7 +135,7 @@ export function UpcomingUpdates({
 											<TableCell>
 												<StatusCell image={image} />
 											</TableCell>
-											<TableCell>
+											<TableCell className="whitespace-normal">
 												<ServiceReleaseAge
 													applicationId={application.id}
 													service={image.service}
