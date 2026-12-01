@@ -421,8 +421,9 @@ type imageUpdateResponse struct {
 }
 
 type imageUpdatesResponse struct {
-	CheckedAt *string               `json:"checkedAt" required:"true" nullable:"true" format:"date-time" doc:"When the images were last checked"`
-	Images    []imageUpdateResponse `json:"images" required:"true"`
+	CheckedAt      *string               `json:"checkedAt" required:"true" nullable:"true" format:"date-time" doc:"When the images were last checked"`
+	CheckRequested bool                  `json:"checkRequested" required:"true" doc:"No image check ran yet, so the agent was asked for one. Its result is published as an update of this list."`
+	Images         []imageUpdateResponse `json:"images" required:"true"`
 }
 
 // ListApplicationImageUpdatesHandler returns the update state of every image
@@ -433,7 +434,8 @@ var ListApplicationImageUpdatesHandler = restapi.Handler(huma.Operation{
 	Path:        "/applications/{id}/image-updates",
 	Summary:     "List the image updates of an application",
 	Description: "Returns the update state of every image of the application as of the last image check, " +
-		"including updates held back by the minimum release age. " + requires(models.ResourceApplication, models.ActionRead),
+		"including updates held back by the minimum release age. Without any check yet, the agent is asked to check the images without updating them. " +
+		requires(models.ResourceApplication, models.ActionRead),
 	Tags:     []string{tagApplications},
 	Security: restapi.Authenticated,
 	Errors:   []int{http.StatusNotFound, http.StatusForbidden},
@@ -488,6 +490,9 @@ var ListApplicationImageUpdatesHandler = restapi.Handler(huma.Operation{
 	}
 	if !checkedAt.IsZero() {
 		response.CheckedAt = formatTimestamp(&checkedAt)
+	}
+	if len(rows) == 0 && !DemoMode {
+		response.CheckRequested = hubApplications.RequestImageCheck(ctx, &application)
 	}
 	return &struct{ Body imageUpdatesResponse }{Body: response}, nil
 })

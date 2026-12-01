@@ -309,6 +309,62 @@ func TestListApplicationImageUpdatesHandler_OwnAgeAndUnknownApplication(t *testi
 	}
 }
 
+func TestListApplicationImageUpdatesHandler_RequestsTheFirstCheck(t *testing.T) {
+	setupTestDBWithApplications(t)
+	repo := seedTestRepository(t, "https://github.com/owner/repo-image-updates-check")
+	agent := seedTestAgent(t, "agent-image-updates-check")
+	app := seedTestApplication(t, repo.Id, agent.Id, "Image Updates Check App")
+
+	log := zerolog.Nop()
+	hub := websocket.NewHub(&log)
+	websocket.DefaultHub = hub
+	t.Cleanup(func() { websocket.DefaultHub = nil })
+	client, err := hub.Register(agent.Id, nil)
+	if err != nil {
+		t.Fatalf("register agent: %v", err)
+	}
+	client.SetCapabilities([]string{websocket.CapabilityImageCheck})
+
+	list := func() imageUpdatesResponse {
+		w := invokeReleaseAgeHandler(t, ListApplicationImageUpdatesHandler, http.MethodGet,
+			"/api/v1/applications/"+app.Id+"/image-updates", "", gin.Params{{Key: "id", Value: app.Id}})
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+		}
+		var response imageUpdatesResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		return response
+	}
+
+	if response := list(); !response.CheckRequested || response.CheckedAt != nil {
+		t.Fatalf("expected a requested check, got %+v", response)
+	}
+	select {
+	case msg := <-client.Send:
+		if req := msg.GetImageCheckRequest(); req == nil || req.ApplicationId != app.Id {
+			t.Errorf("expected an image check of the application, got %+v", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the image check request")
+	}
+
+	// A checked application isn't checked again on every visit.
+	row := models.ApplicationImageUpdate{ApplicationId: app.Id, Service: "web", Image: "nginx:1", Status: models.ImageUpdateAvailable, CheckedAt: time.Now().UTC()}
+	if err := gorm.G[models.ApplicationImageUpdate](db.DB).Create(t.Context(), &row); err != nil {
+		t.Fatalf("seed image update: %v", err)
+	}
+	if response := list(); response.CheckRequested || len(response.Images) != 1 || response.Images[0].Status != "available" {
+		t.Errorf("expected the stored check, got %+v", response)
+	}
+	select {
+	case msg := <-client.Send:
+		t.Errorf("expected no further request, got %T", msg.Payload)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
 func TestApplicationResponse_ReleaseAgeDefaults(t *testing.T) {
 	response := toApplicationResponse(&models.Application{})
 	if response.ReleaseAge.MinimumSeconds != nil || response.ReleaseAge.AllowedRegistries == nil || response.ReleaseAge.ServiceOverrides == nil {

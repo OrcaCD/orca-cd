@@ -6,6 +6,10 @@ import "slices"
 // and stream logs and stats of an application's containers.
 const CapabilityContainerMonitoring = "container-monitoring"
 
+// CapabilityImageCheck is advertised by agents that can check the images of an
+// application without pulling them.
+const CapabilityImageCheck = "image-check"
+
 const (
 	maxReportedCapabilities     = 32
 	maxReportedCapabilityLength = 64

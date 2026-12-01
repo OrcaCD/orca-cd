@@ -35,6 +35,8 @@ const (
 	// Not checked by this run, e.g. not announced by an image pull webhook.
 	ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED ImageUpdateStatus = 5
 	ImageUpdateStatus_IMAGE_UPDATE_STATUS_FAILED  ImageUpdateStatus = 6
+	// A new image an image pull would update to, found by an ImageCheckRequest.
+	ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE ImageUpdateStatus = 7
 )
 
 // Enum value maps for ImageUpdateStatus.
@@ -47,6 +49,7 @@ var (
 		4: "IMAGE_UPDATE_STATUS_UPDATED",
 		5: "IMAGE_UPDATE_STATUS_SKIPPED",
 		6: "IMAGE_UPDATE_STATUS_FAILED",
+		7: "IMAGE_UPDATE_STATUS_AVAILABLE",
 	}
 	ImageUpdateStatus_value = map[string]int32{
 		"IMAGE_UPDATE_STATUS_UNSPECIFIED": 0,
@@ -56,6 +59,7 @@ var (
 		"IMAGE_UPDATE_STATUS_UPDATED":     4,
 		"IMAGE_UPDATE_STATUS_SKIPPED":     5,
 		"IMAGE_UPDATE_STATUS_FAILED":      6,
+		"IMAGE_UPDATE_STATUS_AVAILABLE":   7,
 	}
 )
 
@@ -592,6 +596,7 @@ type ServerMessage struct {
 	//	*ServerMessage_ContainerStatsRequest
 	//	*ServerMessage_StreamCancel
 	//	*ServerMessage_StreamKeepAlive
+	//	*ServerMessage_ImageCheckRequest
 	Payload       isServerMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -769,6 +774,15 @@ func (x *ServerMessage) GetStreamKeepAlive() *StreamKeepAlive {
 	return nil
 }
 
+func (x *ServerMessage) GetImageCheckRequest() *ImageCheckRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_ImageCheckRequest); ok {
+			return x.ImageCheckRequest
+		}
+	}
+	return nil
+}
+
 type isServerMessage_Payload interface {
 	isServerMessage_Payload()
 }
@@ -833,6 +847,10 @@ type ServerMessage_StreamKeepAlive struct {
 	StreamKeepAlive *StreamKeepAlive `protobuf:"bytes,15,opt,name=stream_keep_alive,json=streamKeepAlive,proto3,oneof"`
 }
 
+type ServerMessage_ImageCheckRequest struct {
+	ImageCheckRequest *ImageCheckRequest `protobuf:"bytes,16,opt,name=image_check_request,json=imageCheckRequest,proto3,oneof"`
+}
+
 func (*ServerMessage_Ping) isServerMessage_Payload() {}
 
 func (*ServerMessage_KeyExchangeInit) isServerMessage_Payload() {}
@@ -862,6 +880,8 @@ func (*ServerMessage_ContainerStatsRequest) isServerMessage_Payload() {}
 func (*ServerMessage_StreamCancel) isServerMessage_Payload() {}
 
 func (*ServerMessage_StreamKeepAlive) isServerMessage_Payload() {}
+
+func (*ServerMessage_ImageCheckRequest) isServerMessage_Payload() {}
 
 type PingRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1931,6 +1951,68 @@ func (x *PullImagesRequest) GetWebhookImages() []string {
 	return nil
 }
 
+// ImageCheckRequest compares the images of an application with their
+// registries without pulling them. The agent answers with an ImageUpdatesReport.
+type ImageCheckRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ApplicationId   string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	ApplicationName string                 `protobuf:"bytes,2,opt,name=application_name,json=applicationName,proto3" json:"application_name,omitempty"`
+	ReleaseAge      *ReleaseAgePolicy      `protobuf:"bytes,3,opt,name=release_age,json=releaseAge,proto3" json:"release_age,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ImageCheckRequest) Reset() {
+	*x = ImageCheckRequest{}
+	mi := &file_messages_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImageCheckRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImageCheckRequest) ProtoMessage() {}
+
+func (x *ImageCheckRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_messages_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImageCheckRequest.ProtoReflect.Descriptor instead.
+func (*ImageCheckRequest) Descriptor() ([]byte, []int) {
+	return file_messages_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ImageCheckRequest) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+func (x *ImageCheckRequest) GetApplicationName() string {
+	if x != nil {
+		return x.ApplicationName
+	}
+	return ""
+}
+
+func (x *ImageCheckRequest) GetReleaseAge() *ReleaseAgePolicy {
+	if x != nil {
+		return x.ReleaseAge
+	}
+	return nil
+}
+
 type PullImagesResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -1951,7 +2033,7 @@ type PullImagesResult struct {
 
 func (x *PullImagesResult) Reset() {
 	*x = PullImagesResult{}
-	mi := &file_messages_proto_msgTypes[18]
+	mi := &file_messages_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1963,7 +2045,7 @@ func (x *PullImagesResult) String() string {
 func (*PullImagesResult) ProtoMessage() {}
 
 func (x *PullImagesResult) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[18]
+	mi := &file_messages_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1976,7 +2058,7 @@ func (x *PullImagesResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullImagesResult.ProtoReflect.Descriptor instead.
 func (*PullImagesResult) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{18}
+	return file_messages_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PullImagesResult) GetRequestId() string {
@@ -2045,7 +2127,7 @@ type HeldBackImage struct {
 
 func (x *HeldBackImage) Reset() {
 	*x = HeldBackImage{}
-	mi := &file_messages_proto_msgTypes[19]
+	mi := &file_messages_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2057,7 +2139,7 @@ func (x *HeldBackImage) String() string {
 func (*HeldBackImage) ProtoMessage() {}
 
 func (x *HeldBackImage) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[19]
+	mi := &file_messages_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2070,7 +2152,7 @@ func (x *HeldBackImage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeldBackImage.ProtoReflect.Descriptor instead.
 func (*HeldBackImage) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{19}
+	return file_messages_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *HeldBackImage) GetImage() string {
@@ -2113,7 +2195,7 @@ type ImageUpdate struct {
 
 func (x *ImageUpdate) Reset() {
 	*x = ImageUpdate{}
-	mi := &file_messages_proto_msgTypes[20]
+	mi := &file_messages_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2125,7 +2207,7 @@ func (x *ImageUpdate) String() string {
 func (*ImageUpdate) ProtoMessage() {}
 
 func (x *ImageUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[20]
+	mi := &file_messages_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2138,7 +2220,7 @@ func (x *ImageUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageUpdate.ProtoReflect.Descriptor instead.
 func (*ImageUpdate) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{20}
+	return file_messages_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ImageUpdate) GetService() string {
@@ -2244,7 +2326,7 @@ type ImageUpdatesReport struct {
 
 func (x *ImageUpdatesReport) Reset() {
 	*x = ImageUpdatesReport{}
-	mi := &file_messages_proto_msgTypes[21]
+	mi := &file_messages_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2256,7 +2338,7 @@ func (x *ImageUpdatesReport) String() string {
 func (*ImageUpdatesReport) ProtoMessage() {}
 
 func (x *ImageUpdatesReport) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[21]
+	mi := &file_messages_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2269,7 +2351,7 @@ func (x *ImageUpdatesReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageUpdatesReport.ProtoReflect.Descriptor instead.
 func (*ImageUpdatesReport) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{21}
+	return file_messages_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ImageUpdatesReport) GetApplicationId() string {
@@ -2303,7 +2385,7 @@ type ServiceStatus struct {
 
 func (x *ServiceStatus) Reset() {
 	*x = ServiceStatus{}
-	mi := &file_messages_proto_msgTypes[22]
+	mi := &file_messages_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2315,7 +2397,7 @@ func (x *ServiceStatus) String() string {
 func (*ServiceStatus) ProtoMessage() {}
 
 func (x *ServiceStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[22]
+	mi := &file_messages_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2328,7 +2410,7 @@ func (x *ServiceStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceStatus.ProtoReflect.Descriptor instead.
 func (*ServiceStatus) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{22}
+	return file_messages_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ServiceStatus) GetName() string {
@@ -2360,7 +2442,7 @@ type ApplicationStatus struct {
 
 func (x *ApplicationStatus) Reset() {
 	*x = ApplicationStatus{}
-	mi := &file_messages_proto_msgTypes[23]
+	mi := &file_messages_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2372,7 +2454,7 @@ func (x *ApplicationStatus) String() string {
 func (*ApplicationStatus) ProtoMessage() {}
 
 func (x *ApplicationStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[23]
+	mi := &file_messages_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2385,7 +2467,7 @@ func (x *ApplicationStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplicationStatus.ProtoReflect.Descriptor instead.
 func (*ApplicationStatus) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{23}
+	return file_messages_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ApplicationStatus) GetApplicationId() string {
@@ -2420,7 +2502,7 @@ type ApplicationStatusReport struct {
 
 func (x *ApplicationStatusReport) Reset() {
 	*x = ApplicationStatusReport{}
-	mi := &file_messages_proto_msgTypes[24]
+	mi := &file_messages_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2432,7 +2514,7 @@ func (x *ApplicationStatusReport) String() string {
 func (*ApplicationStatusReport) ProtoMessage() {}
 
 func (x *ApplicationStatusReport) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[24]
+	mi := &file_messages_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2445,7 +2527,7 @@ func (x *ApplicationStatusReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplicationStatusReport.ProtoReflect.Descriptor instead.
 func (*ApplicationStatusReport) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{24}
+	return file_messages_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ApplicationStatusReport) GetStatuses() []*ApplicationStatus {
@@ -2468,7 +2550,7 @@ type AgentInfo struct {
 
 func (x *AgentInfo) Reset() {
 	*x = AgentInfo{}
-	mi := &file_messages_proto_msgTypes[25]
+	mi := &file_messages_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2480,7 +2562,7 @@ func (x *AgentInfo) String() string {
 func (*AgentInfo) ProtoMessage() {}
 
 func (x *AgentInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[25]
+	mi := &file_messages_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2493,7 +2575,7 @@ func (x *AgentInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentInfo.ProtoReflect.Descriptor instead.
 func (*AgentInfo) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{25}
+	return file_messages_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *AgentInfo) GetVersion() string {
@@ -2535,7 +2617,7 @@ type EnvListRequest struct {
 
 func (x *EnvListRequest) Reset() {
 	*x = EnvListRequest{}
-	mi := &file_messages_proto_msgTypes[26]
+	mi := &file_messages_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2547,7 +2629,7 @@ func (x *EnvListRequest) String() string {
 func (*EnvListRequest) ProtoMessage() {}
 
 func (x *EnvListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[26]
+	mi := &file_messages_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2560,7 +2642,7 @@ func (x *EnvListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvListRequest.ProtoReflect.Descriptor instead.
 func (*EnvListRequest) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{26}
+	return file_messages_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *EnvListRequest) GetRequestId() string {
@@ -2596,7 +2678,7 @@ type EnvEntry struct {
 
 func (x *EnvEntry) Reset() {
 	*x = EnvEntry{}
-	mi := &file_messages_proto_msgTypes[27]
+	mi := &file_messages_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2608,7 +2690,7 @@ func (x *EnvEntry) String() string {
 func (*EnvEntry) ProtoMessage() {}
 
 func (x *EnvEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[27]
+	mi := &file_messages_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2621,7 +2703,7 @@ func (x *EnvEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvEntry.ProtoReflect.Descriptor instead.
 func (*EnvEntry) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{27}
+	return file_messages_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *EnvEntry) GetKey() string {
@@ -2664,7 +2746,7 @@ type EnvFile struct {
 
 func (x *EnvFile) Reset() {
 	*x = EnvFile{}
-	mi := &file_messages_proto_msgTypes[28]
+	mi := &file_messages_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2676,7 +2758,7 @@ func (x *EnvFile) String() string {
 func (*EnvFile) ProtoMessage() {}
 
 func (x *EnvFile) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[28]
+	mi := &file_messages_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2689,7 +2771,7 @@ func (x *EnvFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvFile.ProtoReflect.Descriptor instead.
 func (*EnvFile) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{28}
+	return file_messages_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *EnvFile) GetPath() string {
@@ -2733,7 +2815,7 @@ type EnvListResult struct {
 
 func (x *EnvListResult) Reset() {
 	*x = EnvListResult{}
-	mi := &file_messages_proto_msgTypes[29]
+	mi := &file_messages_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2745,7 +2827,7 @@ func (x *EnvListResult) String() string {
 func (*EnvListResult) ProtoMessage() {}
 
 func (x *EnvListResult) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[29]
+	mi := &file_messages_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2758,7 +2840,7 @@ func (x *EnvListResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvListResult.ProtoReflect.Descriptor instead.
 func (*EnvListResult) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{29}
+	return file_messages_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *EnvListResult) GetRequestId() string {
@@ -2808,7 +2890,7 @@ type EnvChange struct {
 
 func (x *EnvChange) Reset() {
 	*x = EnvChange{}
-	mi := &file_messages_proto_msgTypes[30]
+	mi := &file_messages_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2820,7 +2902,7 @@ func (x *EnvChange) String() string {
 func (*EnvChange) ProtoMessage() {}
 
 func (x *EnvChange) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[30]
+	mi := &file_messages_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2833,7 +2915,7 @@ func (x *EnvChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvChange.ProtoReflect.Descriptor instead.
 func (*EnvChange) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{30}
+	return file_messages_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *EnvChange) GetKey() string {
@@ -2875,7 +2957,7 @@ type EnvFileChanges struct {
 
 func (x *EnvFileChanges) Reset() {
 	*x = EnvFileChanges{}
-	mi := &file_messages_proto_msgTypes[31]
+	mi := &file_messages_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2887,7 +2969,7 @@ func (x *EnvFileChanges) String() string {
 func (*EnvFileChanges) ProtoMessage() {}
 
 func (x *EnvFileChanges) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[31]
+	mi := &file_messages_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2900,7 +2982,7 @@ func (x *EnvFileChanges) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvFileChanges.ProtoReflect.Descriptor instead.
 func (*EnvFileChanges) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{31}
+	return file_messages_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *EnvFileChanges) GetPath() string {
@@ -2936,7 +3018,7 @@ type EnvUpdateRequest struct {
 
 func (x *EnvUpdateRequest) Reset() {
 	*x = EnvUpdateRequest{}
-	mi := &file_messages_proto_msgTypes[32]
+	mi := &file_messages_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2948,7 +3030,7 @@ func (x *EnvUpdateRequest) String() string {
 func (*EnvUpdateRequest) ProtoMessage() {}
 
 func (x *EnvUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[32]
+	mi := &file_messages_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2961,7 +3043,7 @@ func (x *EnvUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvUpdateRequest.ProtoReflect.Descriptor instead.
 func (*EnvUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{32}
+	return file_messages_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *EnvUpdateRequest) GetRequestId() string {
@@ -3005,7 +3087,7 @@ type EnvUpdateResult struct {
 
 func (x *EnvUpdateResult) Reset() {
 	*x = EnvUpdateResult{}
-	mi := &file_messages_proto_msgTypes[33]
+	mi := &file_messages_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3017,7 +3099,7 @@ func (x *EnvUpdateResult) String() string {
 func (*EnvUpdateResult) ProtoMessage() {}
 
 func (x *EnvUpdateResult) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[33]
+	mi := &file_messages_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3030,7 +3112,7 @@ func (x *EnvUpdateResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvUpdateResult.ProtoReflect.Descriptor instead.
 func (*EnvUpdateResult) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{33}
+	return file_messages_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *EnvUpdateResult) GetRequestId() string {
@@ -3078,7 +3160,7 @@ type ContainerListRequest struct {
 
 func (x *ContainerListRequest) Reset() {
 	*x = ContainerListRequest{}
-	mi := &file_messages_proto_msgTypes[34]
+	mi := &file_messages_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3090,7 +3172,7 @@ func (x *ContainerListRequest) String() string {
 func (*ContainerListRequest) ProtoMessage() {}
 
 func (x *ContainerListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[34]
+	mi := &file_messages_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3103,7 +3185,7 @@ func (x *ContainerListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerListRequest.ProtoReflect.Descriptor instead.
 func (*ContainerListRequest) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{34}
+	return file_messages_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ContainerListRequest) GetRequestId() string {
@@ -3133,7 +3215,7 @@ type PortBinding struct {
 
 func (x *PortBinding) Reset() {
 	*x = PortBinding{}
-	mi := &file_messages_proto_msgTypes[35]
+	mi := &file_messages_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3145,7 +3227,7 @@ func (x *PortBinding) String() string {
 func (*PortBinding) ProtoMessage() {}
 
 func (x *PortBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[35]
+	mi := &file_messages_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3158,7 +3240,7 @@ func (x *PortBinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortBinding.ProtoReflect.Descriptor instead.
 func (*PortBinding) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{35}
+	return file_messages_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *PortBinding) GetIp() string {
@@ -3200,7 +3282,7 @@ type NetworkInfo struct {
 
 func (x *NetworkInfo) Reset() {
 	*x = NetworkInfo{}
-	mi := &file_messages_proto_msgTypes[36]
+	mi := &file_messages_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3212,7 +3294,7 @@ func (x *NetworkInfo) String() string {
 func (*NetworkInfo) ProtoMessage() {}
 
 func (x *NetworkInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[36]
+	mi := &file_messages_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3225,7 +3307,7 @@ func (x *NetworkInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkInfo.ProtoReflect.Descriptor instead.
 func (*NetworkInfo) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{36}
+	return file_messages_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *NetworkInfo) GetName() string {
@@ -3261,7 +3343,7 @@ type MountInfo struct {
 
 func (x *MountInfo) Reset() {
 	*x = MountInfo{}
-	mi := &file_messages_proto_msgTypes[37]
+	mi := &file_messages_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3273,7 +3355,7 @@ func (x *MountInfo) String() string {
 func (*MountInfo) ProtoMessage() {}
 
 func (x *MountInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[37]
+	mi := &file_messages_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3286,7 +3368,7 @@ func (x *MountInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MountInfo.ProtoReflect.Descriptor instead.
 func (*MountInfo) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{37}
+	return file_messages_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *MountInfo) GetType() string {
@@ -3353,7 +3435,7 @@ type ContainerInfo struct {
 
 func (x *ContainerInfo) Reset() {
 	*x = ContainerInfo{}
-	mi := &file_messages_proto_msgTypes[38]
+	mi := &file_messages_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3365,7 +3447,7 @@ func (x *ContainerInfo) String() string {
 func (*ContainerInfo) ProtoMessage() {}
 
 func (x *ContainerInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[38]
+	mi := &file_messages_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3378,7 +3460,7 @@ func (x *ContainerInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerInfo.ProtoReflect.Descriptor instead.
 func (*ContainerInfo) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{38}
+	return file_messages_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ContainerInfo) GetId() string {
@@ -3562,7 +3644,7 @@ type ContainerListResult struct {
 
 func (x *ContainerListResult) Reset() {
 	*x = ContainerListResult{}
-	mi := &file_messages_proto_msgTypes[39]
+	mi := &file_messages_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3574,7 +3656,7 @@ func (x *ContainerListResult) String() string {
 func (*ContainerListResult) ProtoMessage() {}
 
 func (x *ContainerListResult) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[39]
+	mi := &file_messages_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3587,7 +3669,7 @@ func (x *ContainerListResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerListResult.ProtoReflect.Descriptor instead.
 func (*ContainerListResult) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{39}
+	return file_messages_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ContainerListResult) GetRequestId() string {
@@ -3636,7 +3718,7 @@ type ContainerInspectRequest struct {
 
 func (x *ContainerInspectRequest) Reset() {
 	*x = ContainerInspectRequest{}
-	mi := &file_messages_proto_msgTypes[40]
+	mi := &file_messages_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3648,7 +3730,7 @@ func (x *ContainerInspectRequest) String() string {
 func (*ContainerInspectRequest) ProtoMessage() {}
 
 func (x *ContainerInspectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[40]
+	mi := &file_messages_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3661,7 +3743,7 @@ func (x *ContainerInspectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerInspectRequest.ProtoReflect.Descriptor instead.
 func (*ContainerInspectRequest) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{40}
+	return file_messages_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ContainerInspectRequest) GetRequestId() string {
@@ -3699,7 +3781,7 @@ type ContainerInspectResult struct {
 
 func (x *ContainerInspectResult) Reset() {
 	*x = ContainerInspectResult{}
-	mi := &file_messages_proto_msgTypes[41]
+	mi := &file_messages_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3711,7 +3793,7 @@ func (x *ContainerInspectResult) String() string {
 func (*ContainerInspectResult) ProtoMessage() {}
 
 func (x *ContainerInspectResult) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[41]
+	mi := &file_messages_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3724,7 +3806,7 @@ func (x *ContainerInspectResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerInspectResult.ProtoReflect.Descriptor instead.
 func (*ContainerInspectResult) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{41}
+	return file_messages_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ContainerInspectResult) GetRequestId() string {
@@ -3780,7 +3862,7 @@ type ContainerLogsRequest struct {
 
 func (x *ContainerLogsRequest) Reset() {
 	*x = ContainerLogsRequest{}
-	mi := &file_messages_proto_msgTypes[42]
+	mi := &file_messages_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3792,7 +3874,7 @@ func (x *ContainerLogsRequest) String() string {
 func (*ContainerLogsRequest) ProtoMessage() {}
 
 func (x *ContainerLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[42]
+	mi := &file_messages_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3805,7 +3887,7 @@ func (x *ContainerLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerLogsRequest.ProtoReflect.Descriptor instead.
 func (*ContainerLogsRequest) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{42}
+	return file_messages_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ContainerLogsRequest) GetRequestId() string {
@@ -3868,7 +3950,7 @@ type ContainerStatsRequest struct {
 
 func (x *ContainerStatsRequest) Reset() {
 	*x = ContainerStatsRequest{}
-	mi := &file_messages_proto_msgTypes[43]
+	mi := &file_messages_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3880,7 +3962,7 @@ func (x *ContainerStatsRequest) String() string {
 func (*ContainerStatsRequest) ProtoMessage() {}
 
 func (x *ContainerStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[43]
+	mi := &file_messages_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3893,7 +3975,7 @@ func (x *ContainerStatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerStatsRequest.ProtoReflect.Descriptor instead.
 func (*ContainerStatsRequest) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{43}
+	return file_messages_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ContainerStatsRequest) GetRequestId() string {
@@ -3926,7 +4008,7 @@ type StreamStarted struct {
 
 func (x *StreamStarted) Reset() {
 	*x = StreamStarted{}
-	mi := &file_messages_proto_msgTypes[44]
+	mi := &file_messages_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3938,7 +4020,7 @@ func (x *StreamStarted) String() string {
 func (*StreamStarted) ProtoMessage() {}
 
 func (x *StreamStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[44]
+	mi := &file_messages_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3951,7 +4033,7 @@ func (x *StreamStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamStarted.ProtoReflect.Descriptor instead.
 func (*StreamStarted) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{44}
+	return file_messages_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *StreamStarted) GetRequestId() string {
@@ -3970,7 +4052,7 @@ type StreamCancel struct {
 
 func (x *StreamCancel) Reset() {
 	*x = StreamCancel{}
-	mi := &file_messages_proto_msgTypes[45]
+	mi := &file_messages_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3982,7 +4064,7 @@ func (x *StreamCancel) String() string {
 func (*StreamCancel) ProtoMessage() {}
 
 func (x *StreamCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[45]
+	mi := &file_messages_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3995,7 +4077,7 @@ func (x *StreamCancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamCancel.ProtoReflect.Descriptor instead.
 func (*StreamCancel) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{45}
+	return file_messages_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *StreamCancel) GetRequestId() string {
@@ -4014,7 +4096,7 @@ type StreamKeepAlive struct {
 
 func (x *StreamKeepAlive) Reset() {
 	*x = StreamKeepAlive{}
-	mi := &file_messages_proto_msgTypes[46]
+	mi := &file_messages_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4026,7 +4108,7 @@ func (x *StreamKeepAlive) String() string {
 func (*StreamKeepAlive) ProtoMessage() {}
 
 func (x *StreamKeepAlive) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[46]
+	mi := &file_messages_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4039,7 +4121,7 @@ func (x *StreamKeepAlive) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamKeepAlive.ProtoReflect.Descriptor instead.
 func (*StreamKeepAlive) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{46}
+	return file_messages_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *StreamKeepAlive) GetRequestId() string {
@@ -4062,7 +4144,7 @@ type LogLine struct {
 
 func (x *LogLine) Reset() {
 	*x = LogLine{}
-	mi := &file_messages_proto_msgTypes[47]
+	mi := &file_messages_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4074,7 +4156,7 @@ func (x *LogLine) String() string {
 func (*LogLine) ProtoMessage() {}
 
 func (x *LogLine) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[47]
+	mi := &file_messages_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4087,7 +4169,7 @@ func (x *LogLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogLine.ProtoReflect.Descriptor instead.
 func (*LogLine) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{47}
+	return file_messages_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *LogLine) GetTimestamp() *timestamppb.Timestamp {
@@ -4129,7 +4211,7 @@ type ContainerLogsChunk struct {
 
 func (x *ContainerLogsChunk) Reset() {
 	*x = ContainerLogsChunk{}
-	mi := &file_messages_proto_msgTypes[48]
+	mi := &file_messages_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4141,7 +4223,7 @@ func (x *ContainerLogsChunk) String() string {
 func (*ContainerLogsChunk) ProtoMessage() {}
 
 func (x *ContainerLogsChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[48]
+	mi := &file_messages_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4154,7 +4236,7 @@ func (x *ContainerLogsChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerLogsChunk.ProtoReflect.Descriptor instead.
 func (*ContainerLogsChunk) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{48}
+	return file_messages_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ContainerLogsChunk) GetRequestId() string {
@@ -4198,7 +4280,7 @@ type ContainerStatsSample struct {
 
 func (x *ContainerStatsSample) Reset() {
 	*x = ContainerStatsSample{}
-	mi := &file_messages_proto_msgTypes[49]
+	mi := &file_messages_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4210,7 +4292,7 @@ func (x *ContainerStatsSample) String() string {
 func (*ContainerStatsSample) ProtoMessage() {}
 
 func (x *ContainerStatsSample) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[49]
+	mi := &file_messages_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4223,7 +4305,7 @@ func (x *ContainerStatsSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerStatsSample.ProtoReflect.Descriptor instead.
 func (*ContainerStatsSample) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{49}
+	return file_messages_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ContainerStatsSample) GetRequestId() string {
@@ -4300,7 +4382,7 @@ type StreamEnd struct {
 
 func (x *StreamEnd) Reset() {
 	*x = StreamEnd{}
-	mi := &file_messages_proto_msgTypes[50]
+	mi := &file_messages_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4312,7 +4394,7 @@ func (x *StreamEnd) String() string {
 func (*StreamEnd) ProtoMessage() {}
 
 func (x *StreamEnd) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[50]
+	mi := &file_messages_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4325,7 +4407,7 @@ func (x *StreamEnd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamEnd.ProtoReflect.Descriptor instead.
 func (*StreamEnd) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{50}
+	return file_messages_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *StreamEnd) GetRequestId() string {
@@ -4375,7 +4457,7 @@ const file_messages_proto_rawDesc = "" +
 	"\n" +
 	"stream_end\x18\x10 \x01(\v2\x13.messages.StreamEndH\x00R\tstreamEnd\x12@\n" +
 	"\x0estream_started\x18\x11 \x01(\v2\x17.messages.StreamStartedH\x00R\rstreamStartedB\t\n" +
-	"\apayload\"\xf6\b\n" +
+	"\apayload\"\xc5\t\n" +
 	"\rServerMessage\x12+\n" +
 	"\x04ping\x18\x01 \x01(\v2\x15.messages.PingRequestH\x00R\x04ping\x12G\n" +
 	"\x11key_exchange_init\x18\x02 \x01(\v2\x19.messages.KeyExchangeInitH\x00R\x0fkeyExchangeInit\x12I\n" +
@@ -4392,7 +4474,8 @@ const file_messages_proto_rawDesc = "" +
 	"\x16container_logs_request\x18\f \x01(\v2\x1e.messages.ContainerLogsRequestH\x00R\x14containerLogsRequest\x12Y\n" +
 	"\x17container_stats_request\x18\r \x01(\v2\x1f.messages.ContainerStatsRequestH\x00R\x15containerStatsRequest\x12=\n" +
 	"\rstream_cancel\x18\x0e \x01(\v2\x16.messages.StreamCancelH\x00R\fstreamCancel\x12G\n" +
-	"\x11stream_keep_alive\x18\x0f \x01(\v2\x19.messages.StreamKeepAliveH\x00R\x0fstreamKeepAliveB\t\n" +
+	"\x11stream_keep_alive\x18\x0f \x01(\v2\x19.messages.StreamKeepAliveH\x00R\x0fstreamKeepAlive\x12M\n" +
+	"\x13image_check_request\x18\x10 \x01(\v2\x1b.messages.ImageCheckRequestH\x00R\x11imageCheckRequestB\t\n" +
 	"\apayload\"+\n" +
 	"\vPingRequest\x12\x1c\n" +
 	"\ttimestamp\x18\x01 \x01(\x03R\ttimestamp\",\n" +
@@ -4481,7 +4564,12 @@ const file_messages_proto_rawDesc = "" +
 	"\x0fimage_retention\x18\x05 \x01(\v2\x18.messages.ImageRetentionR\x0eimageRetention\x12;\n" +
 	"\vrelease_age\x18\x06 \x01(\v2\x1a.messages.ReleaseAgePolicyR\n" +
 	"releaseAge\x12%\n" +
-	"\x0ewebhook_images\x18\a \x03(\tR\rwebhookImages\"\xda\x02\n" +
+	"\x0ewebhook_images\x18\a \x03(\tR\rwebhookImages\"\xa2\x01\n" +
+	"\x11ImageCheckRequest\x12%\n" +
+	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12)\n" +
+	"\x10application_name\x18\x02 \x01(\tR\x0fapplicationName\x12;\n" +
+	"\vrelease_age\x18\x03 \x01(\v2\x1a.messages.ReleaseAgePolicyR\n" +
+	"releaseAge\"\xda\x02\n" +
 	"\x10PullImagesResult\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12%\n" +
@@ -4699,7 +4787,7 @@ const file_messages_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x121\n" +
 	"\x06reason\x18\x02 \x01(\x0e2\x19.messages.StreamEndReasonR\x06reason\x12#\n" +
-	"\rerror_message\x18\x03 \x01(\tR\ferrorMessage*\x80\x02\n" +
+	"\rerror_message\x18\x03 \x01(\tR\ferrorMessage*\xa3\x02\n" +
 	"\x11ImageUpdateStatus\x12#\n" +
 	"\x1fIMAGE_UPDATE_STATUS_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eIMAGE_UPDATE_STATUS_UP_TO_DATE\x10\x01\x12\x1f\n" +
@@ -4707,7 +4795,8 @@ const file_messages_proto_rawDesc = "" +
 	"\x1bIMAGE_UPDATE_STATUS_BLOCKED\x10\x03\x12\x1f\n" +
 	"\x1bIMAGE_UPDATE_STATUS_UPDATED\x10\x04\x12\x1f\n" +
 	"\x1bIMAGE_UPDATE_STATUS_SKIPPED\x10\x05\x12\x1e\n" +
-	"\x1aIMAGE_UPDATE_STATUS_FAILED\x10\x06*\x80\x01\n" +
+	"\x1aIMAGE_UPDATE_STATUS_FAILED\x10\x06\x12!\n" +
+	"\x1dIMAGE_UPDATE_STATUS_AVAILABLE\x10\a*\x80\x01\n" +
 	"\fHealthStatus\x12\x1d\n" +
 	"\x19HEALTH_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15HEALTH_STATUS_HEALTHY\x10\x01\x12\x1b\n" +
@@ -4741,7 +4830,7 @@ func file_messages_proto_rawDescGZIP() []byte {
 }
 
 var file_messages_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
 var file_messages_proto_goTypes = []any{
 	(ImageUpdateStatus)(0),          // 0: messages.ImageUpdateStatus
 	(HealthStatus)(0),               // 1: messages.HealthStatus
@@ -4765,60 +4854,61 @@ var file_messages_proto_goTypes = []any{
 	(*ImagePollSettings)(nil),       // 19: messages.ImagePollSettings
 	(*ReleaseAgePolicy)(nil),        // 20: messages.ReleaseAgePolicy
 	(*PullImagesRequest)(nil),       // 21: messages.PullImagesRequest
-	(*PullImagesResult)(nil),        // 22: messages.PullImagesResult
-	(*HeldBackImage)(nil),           // 23: messages.HeldBackImage
-	(*ImageUpdate)(nil),             // 24: messages.ImageUpdate
-	(*ImageUpdatesReport)(nil),      // 25: messages.ImageUpdatesReport
-	(*ServiceStatus)(nil),           // 26: messages.ServiceStatus
-	(*ApplicationStatus)(nil),       // 27: messages.ApplicationStatus
-	(*ApplicationStatusReport)(nil), // 28: messages.ApplicationStatusReport
-	(*AgentInfo)(nil),               // 29: messages.AgentInfo
-	(*EnvListRequest)(nil),          // 30: messages.EnvListRequest
-	(*EnvEntry)(nil),                // 31: messages.EnvEntry
-	(*EnvFile)(nil),                 // 32: messages.EnvFile
-	(*EnvListResult)(nil),           // 33: messages.EnvListResult
-	(*EnvChange)(nil),               // 34: messages.EnvChange
-	(*EnvFileChanges)(nil),          // 35: messages.EnvFileChanges
-	(*EnvUpdateRequest)(nil),        // 36: messages.EnvUpdateRequest
-	(*EnvUpdateResult)(nil),         // 37: messages.EnvUpdateResult
-	(*ContainerListRequest)(nil),    // 38: messages.ContainerListRequest
-	(*PortBinding)(nil),             // 39: messages.PortBinding
-	(*NetworkInfo)(nil),             // 40: messages.NetworkInfo
-	(*MountInfo)(nil),               // 41: messages.MountInfo
-	(*ContainerInfo)(nil),           // 42: messages.ContainerInfo
-	(*ContainerListResult)(nil),     // 43: messages.ContainerListResult
-	(*ContainerInspectRequest)(nil), // 44: messages.ContainerInspectRequest
-	(*ContainerInspectResult)(nil),  // 45: messages.ContainerInspectResult
-	(*ContainerLogsRequest)(nil),    // 46: messages.ContainerLogsRequest
-	(*ContainerStatsRequest)(nil),   // 47: messages.ContainerStatsRequest
-	(*StreamStarted)(nil),           // 48: messages.StreamStarted
-	(*StreamCancel)(nil),            // 49: messages.StreamCancel
-	(*StreamKeepAlive)(nil),         // 50: messages.StreamKeepAlive
-	(*LogLine)(nil),                 // 51: messages.LogLine
-	(*ContainerLogsChunk)(nil),      // 52: messages.ContainerLogsChunk
-	(*ContainerStatsSample)(nil),    // 53: messages.ContainerStatsSample
-	(*StreamEnd)(nil),               // 54: messages.StreamEnd
-	nil,                             // 55: messages.ReleaseAgePolicy.ServiceMinimumSecondsEntry
-	(*timestamppb.Timestamp)(nil),   // 56: google.protobuf.Timestamp
+	(*ImageCheckRequest)(nil),       // 22: messages.ImageCheckRequest
+	(*PullImagesResult)(nil),        // 23: messages.PullImagesResult
+	(*HeldBackImage)(nil),           // 24: messages.HeldBackImage
+	(*ImageUpdate)(nil),             // 25: messages.ImageUpdate
+	(*ImageUpdatesReport)(nil),      // 26: messages.ImageUpdatesReport
+	(*ServiceStatus)(nil),           // 27: messages.ServiceStatus
+	(*ApplicationStatus)(nil),       // 28: messages.ApplicationStatus
+	(*ApplicationStatusReport)(nil), // 29: messages.ApplicationStatusReport
+	(*AgentInfo)(nil),               // 30: messages.AgentInfo
+	(*EnvListRequest)(nil),          // 31: messages.EnvListRequest
+	(*EnvEntry)(nil),                // 32: messages.EnvEntry
+	(*EnvFile)(nil),                 // 33: messages.EnvFile
+	(*EnvListResult)(nil),           // 34: messages.EnvListResult
+	(*EnvChange)(nil),               // 35: messages.EnvChange
+	(*EnvFileChanges)(nil),          // 36: messages.EnvFileChanges
+	(*EnvUpdateRequest)(nil),        // 37: messages.EnvUpdateRequest
+	(*EnvUpdateResult)(nil),         // 38: messages.EnvUpdateResult
+	(*ContainerListRequest)(nil),    // 39: messages.ContainerListRequest
+	(*PortBinding)(nil),             // 40: messages.PortBinding
+	(*NetworkInfo)(nil),             // 41: messages.NetworkInfo
+	(*MountInfo)(nil),               // 42: messages.MountInfo
+	(*ContainerInfo)(nil),           // 43: messages.ContainerInfo
+	(*ContainerListResult)(nil),     // 44: messages.ContainerListResult
+	(*ContainerInspectRequest)(nil), // 45: messages.ContainerInspectRequest
+	(*ContainerInspectResult)(nil),  // 46: messages.ContainerInspectResult
+	(*ContainerLogsRequest)(nil),    // 47: messages.ContainerLogsRequest
+	(*ContainerStatsRequest)(nil),   // 48: messages.ContainerStatsRequest
+	(*StreamStarted)(nil),           // 49: messages.StreamStarted
+	(*StreamCancel)(nil),            // 50: messages.StreamCancel
+	(*StreamKeepAlive)(nil),         // 51: messages.StreamKeepAlive
+	(*LogLine)(nil),                 // 52: messages.LogLine
+	(*ContainerLogsChunk)(nil),      // 53: messages.ContainerLogsChunk
+	(*ContainerStatsSample)(nil),    // 54: messages.ContainerStatsSample
+	(*StreamEnd)(nil),               // 55: messages.StreamEnd
+	nil,                             // 56: messages.ReleaseAgePolicy.ServiceMinimumSecondsEntry
+	(*timestamppb.Timestamp)(nil),   // 57: google.protobuf.Timestamp
 }
 var file_messages_proto_depIdxs = []int32{
 	7,  // 0: messages.ClientMessage.pong:type_name -> messages.PongResponse
 	9,  // 1: messages.ClientMessage.key_exchange_response:type_name -> messages.KeyExchangeResponse
 	10, // 2: messages.ClientMessage.encrypted_payload:type_name -> messages.EncryptedPayload
 	16, // 3: messages.ClientMessage.deploy_result:type_name -> messages.DeployResult
-	22, // 4: messages.ClientMessage.pull_images_result:type_name -> messages.PullImagesResult
+	23, // 4: messages.ClientMessage.pull_images_result:type_name -> messages.PullImagesResult
 	15, // 5: messages.ClientMessage.delete_result:type_name -> messages.DeleteResult
-	28, // 6: messages.ClientMessage.application_status_report:type_name -> messages.ApplicationStatusReport
-	29, // 7: messages.ClientMessage.agent_info:type_name -> messages.AgentInfo
-	33, // 8: messages.ClientMessage.env_list_result:type_name -> messages.EnvListResult
-	37, // 9: messages.ClientMessage.env_update_result:type_name -> messages.EnvUpdateResult
-	25, // 10: messages.ClientMessage.image_updates_report:type_name -> messages.ImageUpdatesReport
-	43, // 11: messages.ClientMessage.container_list_result:type_name -> messages.ContainerListResult
-	45, // 12: messages.ClientMessage.container_inspect_result:type_name -> messages.ContainerInspectResult
-	52, // 13: messages.ClientMessage.container_logs_chunk:type_name -> messages.ContainerLogsChunk
-	53, // 14: messages.ClientMessage.container_stats_sample:type_name -> messages.ContainerStatsSample
-	54, // 15: messages.ClientMessage.stream_end:type_name -> messages.StreamEnd
-	48, // 16: messages.ClientMessage.stream_started:type_name -> messages.StreamStarted
+	29, // 6: messages.ClientMessage.application_status_report:type_name -> messages.ApplicationStatusReport
+	30, // 7: messages.ClientMessage.agent_info:type_name -> messages.AgentInfo
+	34, // 8: messages.ClientMessage.env_list_result:type_name -> messages.EnvListResult
+	38, // 9: messages.ClientMessage.env_update_result:type_name -> messages.EnvUpdateResult
+	26, // 10: messages.ClientMessage.image_updates_report:type_name -> messages.ImageUpdatesReport
+	44, // 11: messages.ClientMessage.container_list_result:type_name -> messages.ContainerListResult
+	46, // 12: messages.ClientMessage.container_inspect_result:type_name -> messages.ContainerInspectResult
+	53, // 13: messages.ClientMessage.container_logs_chunk:type_name -> messages.ContainerLogsChunk
+	54, // 14: messages.ClientMessage.container_stats_sample:type_name -> messages.ContainerStatsSample
+	55, // 15: messages.ClientMessage.stream_end:type_name -> messages.StreamEnd
+	49, // 16: messages.ClientMessage.stream_started:type_name -> messages.StreamStarted
 	6,  // 17: messages.ServerMessage.ping:type_name -> messages.PingRequest
 	8,  // 18: messages.ServerMessage.key_exchange_init:type_name -> messages.KeyExchangeInit
 	10, // 19: messages.ServerMessage.encrypted_payload:type_name -> messages.EncryptedPayload
@@ -4826,50 +4916,52 @@ var file_messages_proto_depIdxs = []int32{
 	18, // 21: messages.ServerMessage.agent_settings:type_name -> messages.AgentSettings
 	21, // 22: messages.ServerMessage.pull_images_request:type_name -> messages.PullImagesRequest
 	14, // 23: messages.ServerMessage.delete_request:type_name -> messages.DeleteRequest
-	30, // 24: messages.ServerMessage.env_list_request:type_name -> messages.EnvListRequest
-	36, // 25: messages.ServerMessage.env_update_request:type_name -> messages.EnvUpdateRequest
-	38, // 26: messages.ServerMessage.container_list_request:type_name -> messages.ContainerListRequest
-	44, // 27: messages.ServerMessage.container_inspect_request:type_name -> messages.ContainerInspectRequest
-	46, // 28: messages.ServerMessage.container_logs_request:type_name -> messages.ContainerLogsRequest
-	47, // 29: messages.ServerMessage.container_stats_request:type_name -> messages.ContainerStatsRequest
-	49, // 30: messages.ServerMessage.stream_cancel:type_name -> messages.StreamCancel
-	50, // 31: messages.ServerMessage.stream_keep_alive:type_name -> messages.StreamKeepAlive
-	13, // 32: messages.DeployRequest.pinned_images:type_name -> messages.ServiceImage
-	12, // 33: messages.DeployRequest.image_retention:type_name -> messages.ImageRetention
-	13, // 34: messages.DeployResult.images:type_name -> messages.ServiceImage
-	17, // 35: messages.DeployResult.warnings:type_name -> messages.ComposeWarning
-	19, // 36: messages.AgentSettings.image_poll_settings:type_name -> messages.ImagePollSettings
-	12, // 37: messages.ImagePollSettings.image_retention:type_name -> messages.ImageRetention
-	20, // 38: messages.ImagePollSettings.release_age:type_name -> messages.ReleaseAgePolicy
-	55, // 39: messages.ReleaseAgePolicy.service_minimum_seconds:type_name -> messages.ReleaseAgePolicy.ServiceMinimumSecondsEntry
-	12, // 40: messages.PullImagesRequest.image_retention:type_name -> messages.ImageRetention
-	20, // 41: messages.PullImagesRequest.release_age:type_name -> messages.ReleaseAgePolicy
-	13, // 42: messages.PullImagesResult.images:type_name -> messages.ServiceImage
-	23, // 43: messages.PullImagesResult.held_back_images:type_name -> messages.HeldBackImage
-	0,  // 44: messages.ImageUpdate.status:type_name -> messages.ImageUpdateStatus
-	24, // 45: messages.ImageUpdatesReport.images:type_name -> messages.ImageUpdate
-	1,  // 46: messages.ServiceStatus.health:type_name -> messages.HealthStatus
-	1,  // 47: messages.ApplicationStatus.health:type_name -> messages.HealthStatus
-	26, // 48: messages.ApplicationStatus.services:type_name -> messages.ServiceStatus
-	27, // 49: messages.ApplicationStatusReport.statuses:type_name -> messages.ApplicationStatus
-	31, // 50: messages.EnvFile.entries:type_name -> messages.EnvEntry
-	32, // 51: messages.EnvListResult.env_files:type_name -> messages.EnvFile
-	34, // 52: messages.EnvFileChanges.changes:type_name -> messages.EnvChange
-	35, // 53: messages.EnvUpdateRequest.files:type_name -> messages.EnvFileChanges
-	1,  // 54: messages.ContainerInfo.health:type_name -> messages.HealthStatus
-	39, // 55: messages.ContainerInfo.ports:type_name -> messages.PortBinding
-	40, // 56: messages.ContainerInfo.networks:type_name -> messages.NetworkInfo
-	41, // 57: messages.ContainerInfo.mounts:type_name -> messages.MountInfo
-	42, // 58: messages.ContainerListResult.containers:type_name -> messages.ContainerInfo
-	56, // 59: messages.LogLine.timestamp:type_name -> google.protobuf.Timestamp
-	2,  // 60: messages.LogLine.stream:type_name -> messages.LogStream
-	51, // 61: messages.ContainerLogsChunk.lines:type_name -> messages.LogLine
-	3,  // 62: messages.StreamEnd.reason:type_name -> messages.StreamEndReason
-	63, // [63:63] is the sub-list for method output_type
-	63, // [63:63] is the sub-list for method input_type
-	63, // [63:63] is the sub-list for extension type_name
-	63, // [63:63] is the sub-list for extension extendee
-	0,  // [0:63] is the sub-list for field type_name
+	31, // 24: messages.ServerMessage.env_list_request:type_name -> messages.EnvListRequest
+	37, // 25: messages.ServerMessage.env_update_request:type_name -> messages.EnvUpdateRequest
+	39, // 26: messages.ServerMessage.container_list_request:type_name -> messages.ContainerListRequest
+	45, // 27: messages.ServerMessage.container_inspect_request:type_name -> messages.ContainerInspectRequest
+	47, // 28: messages.ServerMessage.container_logs_request:type_name -> messages.ContainerLogsRequest
+	48, // 29: messages.ServerMessage.container_stats_request:type_name -> messages.ContainerStatsRequest
+	50, // 30: messages.ServerMessage.stream_cancel:type_name -> messages.StreamCancel
+	51, // 31: messages.ServerMessage.stream_keep_alive:type_name -> messages.StreamKeepAlive
+	22, // 32: messages.ServerMessage.image_check_request:type_name -> messages.ImageCheckRequest
+	13, // 33: messages.DeployRequest.pinned_images:type_name -> messages.ServiceImage
+	12, // 34: messages.DeployRequest.image_retention:type_name -> messages.ImageRetention
+	13, // 35: messages.DeployResult.images:type_name -> messages.ServiceImage
+	17, // 36: messages.DeployResult.warnings:type_name -> messages.ComposeWarning
+	19, // 37: messages.AgentSettings.image_poll_settings:type_name -> messages.ImagePollSettings
+	12, // 38: messages.ImagePollSettings.image_retention:type_name -> messages.ImageRetention
+	20, // 39: messages.ImagePollSettings.release_age:type_name -> messages.ReleaseAgePolicy
+	56, // 40: messages.ReleaseAgePolicy.service_minimum_seconds:type_name -> messages.ReleaseAgePolicy.ServiceMinimumSecondsEntry
+	12, // 41: messages.PullImagesRequest.image_retention:type_name -> messages.ImageRetention
+	20, // 42: messages.PullImagesRequest.release_age:type_name -> messages.ReleaseAgePolicy
+	20, // 43: messages.ImageCheckRequest.release_age:type_name -> messages.ReleaseAgePolicy
+	13, // 44: messages.PullImagesResult.images:type_name -> messages.ServiceImage
+	24, // 45: messages.PullImagesResult.held_back_images:type_name -> messages.HeldBackImage
+	0,  // 46: messages.ImageUpdate.status:type_name -> messages.ImageUpdateStatus
+	25, // 47: messages.ImageUpdatesReport.images:type_name -> messages.ImageUpdate
+	1,  // 48: messages.ServiceStatus.health:type_name -> messages.HealthStatus
+	1,  // 49: messages.ApplicationStatus.health:type_name -> messages.HealthStatus
+	27, // 50: messages.ApplicationStatus.services:type_name -> messages.ServiceStatus
+	28, // 51: messages.ApplicationStatusReport.statuses:type_name -> messages.ApplicationStatus
+	32, // 52: messages.EnvFile.entries:type_name -> messages.EnvEntry
+	33, // 53: messages.EnvListResult.env_files:type_name -> messages.EnvFile
+	35, // 54: messages.EnvFileChanges.changes:type_name -> messages.EnvChange
+	36, // 55: messages.EnvUpdateRequest.files:type_name -> messages.EnvFileChanges
+	1,  // 56: messages.ContainerInfo.health:type_name -> messages.HealthStatus
+	40, // 57: messages.ContainerInfo.ports:type_name -> messages.PortBinding
+	41, // 58: messages.ContainerInfo.networks:type_name -> messages.NetworkInfo
+	42, // 59: messages.ContainerInfo.mounts:type_name -> messages.MountInfo
+	43, // 60: messages.ContainerListResult.containers:type_name -> messages.ContainerInfo
+	57, // 61: messages.LogLine.timestamp:type_name -> google.protobuf.Timestamp
+	2,  // 62: messages.LogLine.stream:type_name -> messages.LogStream
+	52, // 63: messages.ContainerLogsChunk.lines:type_name -> messages.LogLine
+	3,  // 64: messages.StreamEnd.reason:type_name -> messages.StreamEndReason
+	65, // [65:65] is the sub-list for method output_type
+	65, // [65:65] is the sub-list for method input_type
+	65, // [65:65] is the sub-list for extension type_name
+	65, // [65:65] is the sub-list for extension extendee
+	0,  // [0:65] is the sub-list for field type_name
 }
 
 func init() { file_messages_proto_init() }
@@ -4912,6 +5004,7 @@ func file_messages_proto_init() {
 		(*ServerMessage_ContainerStatsRequest)(nil),
 		(*ServerMessage_StreamCancel)(nil),
 		(*ServerMessage_StreamKeepAlive)(nil),
+		(*ServerMessage_ImageCheckRequest)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -4919,7 +5012,7 @@ func file_messages_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_messages_proto_rawDesc), len(file_messages_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   52,
+			NumMessages:   53,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

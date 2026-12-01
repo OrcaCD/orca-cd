@@ -47,6 +47,11 @@ var checkAndPullImages = func(ctx context.Context, c *Client, appID, appName str
 	return c.CheckAndPullImages(ctx, appID, appName, deleteOld, policy)
 }
 
+// checkImages is a package-level var so tests can override it.
+var checkImages = func(ctx context.Context, c *Client, appID, appName string, policy ReleaseAgePolicy) ([]*messages.ImageUpdate, error) {
+	return c.CheckImages(ctx, appID, appName, policy)
+}
+
 // listServiceImages is a package-level var so tests can override it.
 var listServiceImages = func(ctx context.Context, c *Client, appID string) ([]*messages.ServiceImage, error) {
 	return c.ServiceImages(ctx, appID)
@@ -152,6 +157,12 @@ func (p *ImagePoller) TriggerNow(appID, appName, requestID string, deleteOld boo
 	go p.runOnce(appID, appName, requestID, deleteOld, policy)
 }
 
+// CheckNow compares the images of appID with their registries without pulling
+// them and reports their update state to the hub.
+func (p *ImagePoller) CheckNow(appID, appName string, policy ReleaseAgePolicy) {
+	go p.checkOnce(appID, appName, policy)
+}
+
 // StopAll stops all running tickers and clears the state map.
 func (p *ImagePoller) StopAll() {
 	p.mu.Lock()
@@ -251,6 +262,23 @@ func (p *ImagePoller) runOnce(appID, appName, requestID string, deleteOld bool, 
 		},
 	}); sendErr != nil {
 		p.log.Error().Err(sendErr).Str("application_id", appID).Msg("image poll: failed to send result")
+	}
+}
+
+func (p *ImagePoller) checkOnce(appID, appName string, policy ReleaseAgePolicy) {
+	runLock := p.lockForRun(appID)
+	runLock.Lock()
+	defer runLock.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	images, err := checkImages(ctx, p.client, appID, appName, policy)
+	if err != nil {
+		p.log.Error().Err(err).Str("application_id", appID).Msg("image check: failed to check images")
+	}
+	if images != nil {
+		p.sendImageUpdates(appID, images)
 	}
 }
 
