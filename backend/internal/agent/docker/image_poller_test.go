@@ -538,6 +538,35 @@ func TestImagePoller_CheckNow_ReportsImagesWithoutPulling(t *testing.T) {
 	}
 }
 
+func TestImagePoller_CheckNow_AlwaysAnswers(t *testing.T) {
+	origCheck := checkImages
+	t.Cleanup(func() { checkImages = origCheck })
+
+	tests := map[string]struct {
+		images    []*messages.ImageUpdate
+		err       error
+		wantError string
+	}{
+		"no registry images": {},
+		"failed check":       {err: errors.New("no compose file"), wantError: "no compose file"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			checkImages = func(context.Context, *Client, string, string, ReleaseAgePolicy) ([]*messages.ImageUpdate, error) {
+				return tt.images, tt.err
+			}
+			sender := &stubMessageSender{}
+			p := newTestPoller(t, sender)
+			p.CheckNow("app-1", "billing", ReleaseAgePolicy{})
+
+			report := awaitReports(t, sender, 1)[0].GetImageUpdatesReport()
+			if report == nil || report.ApplicationId != "app-1" || len(report.Images) != 0 || report.ErrorMessage != tt.wantError {
+				t.Errorf("expected a report with error %q, got %+v", tt.wantError, report)
+			}
+		})
+	}
+}
+
 func TestImagePoller_TriggerNow_PassesDeleteOldWithoutPollSettings(t *testing.T) {
 	origCheck := checkAndPullImages
 	t.Cleanup(func() { checkAndPullImages = origCheck })

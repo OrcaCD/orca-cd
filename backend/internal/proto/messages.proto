@@ -248,6 +248,9 @@ message ImageUpdatesReport {
   string application_id = 1;
   int64 checked_at = 2;
   repeated ImageUpdate images = 3;
+  // The check failed before it saw any image. images is empty then and the
+  // hub keeps the state of the previous check.
+  string error_message = 4;
 }
 
 enum HealthStatus {

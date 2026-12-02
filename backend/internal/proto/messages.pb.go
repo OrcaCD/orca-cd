@@ -2320,6 +2320,9 @@ type ImageUpdatesReport struct {
 	ApplicationId string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
 	CheckedAt     int64                  `protobuf:"varint,2,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
 	Images        []*ImageUpdate         `protobuf:"bytes,3,rep,name=images,proto3" json:"images,omitempty"`
+	// The check failed before it saw any image. images is empty then and the
+	// hub keeps the state of the previous check.
+	ErrorMessage  string `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2373,6 +2376,13 @@ func (x *ImageUpdatesReport) GetImages() []*ImageUpdate {
 		return x.Images
 	}
 	return nil
+}
+
+func (x *ImageUpdatesReport) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
 }
 
 type ServiceStatus struct {
@@ -4601,12 +4611,13 @@ const file_messages_proto_rawDesc = "" +
 	"eligibleAt\x12.\n" +
 	"\x13minimum_age_seconds\x18\v \x01(\x03R\x11minimumAgeSeconds\x12\x16\n" +
 	"\x06reason\x18\r \x01(\tR\x06reason\x120\n" +
-	"\x14minimum_age_enforced\x18\x0e \x01(\bR\x12minimumAgeEnforcedJ\x04\b\f\x10\rR\x16minimum_age_from_label\"\x89\x01\n" +
+	"\x14minimum_age_enforced\x18\x0e \x01(\bR\x12minimumAgeEnforcedJ\x04\b\f\x10\rR\x16minimum_age_from_label\"\xae\x01\n" +
 	"\x12ImageUpdatesReport\x12%\n" +
 	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12\x1d\n" +
 	"\n" +
 	"checked_at\x18\x02 \x01(\x03R\tcheckedAt\x12-\n" +
-	"\x06images\x18\x03 \x03(\v2\x15.messages.ImageUpdateR\x06images\"S\n" +
+	"\x06images\x18\x03 \x03(\v2\x15.messages.ImageUpdateR\x06images\x12#\n" +
+	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage\"S\n" +
 	"\rServiceStatus\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12.\n" +
 	"\x06health\x18\x02 \x01(\x0e2\x16.messages.HealthStatusR\x06health\"\x9f\x01\n" +
