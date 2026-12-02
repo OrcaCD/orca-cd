@@ -90,3 +90,25 @@ func TestRequestImageCheck_RetriesAfterAFailedSend(t *testing.T) {
 	}
 	awaitImageCheckRequest(t, client)
 }
+
+func TestRequestImageCheck_WithoutHub(t *testing.T) {
+	hubws.DefaultHub = nil
+	if RequestImageCheck(t.Context(), &models.Application{Id: "app-1"}) {
+		t.Error("expected no check without a hub")
+	}
+}
+
+func TestReserveImageCheck_ForgetsExpiredChecks(t *testing.T) {
+	t.Cleanup(func() { clear(lastImageChecks) })
+	lastImageChecks["expired"] = time.Now().Add(-imageCheckInterval)
+
+	if !reserveImageCheck("app-1") {
+		t.Fatal("expected the first check to be reserved")
+	}
+	if reserveImageCheck("app-1") {
+		t.Error("expected a second check within the interval to wait")
+	}
+	if _, ok := lastImageChecks["expired"]; ok {
+		t.Error("expected the expired check to be forgotten")
+	}
+}
