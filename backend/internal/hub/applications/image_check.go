@@ -35,16 +35,14 @@ func RequestImageCheck(ctx context.Context, app *models.Application) bool {
 		return false
 	}
 
-	imageChecksMu.Lock()
-	defer imageChecksMu.Unlock()
-	now := time.Now()
-	if last, ok := lastImageChecks[app.Id]; ok && now.Sub(last) < imageCheckInterval {
+	if !reserveImageCheck(app.Id) {
 		return true
 	}
 
 	global, err := releaseage.Global(ctx)
 	if err != nil {
 		Log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to load the global release age settings")
+		releaseImageCheck(app.Id)
 		return false
 	}
 	sent := hubws.DefaultHub.Send(app.AgentId, &messages.ServerMessage{
@@ -57,14 +55,33 @@ func RequestImageCheck(ctx context.Context, app *models.Application) bool {
 		},
 	})
 	if !sent {
+		releaseImageCheck(app.Id)
 		return false
 	}
+	return true
+}
 
+// reserveImageCheck reports whether the application may be checked now, and
+// if so, holds back further checks for imageCheckInterval.
+func reserveImageCheck(appID string) bool {
+	imageChecksMu.Lock()
+	defer imageChecksMu.Unlock()
+
+	now := time.Now()
+	if last, ok := lastImageChecks[appID]; ok && now.Sub(last) < imageCheckInterval {
+		return false
+	}
 	for id, last := range lastImageChecks {
 		if now.Sub(last) >= imageCheckInterval {
 			delete(lastImageChecks, id)
 		}
 	}
-	lastImageChecks[app.Id] = now
+	lastImageChecks[appID] = now
 	return true
+}
+
+func releaseImageCheck(appID string) {
+	imageChecksMu.Lock()
+	defer imageChecksMu.Unlock()
+	delete(lastImageChecks, appID)
 }

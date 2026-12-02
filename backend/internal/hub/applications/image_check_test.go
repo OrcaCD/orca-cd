@@ -67,3 +67,26 @@ func TestRequestImageCheck_SkipsAgentsThatCantCheck(t *testing.T) {
 		})
 	}
 }
+
+func TestRequestImageCheck_RetriesAfterAFailedSend(t *testing.T) {
+	setupTestDB(t)
+	app, client := seedConnectedApp(t)
+	client.SetCapabilities([]string{hubws.CapabilityImageCheck})
+
+	filled := 0
+	for len(client.Send) < cap(client.Send) {
+		client.Send <- &messages.ServerMessage{}
+		filled++
+	}
+	if RequestImageCheck(t.Context(), app) {
+		t.Fatal("expected no check while the send buffer is full")
+	}
+	for range filled {
+		<-client.Send
+	}
+
+	if !RequestImageCheck(t.Context(), app) {
+		t.Fatal("expected the dropped check to be requested again")
+	}
+	awaitImageCheckRequest(t, client)
+}
