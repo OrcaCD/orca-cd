@@ -1139,6 +1139,7 @@
 	"releaseAgeDefaultHint": "Leer nutzt den Standard: {age}",
 	"releaseAgeAtLeastGlobal": "Mindestens das globale Mindestalter von {age}",
 	"releaseAgeUseDefaultFor": "Standard für {service} verwenden",
+	"releaseAgeServiceHintFor": "Hinweis zum Mindestalter von {service}",
 	"releaseAgeServiceWait": "Auf das Mindestalter von {service} warten",
 	"releaseAgeServiceOff": "Aus, neue Images werden sofort übernommen",
 	"releaseAgeOffAdminOnly": "Nur Admins können es ausschalten",

@@ -1139,6 +1139,7 @@
 	"releaseAgeDefaultHint": "Empty uses the default: {age}",
 	"releaseAgeAtLeastGlobal": "At least the global minimum of {age}",
 	"releaseAgeUseDefaultFor": "Use the default for {service}",
+	"releaseAgeServiceHintFor": "About the release age of {service}",
 	"releaseAgeServiceWait": "Wait for the minimum release age of {service}",
 	"releaseAgeServiceOff": "Off, new images are updated to right away",
 	"releaseAgeOffAdminOnly": "Only admins can turn it off",

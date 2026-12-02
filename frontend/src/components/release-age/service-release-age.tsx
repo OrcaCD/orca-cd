@@ -1,5 +1,6 @@
-import { RotateCcw } from "lucide-react";
+import { Info, RotateCcw } from "lucide-react";
 import { useState } from "react";
+import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Input } from "@/components/ui/input";
@@ -117,7 +118,6 @@ export function ServiceReleaseAge({
 	const [unit, setUnit] = useState<ReleaseAgeUnit>(() => unitFor(override ?? appAge));
 	// The age typed in but not saved yet, null while it shows the saved one.
 	const [draft, setDraft] = useState<string | null>(null);
-	const [hovered, setHovered] = useState(false);
 	const { saving, save: saveSeconds } = useSaveServiceReleaseAge(applicationId, service, onUpdated);
 
 	const off = override === 0;
@@ -161,7 +161,7 @@ export function ServiceReleaseAge({
 	return (
 		<div className="flex items-center gap-1">
 			{/* An error stays open while the age is invalid, as there is no other place showing it. */}
-			<Tooltip open={hovered || error !== undefined} onOpenChange={setHovered}>
+			<Tooltip open={error !== undefined}>
 				<TooltipTrigger render={<div />}>
 					<ButtonGroup>
 						<Input
@@ -175,10 +175,17 @@ export function ServiceReleaseAge({
 							aria-invalid={error !== undefined}
 							aria-label={m.releaseAgeServiceLabel({ service })}
 							onChange={(e) => setDraft(e.target.value)}
-							onBlur={() => void save(text, unit)}
+							onBlur={(e) => {
+								// Picking a unit right after typing saves the age once, in that unit.
+								if (e.relatedTarget && e.currentTarget.parentElement?.contains(e.relatedTarget)) {
+									return;
+								}
+								void save(text, unit);
+							}}
 							onKeyDown={(e) => {
+								// The blur saves the age.
 								if (e.key === "Enter") {
-									void save(text, unit);
+									e.currentTarget.blur();
 								}
 								if (e.key === "Escape") {
 									setDraft(null);
@@ -197,8 +204,9 @@ export function ServiceReleaseAge({
 									return;
 								}
 								setUnit(value);
-								if (text.trim() !== "") {
-									void save(text, value);
+								// Without a draft the saved age is only shown in the other unit.
+								if (draft !== null) {
+									void save(draft, value);
 								}
 							}}
 						>
@@ -212,13 +220,21 @@ export function ServiceReleaseAge({
 						</Select>
 					</ButtonGroup>
 				</TooltipTrigger>
-				<TooltipContent>
-					{error ??
-						(off
-							? m.releaseAgeServiceOff()
-							: m.releaseAgeDefaultHint({ age: formatReleaseAge(appAge) }))}
-				</TooltipContent>
+				<TooltipContent>{error}</TooltipContent>
 			</Tooltip>
+			<InfoTooltip>
+				<InfoTooltipTrigger
+					className="text-muted-foreground cursor-help"
+					aria-label={m.releaseAgeServiceHintFor({ service })}
+				>
+					<Info className="size-4" />
+				</InfoTooltipTrigger>
+				<InfoTooltipContent>
+					{off
+						? m.releaseAgeServiceOff()
+						: m.releaseAgeDefaultHint({ age: formatReleaseAge(appAge) })}
+				</InfoTooltipContent>
+			</InfoTooltip>
 			<Button
 				variant="ghost"
 				size="icon-xs"
