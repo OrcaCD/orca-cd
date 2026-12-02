@@ -241,6 +241,10 @@ func TestListApplicationImageUpdatesHandler(t *testing.T) {
 	if err := gorm.G[models.ApplicationImageUpdate](db.DB).CreateInBatches(t.Context(), &rows, 10); err != nil {
 		t.Fatalf("seed image updates: %v", err)
 	}
+	check := models.ApplicationImageCheck{ApplicationId: app.Id, CheckedAt: &checkedAt}
+	if err := gorm.G[models.ApplicationImageCheck](db.DB).Create(t.Context(), &check); err != nil {
+		t.Fatalf("seed image check: %v", err)
+	}
 
 	w := invokeReleaseAgeHandler(t, ListApplicationImageUpdatesHandler, http.MethodGet,
 		"/api/v1/applications/"+app.Id+"/image-updates", "", gin.Params{{Key: "id", Value: app.Id}})
@@ -251,7 +255,7 @@ func TestListApplicationImageUpdatesHandler(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if response.CheckedAt == nil || len(response.Images) != 3 {
+	if response.CheckedAt == nil || *response.CheckedAt != checkedAt.Format(time.RFC3339) || len(response.Images) != 3 {
 		t.Fatalf("unexpected response %+v", response)
 	}
 	sources := map[string]string{}
@@ -350,12 +354,25 @@ func TestListApplicationImageUpdatesHandler_RequestsTheFirstCheck(t *testing.T) 
 		t.Fatal("timed out waiting for the image check request")
 	}
 
-	// A checked application isn't checked again on every visit.
-	row := models.ApplicationImageUpdate{ApplicationId: app.Id, Service: "web", Image: "nginx:1", Status: models.ImageUpdateAvailable, CheckedAt: time.Now().UTC()}
-	if err := gorm.G[models.ApplicationImageUpdate](db.DB).Create(t.Context(), &row); err != nil {
-		t.Fatalf("seed image update: %v", err)
+	// A failed check is shown, and the next visit tries again.
+	check := models.ApplicationImageCheck{ApplicationId: app.Id, Error: "no compose file"}
+	if err := gorm.G[models.ApplicationImageCheck](db.DB).Create(t.Context(), &check); err != nil {
+		t.Fatalf("seed image check: %v", err)
 	}
-	if response := list(); response.CheckRequested || len(response.Images) != 1 || response.Images[0].Status != "available" {
+	if response := list(); !response.CheckRequested || response.CheckError != "no compose file" {
+		t.Errorf("expected the failed check, got %+v", response)
+	}
+
+	// A checked application isn't checked again on every visit, even without images.
+	checkedAt := time.Now().UTC()
+	if _, err := gorm.G[models.ApplicationImageCheck](db.DB).Where("application_id = ?", app.Id).Delete(t.Context()); err != nil {
+		t.Fatalf("delete image check: %v", err)
+	}
+	check = models.ApplicationImageCheck{ApplicationId: app.Id, CheckedAt: &checkedAt}
+	if err := gorm.G[models.ApplicationImageCheck](db.DB).Create(t.Context(), &check); err != nil {
+		t.Fatalf("store image check: %v", err)
+	}
+	if response := list(); response.CheckRequested || response.CheckedAt == nil || response.CheckError != "" || len(response.Images) != 0 {
 		t.Errorf("expected the stored check, got %+v", response)
 	}
 	select {

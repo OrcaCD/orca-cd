@@ -10,6 +10,7 @@ import (
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/rs/zerolog"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var imageUpdateStatuses = map[messages.ImageUpdateStatus]models.ImageUpdateStatus{
@@ -34,6 +35,11 @@ func handleImageUpdatesReport(parent context.Context, client *Client, r *message
 		First(ctx); err != nil {
 		log.Warn().Err(err).Str("client", client.Id).Str("application_id", r.ApplicationId).
 			Msg("ignoring image updates of an unknown application")
+		return
+	}
+
+	if r.ErrorMessage != "" {
+		storeImageCheckError(ctx, r, log)
 		return
 	}
 
@@ -76,6 +82,10 @@ func handleImageUpdatesReport(parent context.Context, client *Client, r *message
 		if _, err := stale.Delete(ctx); err != nil {
 			return err
 		}
+		check := models.ApplicationImageCheck{ApplicationId: r.ApplicationId, CheckedAt: &checkedAt}
+		if err := gorm.G[models.ApplicationImageCheck](tx, clause.OnConflict{UpdateAll: true}).Create(ctx, &check); err != nil {
+			return err
+		}
 		if len(rows) == 0 {
 			return nil
 		}
@@ -83,6 +93,18 @@ func handleImageUpdatesReport(parent context.Context, client *Client, r *message
 	})
 	if err != nil {
 		log.Error().Err(err).Str("application_id", r.ApplicationId).Msg("failed to store image updates")
+		return
+	}
+	sse.PublishUpdate(sse.TopicApplicationImageUpdates(r.ApplicationId))
+}
+
+// storeImageCheckError keeps the images of the previous check, as a failed
+// check saw none.
+func storeImageCheckError(ctx context.Context, r *messages.ImageUpdatesReport, log *zerolog.Logger) {
+	check := models.ApplicationImageCheck{ApplicationId: r.ApplicationId, Error: r.ErrorMessage}
+	onConflict := clause.OnConflict{DoUpdates: clause.AssignmentColumns([]string{"error"})}
+	if err := gorm.G[models.ApplicationImageCheck](db.DB, onConflict).Create(ctx, &check); err != nil {
+		log.Error().Err(err).Str("application_id", r.ApplicationId).Msg("failed to store the image check error")
 		return
 	}
 	sse.PublishUpdate(sse.TopicApplicationImageUpdates(r.ApplicationId))

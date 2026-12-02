@@ -273,13 +273,16 @@ func (p *ImagePoller) checkOnce(appID, appName string, policy ReleaseAgePolicy) 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
+	// The hub waits for an answer to every check, even one without images.
 	images, err := checkImages(ctx, p.client, appID, appName, policy)
 	if err != nil {
 		p.log.Error().Err(err).Str("application_id", appID).Msg("image check: failed to check images")
 	}
-	if images != nil {
-		p.sendImageUpdates(appID, images)
+	if err != nil && images == nil {
+		p.sendImageUpdatesReport(&messages.ImageUpdatesReport{ApplicationId: appID, ErrorMessage: err.Error()})
+		return
 	}
+	p.sendImageUpdates(appID, images)
 }
 
 // serviceImages lists the images the application runs after an update, so
@@ -314,16 +317,18 @@ func (p *ImagePoller) markRun(appID string, failed bool) (previouslyFailed bool)
 // sendImageUpdates reports the update state of every image after each check,
 // so the hub can show upcoming updates and when the last check ran.
 func (p *ImagePoller) sendImageUpdates(appID string, images []*messages.ImageUpdate) {
+	p.sendImageUpdatesReport(&messages.ImageUpdatesReport{
+		ApplicationId: appID,
+		CheckedAt:     time.Now().Unix(),
+		Images:        images,
+	})
+}
+
+func (p *ImagePoller) sendImageUpdatesReport(report *messages.ImageUpdatesReport) {
 	if err := p.sender.SendMessage(&messages.ClientMessage{
-		Payload: &messages.ClientMessage_ImageUpdatesReport{
-			ImageUpdatesReport: &messages.ImageUpdatesReport{
-				ApplicationId: appID,
-				CheckedAt:     time.Now().Unix(),
-				Images:        images,
-			},
-		},
+		Payload: &messages.ClientMessage_ImageUpdatesReport{ImageUpdatesReport: report},
 	}); err != nil {
-		p.log.Error().Err(err).Str("application_id", appID).Msg("image poll: failed to send image updates")
+		p.log.Error().Err(err).Str("application_id", report.ApplicationId).Msg("image poll: failed to send image updates")
 	}
 }
 
