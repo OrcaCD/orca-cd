@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	hubws "github.com/OrcaCD/orca-cd/internal/hub/websocket"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
@@ -110,5 +111,23 @@ func TestReserveImageCheck_ForgetsExpiredChecks(t *testing.T) {
 	}
 	if _, ok := lastImageChecks["expired"]; ok {
 		t.Error("expected the expired check to be forgotten")
+	}
+}
+
+func TestRequestImageCheck_RetriesAfterTheSettingsFailedToLoad(t *testing.T) {
+	setupTestDB(t)
+	t.Cleanup(func() { clear(lastImageChecks) })
+	app, client := seedConnectedApp(t)
+	client.SetCapabilities([]string{hubws.CapabilityImageCheck})
+	if err := db.DB.Migrator().DropTable(&models.Settings{}); err != nil {
+		t.Fatalf("drop settings: %v", err)
+	}
+
+	if RequestImageCheck(t.Context(), app) {
+		t.Fatal("expected no check without the release age settings")
+	}
+	expectNoPullRequest(t, client, 50*time.Millisecond)
+	if !reserveImageCheck(app.Id) {
+		t.Error("expected the failed check to free its slot")
 	}
 }

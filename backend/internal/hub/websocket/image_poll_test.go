@@ -642,3 +642,26 @@ func TestHandleClientMessage_ImageUpdatesReportKeepsSkippedServices(t *testing.T
 		t.Fatalf("unexpected image updates %+v", rows)
 	}
 }
+
+func TestHandleImageUpdatesReport_KeepsNoImagesWhenTheCheckCantBeStored(t *testing.T) {
+	setupImagePollTestEnv(t)
+	log := testLogger()
+
+	agent := createTestAgent(t, "key-image-check-store-error")
+	app := createTestApplication(t, agent.Id)
+	client := &Client{Id: agent.Id}
+	if err := db.DB.Migrator().DropTable(&models.ApplicationImageCheck{}); err != nil {
+		t.Fatalf("drop image checks: %v", err)
+	}
+
+	handleImageUpdatesReport(t.Context(), client, &messages.ImageUpdatesReport{
+		ApplicationId: app.Id,
+		CheckedAt:     time.Now().Unix(),
+		Images:        []*messages.ImageUpdate{{Service: "db", Image: "postgres:17", Status: messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE}},
+	}, &log)
+	handleImageUpdatesReport(t.Context(), client, &messages.ImageUpdatesReport{ApplicationId: app.Id, ErrorMessage: "no compose file"}, &log)
+
+	if count, _ := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*"); count != 0 {
+		t.Fatalf("expected the images to be rolled back with the check, got %d", count)
+	}
+}
