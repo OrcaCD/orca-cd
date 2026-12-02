@@ -1151,6 +1151,8 @@
 	"upcomingUpdatesPolicyGlobal": "globaler Standard",
 	"upcomingUpdatesEmpty": "Noch keine Prüfung. Image-Polling und manuelle Image-Pulls prüfen die Registries auf neue Images.",
 	"upcomingUpdatesChecking": "Die Registries werden auf neue Images geprüft…",
+	"upcomingUpdatesNoImages": "Die Anwendung hat keine Images aus einer Registry.",
+	"upcomingUpdatesCheckFailed": "Die letzte Image-Prüfung ist fehlgeschlagen",
 	"upcomingUpdatesImage": "Service",
 	"upcomingUpdatesVersion": "Version",
 	"upcomingUpdatesPushed": "Gepusht",

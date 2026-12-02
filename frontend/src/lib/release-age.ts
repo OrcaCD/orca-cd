@@ -58,8 +58,10 @@ export interface ImageUpdate {
 
 export interface ImageUpdates {
 	checkedAt: string | null;
-	// No check ran yet, so the hub asked the agent for one.
+	// No check succeeded yet, so the hub asked the agent for one.
 	checkRequested: boolean;
+	// Why the last check failed, empty after a success.
+	checkError: string;
 	images: ImageUpdate[];
 }
 

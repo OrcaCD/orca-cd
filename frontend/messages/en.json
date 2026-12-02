@@ -1151,6 +1151,8 @@
 	"upcomingUpdatesPolicyGlobal": "global default",
 	"upcomingUpdatesEmpty": "No image check yet. Image polling and manual image pulls check the registries for new images.",
 	"upcomingUpdatesChecking": "Checking the registries for new images…",
+	"upcomingUpdatesNoImages": "The application has no images from a registry.",
+	"upcomingUpdatesCheckFailed": "The last image check failed",
 	"upcomingUpdatesImage": "Service",
 	"upcomingUpdatesVersion": "Version",
 	"upcomingUpdatesPushed": "Pushed",

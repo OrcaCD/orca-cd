@@ -87,6 +87,9 @@ export function UpcomingUpdates({
 			</CardHeader>
 			<Separator />
 			<CardContent className="space-y-4">
+				{updates?.checkError && (
+					<ErrorAlert title={m.upcomingUpdatesCheckFailed()} description={updates.checkError} />
+				)}
 				{loadError ? (
 					<ErrorAlert
 						title={m.upcomingUpdatesLoadFailed()}
@@ -95,7 +98,10 @@ export function UpcomingUpdates({
 				) : !application || !updates || !policy || !global ? (
 					<Skeleton className="h-32 w-full" />
 				) : updates.images.length === 0 ? (
-					<EmptyUpdates checking={updates.checkRequested} />
+					<EmptyUpdates
+						checked={updates.checkedAt !== null}
+						checking={updates.checkRequested && !updates.checkError}
+					/>
 				) : (
 					<div className="overflow-x-auto">
 						<Table className="min-w-5xl table-fixed">
@@ -181,7 +187,7 @@ export function UpcomingUpdates({
 	);
 }
 
-function EmptyUpdates({ checking }: { checking: boolean }) {
+function EmptyUpdates({ checked, checking }: { checked: boolean; checking: boolean }) {
 	if (checking) {
 		return (
 			<p className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-sm">
@@ -191,7 +197,9 @@ function EmptyUpdates({ checking }: { checking: boolean }) {
 		);
 	}
 	return (
-		<p className="text-muted-foreground py-6 text-center text-sm">{m.upcomingUpdatesEmpty()}</p>
+		<p className="text-muted-foreground py-6 text-center text-sm">
+			{checked ? m.upcomingUpdatesNoImages() : m.upcomingUpdatesEmpty()}
+		</p>
 	);
 }
 
