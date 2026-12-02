@@ -314,6 +314,16 @@ func TestCheckImages_ReportsUpdatesWithoutPulling(t *testing.T) {
 	}
 }
 
+func TestCheckImages_MissingComposeFile(t *testing.T) {
+	c := newTestClient(t)
+	c.deploymentsDir = t.TempDir()
+
+	images, err := c.CheckImages(t.Context(), "app-123", "myapp", ReleaseAgePolicy{})
+	if err == nil || images != nil {
+		t.Fatalf("expected an error and no images without a compose file, got %v, %v", images, err)
+	}
+}
+
 func TestCheckAndPullImages_TranslatesBindMountBeforeUp(t *testing.T) {
 	skipOnWindows(t)
 	saveRestoreVars(t)

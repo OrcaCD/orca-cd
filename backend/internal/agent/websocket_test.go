@@ -1246,6 +1246,11 @@ func TestExecutePullImages_NilPoller(t *testing.T) {
 	})
 }
 
+func TestExecuteImageCheck_NilPoller(t *testing.T) {
+	// Must not panic when poller is nil.
+	executeImageCheck(nil, &messages.ImageCheckRequest{ApplicationId: "app-1", ApplicationName: "myapp"})
+}
+
 func TestExecuteDeployment_NilDeployer(t *testing.T) {
 	sender := &stubSender{sent: make(chan *messages.ClientMessage, 1)}
 
