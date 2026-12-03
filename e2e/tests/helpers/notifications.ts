@@ -14,6 +14,7 @@ export interface ApiNotification {
 	applicationIds: string[];
 	agentIds: string[];
 	repositoryIds: string[];
+	messageTemplates: { applications: string; agents: string; repositories: string };
 }
 
 export async function listNotifications(page: Page) {
