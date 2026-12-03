@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -603,6 +604,89 @@ func TestGitHubListTreeErrors(t *testing.T) {
 			t.Fatalf("expected nil tree, got %v", tree)
 		}
 	})
+}
+
+func TestGitHubListWorkflowFiles(t *testing.T) {
+	p := githubProvider{}
+	originalClient := httpclient.Default
+	t.Cleanup(func() {
+		httpclient.Default = originalClient
+	})
+	repo := &models.Repository{Url: testRepoURL, AuthMethod: models.AuthMethodNone}
+
+	t.Run("lists the workflow files of the default branch", func(t *testing.T) {
+		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
+			expectedURL := testRepoAPIURL + "/contents/.github/workflows"
+			if req.URL.String() != expectedURL {
+				t.Fatalf("unexpected URL: %s", req.URL.String())
+			}
+
+			return jsonResponseWithBody(http.StatusOK, `[
+				{"name":"release.yaml","type":"file"},
+				{"name":"Deploy.YML","type":"file"},
+				{"name":"README.md","type":"file"},
+				{"name":"scripts.yml","type":"dir"}
+			]`), nil
+		})
+
+		files, err := p.ListWorkflowFiles(context.Background(), repo)
+		if err != nil {
+			t.Fatalf("expected success, got error: %v", err)
+		}
+		if !slices.Equal(files, []string{"Deploy.YML", "release.yaml"}) {
+			t.Fatalf("unexpected files: %v", files)
+		}
+	})
+
+	t.Run("no workflows directory", func(t *testing.T) {
+		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusNotFound), nil
+		})
+
+		files, err := p.ListWorkflowFiles(context.Background(), repo)
+		if err != nil {
+			t.Fatalf("expected success, got error: %v", err)
+		}
+		if files == nil || len(files) != 0 {
+			t.Fatalf("expected empty list, got %#v", files)
+		}
+	})
+
+	errorTests := []struct {
+		name    string
+		repo    *models.Repository
+		respond roundTripFunc
+		wantErr string
+	}{
+		{"nil repository", nil, nil, "repository is required"},
+		{"invalid repository URL", &models.Repository{Url: "https://github.com/invalid-only-owner"}, nil, "invalid repository URL"},
+		{"request transport error", repo, func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("temporary network error")
+		}, "failed to fetch GitHub workflows"},
+		{"decode error", repo, func(*http.Request) (*http.Response, error) {
+			return jsonResponseWithBody(http.StatusOK, `[invalid-json]`), nil
+		}, "failed to decode GitHub workflows response"},
+		{"forbidden response", repo, func(*http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusForbidden), nil
+		}, "authentication failed or access denied"},
+		{"unexpected status", repo, func(*http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusBadGateway), nil
+		}, "unexpected status"},
+	}
+
+	for _, tc := range errorTests {
+		t.Run(tc.name, func(t *testing.T) {
+			httpclient.Default = mockClient(tc.respond)
+
+			files, err := p.ListWorkflowFiles(context.Background(), tc.repo)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected %q error, got: %v", tc.wantErr, err)
+			}
+			if files != nil {
+				t.Fatalf("expected nil files, got %v", files)
+			}
+		})
+	}
 }
 
 func TestGitHubGetFileContent(t *testing.T) {

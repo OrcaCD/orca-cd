@@ -121,6 +121,12 @@ type CommitBranchResolver interface {
 	GetBranchesForCommit(ctx context.Context, repo *models.Repository, sha string) ([]string, error)
 }
 
+// WorkflowLister is an optional capability providers may implement to list the
+// names of the CI workflow files on the default branch.
+type WorkflowLister interface {
+	ListWorkflowFiles(ctx context.Context, repo *models.Repository) ([]string, error)
+}
+
 func Register(t models.RepositoryProvider, p Provider) {
 	registry[t] = p
 }

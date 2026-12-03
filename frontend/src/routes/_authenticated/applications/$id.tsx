@@ -18,19 +18,31 @@ import { useFetch } from "@/lib/api";
 import type { Application } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { Activity, History, Info, Settings, ImageDown, Braces, RotateCcw } from "lucide-react";
+import {
+	Activity,
+	History,
+	Info,
+	Settings,
+	ImageDown,
+	Braces,
+	RotateCcw,
+	PackageSearch,
+	Container,
+} from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/applications/$id")({
 	component: ApplicationsLayout,
 });
 
+type SidebarChild = {
+	title: () => string;
+	icon?: any;
+	to: string;
+};
+
 type SidebarGroup = {
 	title: () => string;
-	children: {
-		title: () => string;
-		icon?: any;
-		to: string;
-	}[];
+	children: SidebarChild[];
 };
 
 const sidebarGroups: SidebarGroup[] = [
@@ -48,9 +60,19 @@ const sidebarGroups: SidebarGroup[] = [
 				to: "/applications/$id/health",
 			},
 			{
+				title: () => m.monitoringTitle(),
+				icon: Container,
+				to: "/applications/$id/monitoring",
+			},
+			{
 				title: () => m.applicationHistory(),
 				icon: History,
 				to: "/applications/$id/history",
+			},
+			{
+				title: () => m.upcomingUpdatesTitle(),
+				icon: PackageSearch,
+				to: "/applications/$id/image-updates",
 			},
 		],
 	},
@@ -110,7 +132,8 @@ function ApplicationsLayout() {
 					<BreadcrumbSeparator />
 					{pathname.includes("/settings") ||
 					pathname.includes("/history") ||
-					pathname.includes("/health") ? (
+					pathname.includes("/health") ||
+					pathname.includes("/monitoring") ? (
 						<>
 							<BreadcrumbItem>
 								<BreadcrumbLink
@@ -128,7 +151,9 @@ function ApplicationsLayout() {
 										? m.applicationHistory()
 										: pathname.includes("/health")
 											? m.healthTitle()
-											: m.settings()}
+											: pathname.includes("/monitoring")
+												? m.monitoringTitle()
+												: m.settings()}
 								</BreadcrumbPage>
 							</BreadcrumbItem>
 						</>
@@ -150,11 +175,7 @@ function SidebarItem({
 	pathname,
 	id,
 }: {
-	item: {
-		title: () => string;
-		icon?: any;
-		to: string;
-	};
+	item: SidebarChild;
 	pathname: string;
 	id?: string;
 }) {

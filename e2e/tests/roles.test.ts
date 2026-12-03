@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import { ADMIN_ROLE_ID, USER_ROLE_ID } from "./const.ts";
 import { api, seedRepository, type ApiRepository } from "./helpers/api.ts";
@@ -195,6 +196,38 @@ test.describe("Permissions", () => {
 		await expect(user.page.getByRole("link", { name: "Agents" })).toHaveCount(0);
 	});
 
+	test("inspecting containers has to be granted, the user role doesn't have it", async ({
+		page,
+		browser,
+	}) => {
+		const missing = `/applications/${randomUUID()}/containers/0123456789ab/inspect`;
+
+		const defaultUser = await createActiveUser(page, browser);
+		const defaultGrants = (await api(defaultUser.page, "GET", "/auth/profile")).body.permissions
+			.application.all;
+		expect(defaultGrants).toContain("read");
+		expect(defaultGrants).not.toContain("inspect");
+		expect((await api(defaultUser.page, "GET", missing)).status).toBe(403);
+
+		const role = await createRole(page, {
+			permissions: [{ resource: "application", action: "inspect", resourceId: null }],
+		});
+		const inspector = await createActiveUser(page, browser, { roleIds: [role.id] });
+		const grants = (await api(inspector.page, "GET", "/auth/profile")).body.permissions.application
+			.all;
+		// Inspecting includes viewing
+		expect(grants).toEqual(expect.arrayContaining(["read", "inspect"]));
+		// Past the permission check, the application doesn't exist
+		expect((await api(inspector.page, "GET", missing)).status).toBe(404);
+
+		await gotoApp(page, `/admin/roles?role=${role.id}`);
+		await expect(
+			page
+				.getByRole("region", { name: "Applications" })
+				.getByRole("checkbox", { name: "Inspect: All Applications" }),
+		).toBeChecked();
+	});
+
 	test("role changes apply to signed in users right away", async ({ page, browser }) => {
 		const user = await createActiveUser(page, browser);
 		expect((await api(user.page, "GET", "/auth/profile")).body.permissions.agent.all).toContain(
@@ -212,6 +245,76 @@ test.describe("Permissions", () => {
 		expect(profile).toMatchObject({ isAdmin: false, roles: [] });
 		expect(profile.permissions.agent.all).toEqual([]);
 		expect((await api(user.page, "POST", "/agents", { name: "Not allowed" })).status).toBe(403);
+	});
+
+	test("a reader sees the release age of an application without changing it", async ({
+		page,
+		browser,
+	}) => {
+		const repo = await seedRepository(
+			page,
+			`e2e/rbac-${uniqueId("release-age")}`,
+			{},
+			{
+				branches: {
+					main: { files: { "compose.yaml": "services:\n  web:\n    image: busybox:1.37\n" } },
+				},
+			},
+		);
+		createdRepos.push(repo);
+		// The agent never connects; the application only needs it to exist.
+		const agent = await api(page, "POST", "/agents", { name: uniqueId("Release Age Agent") });
+		expect(agent.status).toBe(201);
+		const created = await api(page, "POST", "/applications", {
+			name: uniqueId("Release Age App"),
+			repositoryId: repo.id,
+			agentId: agent.body.id,
+			branch: "main",
+			path: "compose.yaml",
+		});
+		expect(created.status, JSON.stringify(created.body)).toBe(201);
+		const appId = created.body.id as string;
+
+		try {
+			const role = await createRole(page, {
+				permissions: [{ resource: "application", action: "read", resourceId: appId }],
+			});
+			const user = await createActiveUser(page, browser, { roleIds: [role.id] });
+
+			expect((await api(user.page, "GET", `/applications/${appId}/image-updates`)).status).toBe(
+				200,
+			);
+			expect(
+				(
+					await api(user.page, "PUT", `/applications/${appId}/release-age/settings`, {
+						minimumSeconds: 3600,
+						allowedRegistries: [],
+					})
+				).status,
+			).toBe(403);
+			expect(
+				(
+					await api(user.page, "PUT", `/applications/${appId}/release-age/services/web`, {
+						minimumSeconds: 0,
+					})
+				).status,
+			).toBe(403);
+
+			const settingsUrl = `/applications/${appId}/settings/image-polling`;
+			await gotoApp(user.page, settingsUrl);
+			await expect(
+				user.page.getByRole("switch", { name: "Use the global default" }),
+			).toBeDisabled();
+			await expect(user.page.getByLabel("Registries without age check")).toBeDisabled();
+			await expect(user.page.getByRole("button", { name: "Add registry" })).toBeDisabled();
+
+			await gotoApp(page, settingsUrl);
+			await expect(page.getByRole("switch", { name: "Use the global default" })).toBeEnabled();
+			await expect(page.getByLabel("Registries without age check")).toBeEnabled();
+		} finally {
+			await api(page, "DELETE", `/applications/${appId}`);
+			await api(page, "DELETE", `/agents/${agent.body.id}`);
+		}
 	});
 
 	test("users see their roles on the profile, updated right away", async ({ page, browser }) => {

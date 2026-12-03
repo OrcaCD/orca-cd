@@ -6,7 +6,6 @@ import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 import { toast } from "@/components/ui/toast";
 import { defineStepper } from "@stepperize/react";
-import { type StepStatus } from "@stepperize/react/primitives";
 import { Button } from "@/components/ui/button";
 import {
 	ResponsiveDialog,
@@ -110,6 +109,8 @@ import {
 	NotificationMessageTemplateFields,
 	trimMessageTemplates,
 } from "./notification-message-template-fields";
+
+type StepStatus = "previous" | "active" | "upcoming";
 
 const { Stepper } = defineStepper([
 	{ id: "type" },
@@ -541,8 +542,9 @@ const StepperSeparatorWithStatus = ({
 	}
 
 	return (
-		<Stepper.Separator
-			orientation="horizontal"
+		<hr
+			aria-hidden
+			data-orientation="horizontal"
 			data-status={status}
 			className="self-center bg-muted data-[status=previous]:bg-primary data-disabled:opacity-50 transition-all duration-300 ease-in-out data-[orientation=horizontal]:h-0.5 data-[orientation=horizontal]:min-w-4 data-[orientation=horizontal]:flex-1"
 		/>
@@ -1046,7 +1048,7 @@ export default function CreateNotificationDialog({
 					}}
 				>
 					<Stepper.Root key={String(open)} className="w-full space-y-6" orientation="horizontal">
-						{({ stepper }) => {
+						{(stepper) => {
 							const allSteps = stepper.steps;
 							const currentIndex = stepper.index;
 
@@ -1123,7 +1125,11 @@ export default function CreateNotificationDialog({
 									})}
 
 									<StepperNavigation
-										stepper={stepper}
+										stepper={{
+											index: stepper.index,
+											id: stepper.current.id,
+											isLast: stepper.isLast,
+										}}
 										onNext={handleNext}
 										handleClose={handleClose}
 										isSubmitting={isSubmitting}

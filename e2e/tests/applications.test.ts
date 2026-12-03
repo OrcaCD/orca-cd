@@ -14,6 +14,7 @@ import {
 	deploymentDirExists,
 	execInContainer,
 	inspectContainer,
+	logFromContainer,
 	projectContainers,
 	pullImage,
 	removeApplicationContainers,
@@ -23,6 +24,7 @@ import {
 	startContainer,
 	stopContainer,
 } from "./helpers/docker.ts";
+import { loggedLines, openEventStream, type EventStreamHandle } from "./helpers/event-stream.ts";
 import { commit, requireToken } from "./helpers/gitea-mock.ts";
 import { gotoApp } from "./helpers/navigation.ts";
 import {
@@ -53,6 +55,9 @@ const IMAGE = BUSYBOX_IMAGE;
 const UNPULLABLE_IMAGE = "127.0.0.1:1/e2e/missing:1";
 // The healthcheck passes while this file exists, so tests can fail it with docker exec
 const HEALTHY_FILE = "/tmp/healthy";
+// The agent redacts the value of credential labels like this one in the inspect output
+const CREDENTIAL_LABEL = "traefik.http.middlewares.e2e-auth.basicauth.users";
+const CREDENTIAL_LABEL_VALUE = "e2e:credential-hash-value";
 
 const AGENT_NAME = "E2E Deploy Agent";
 const REPO = "e2e/deploy-main";
@@ -161,6 +166,8 @@ function composeFile(version: number, image = IMAGE) {
     stop_grace_period: 1s
     environment:
       APP_VERSION: "${version}"
+    labels:
+      ${CREDENTIAL_LABEL}: "${CREDENTIAL_LABEL_VALUE}"
     healthcheck:
       test: ["CMD", "test", "-f", "${HEALTHY_FILE}"]
       interval: 2s
@@ -804,6 +811,343 @@ test.describe("Runtime health", () => {
 		await expect(
 			page.getByRole("row").filter({ hasText: "All containers are stopped" }),
 		).toBeVisible();
+	});
+});
+
+test.describe("Container monitoring API", () => {
+	const TOKEN_NAME = "E2E Inspect Token";
+
+	test("lists the containers of the application", async ({ page }) => {
+		const [container] = appContainers(appId);
+		await waitForApplication(page, appId, (app) => app.healthStatus === "healthy");
+
+		const { status, body } = await api(page, "GET", `/applications/${appId}/containers`);
+		expect(status, JSON.stringify(body)).toBe(200);
+		expect(body.containers).toHaveLength(1);
+		const [listed] = body.containers;
+		expect(listed.id.startsWith(container.id)).toBe(true);
+		expect(listed).toMatchObject({ service: "app", state: "running", health: "healthy" });
+		expect(listed.image).toBe(IMAGE);
+		expect(Date.parse(listed.startedAt)).not.toBeNaN();
+	});
+
+	test("inspect never returns environment variables or credential labels", async ({ page }) => {
+		const [container] = appContainers(appId);
+
+		const { status, body } = await api(
+			page,
+			"GET",
+			`/applications/${appId}/containers/${container.id}/inspect`,
+		);
+		expect(status, JSON.stringify(body)).toBe(200);
+
+		const inspectJson: string = body.inspectJson;
+		expect(inspectJson).not.toContain("APP_VERSION");
+		expect(inspectJson).not.toContain(CREDENTIAL_LABEL_VALUE);
+
+		const inspected = JSON.parse(inspectJson);
+		expect(inspected.Config.Env).toBeUndefined();
+		expect(inspected.Config.Labels[CREDENTIAL_LABEL]).toBe("[redacted]");
+		expect(inspected.Config.Image).toBe(IMAGE);
+	});
+
+	test("rejects containers that don't belong to the application", async ({ page }) => {
+		const inspect = (id: string) =>
+			api(page, "GET", `/applications/${appId}/containers/${id}/inspect`);
+
+		// A well-formed ID of a container the application doesn't have
+		const unknown = await inspect("0123456789abcdef0123456789abcdef");
+		expect(unknown.status).toBe(404);
+		expect(unknown.body.error).toBe("container not found");
+
+		expect((await inspect("not-a-container")).status).toBe(400);
+	});
+
+	test("inspecting needs its own permission, listing only view access", async ({ page }) => {
+		const [container] = appContainers(appId);
+		const token = await createApiTokenInUi(page, TOKEN_NAME, ["application:read"]);
+		const client = await tokenClient(token);
+		try {
+			const list = await client.get(`/api/v1/applications/${appId}/containers`);
+			expect(list.status()).toBe(200);
+			const inspect = await client.get(
+				`/api/v1/applications/${appId}/containers/${container.id}/inspect`,
+			);
+			expect(inspect.status()).toBe(403);
+			expect(await inspect.text()).not.toContain("Config");
+		} finally {
+			await client.dispose();
+			await deleteApiTokens(page, [TOKEN_NAME]);
+		}
+
+		const inspectToken = await createApiTokenInUi(page, TOKEN_NAME, ["application:inspect"]);
+		const inspectClient = await tokenClient(inspectToken);
+		try {
+			const inspect = await inspectClient.get(
+				`/api/v1/applications/${appId}/containers/${container.id}/inspect`,
+			);
+			expect(inspect.status()).toBe(200);
+		} finally {
+			await inspectClient.dispose();
+			await deleteApiTokens(page, [TOKEN_NAME]);
+		}
+	});
+
+	test.describe("streams", () => {
+		const containerPath = (id: string) => `/applications/${appId}/containers/${id}`;
+		const texts = async (stream: EventStreamHandle) =>
+			(await loggedLines(stream)).map((line) => line.text);
+		const uniqueMarker = (name: string) => `e2e-${name}-${Date.now()}`;
+
+		test("the logs are followed live and tell stdout from stderr", async ({ page }) => {
+			const [container] = appContainers(appId);
+			const marker = uniqueMarker("logs");
+			logFromContainer(container.id, `${marker}-out`);
+			logFromContainer(container.id, `${marker}-err`, "stderr");
+
+			const stream = await openEventStream(
+				page,
+				`${containerPath(container.id)}/logs/stream?tail=50`,
+			);
+			try {
+				await expect
+					.poll(() => texts(stream), { timeout: 20_000 })
+					.toEqual(expect.arrayContaining([`${marker}-out`, `${marker}-err`]));
+
+				const lines = await loggedLines(stream);
+				const out = lines.find((line) => line.text === `${marker}-out`);
+				const err = lines.find((line) => line.text === `${marker}-err`);
+				expect(out?.stream).toBe("stdout");
+				expect(err?.stream).toBe("stderr");
+				expect(out?.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
+
+				logFromContainer(container.id, `${marker}-live`);
+				await expect.poll(() => texts(stream), { timeout: 20_000 }).toContain(`${marker}-live`);
+			} finally {
+				await stream.close();
+			}
+		});
+
+		test("tail=0 sends only the lines written after opening", async ({ page }) => {
+			const [container] = appContainers(appId);
+			const marker = uniqueMarker("tail");
+			logFromContainer(container.id, `${marker}-old`);
+
+			const stream = await openEventStream(
+				page,
+				`${containerPath(container.id)}/logs/stream?tail=0`,
+			);
+			try {
+				// The agent may attach to the log a moment after the stream was opened
+				let written = 0;
+				await expect
+					.poll(
+						async () => {
+							logFromContainer(container.id, `${marker}-new-${written++}`);
+							return (await texts(stream)).some((text) => text.startsWith(`${marker}-new-`));
+						},
+						{ timeout: 20_000, intervals: [500] },
+					)
+					.toBe(true);
+				expect(await texts(stream)).not.toContain(`${marker}-old`);
+			} finally {
+				await stream.close();
+			}
+		});
+
+		test("the stats are sampled", async ({ page }) => {
+			const [container] = appContainers(appId);
+
+			const stream = await openEventStream(page, `${containerPath(container.id)}/stats/stream`);
+			try {
+				await expect
+					.poll(async () => (await stream.events()).some((event) => event.name === "stats"), {
+						timeout: 20_000,
+					})
+					.toBe(true);
+
+				const sample = (await stream.events()).find((event) => event.name === "stats")?.data;
+				expect(sample.timestampMs).toBeGreaterThan(0);
+				expect(sample.cpuPercent).toBeGreaterThanOrEqual(0);
+				expect(sample.memUsageBytes).toBeGreaterThan(0);
+				expect(sample.memLimitBytes).toBeGreaterThan(0);
+				expect(sample.pids).toBeGreaterThanOrEqual(1);
+				expect(sample.onlineCpus).toBeGreaterThanOrEqual(1);
+				expect(sample.netRxBytes).toBeGreaterThanOrEqual(0);
+				expect(sample.netTxBytes).toBeGreaterThanOrEqual(0);
+			} finally {
+				await stream.close();
+			}
+		});
+
+		test("the streams end when the container stops", async ({ page }) => {
+			const [container] = appContainers(appId);
+			const logs = await openEventStream(page, `${containerPath(container.id)}/logs/stream?tail=0`);
+			const stats = await openEventStream(page, `${containerPath(container.id)}/stats/stream`);
+			const endOf = async (stream: EventStreamHandle) =>
+				(await stream.events()).find((event) => event.name === "end")?.data;
+
+			try {
+				await expect
+					.poll(async () => (await stats.events()).some((event) => event.name === "stats"), {
+						timeout: 20_000,
+					})
+					.toBe(true);
+
+				stopContainer(container.id);
+				await expect
+					.poll(() => endOf(stats), { timeout: 30_000 })
+					.toEqual({ reason: "container_gone", error: "" });
+				await expect
+					.poll(() => endOf(logs), { timeout: 30_000 })
+					.toEqual({ reason: "container_gone", error: "" });
+			} finally {
+				await logs.close();
+				await stats.close();
+				startContainer(container.id);
+			}
+			await waitForApplication(page, appId, (app) => app.healthStatus === "healthy");
+		});
+
+		test("the log is downloaded as a text file", async ({ page }) => {
+			const [container] = appContainers(appId);
+			const marker = uniqueMarker("download");
+			logFromContainer(container.id, `${marker}-line`);
+
+			const response = await page.request.get(
+				`/api/v1${containerPath(container.id)}/logs/download`,
+			);
+			expect(response.status()).toBe(200);
+			expect(response.headers()["content-type"]).toContain("text/plain");
+			expect(response.headers()["content-disposition"]).toMatch(
+				/^attachment; filename="?container-[0-9a-f]{12}\.log"?$/,
+			);
+			expect(await response.text()).toMatch(
+				new RegExp(`^\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z ${marker}-line$`, "m"),
+			);
+		});
+
+		test("containers of other applications are not found", async ({ page }) => {
+			const unknown = containerPath("0123456789abcdef0123456789abcdef");
+			for (const route of ["logs/stream", "stats/stream", "logs/download"]) {
+				const response = await api(page, "GET", `${unknown}/${route}`);
+				expect(response.status, route).toBe(404);
+				expect(response.body.error, route).toBe("container not found");
+
+				const malformed = await api(page, "GET", `${containerPath("not-a-container")}/${route}`);
+				expect(malformed.status, route).toBe(400);
+			}
+		});
+
+		test("invalid log options are rejected", async ({ page }) => {
+			const [container] = appContainers(appId);
+			for (const query of ["tail=abc", "since=yesterday", "follow=maybe"]) {
+				const response = await api(
+					page,
+					"GET",
+					`${containerPath(container.id)}/logs/stream?${query}`,
+				);
+				expect(response.status, query).toBe(400);
+			}
+		});
+
+		test("tokens can download logs with the inspect scope but not stream", async ({ page }) => {
+			const [container] = appContainers(appId);
+			const download = `/api/v1${containerPath(container.id)}/logs/download`;
+			const streams = ["logs/stream", "stats/stream"].map(
+				(route) => `/api/v1${containerPath(container.id)}/${route}`,
+			);
+
+			const reader = await createApiTokenInUi(page, TOKEN_NAME, ["application:read"]);
+			const readClient = await tokenClient(reader);
+			try {
+				const denied = await readClient.get(download);
+				expect(denied.status()).toBe(403);
+				expect((await denied.json()).error).toBe("insufficient permissions");
+			} finally {
+				await readClient.dispose();
+				await deleteApiTokens(page, [TOKEN_NAME]);
+			}
+
+			const inspector = await createApiTokenInUi(page, TOKEN_NAME, ["application:inspect"]);
+			const inspectClient = await tokenClient(inspector);
+			try {
+				const marker = uniqueMarker("token");
+				logFromContainer(container.id, `${marker}-line`);
+				const allowed = await inspectClient.get(download);
+				expect(allowed.status()).toBe(200);
+				expect(await allowed.text()).toContain(`${marker}-line`);
+
+				// The streams are for the web UI
+				for (const stream of streams) {
+					const response = await inspectClient.get(stream);
+					expect(response.status(), stream).toBe(403);
+					expect((await response.json()).error).toBe("this route can't be used with an api token");
+				}
+			} finally {
+				await inspectClient.dispose();
+				await deleteApiTokens(page, [TOKEN_NAME]);
+			}
+		});
+	});
+});
+
+test.describe("Monitoring page", () => {
+	const running = (page: Page) => page.getByText(/^Running · Up /);
+
+	test("shows the container and follows it when it stops", async ({ page }) => {
+		const [container] = appContainers(appId);
+		await waitForApplication(page, appId, (app) => app.healthStatus === "healthy");
+
+		await gotoApp(page, `/applications/${appId}/monitoring`);
+		await expect(page.getByRole("heading", { name: "Monitoring" })).toBeVisible();
+		await expect(
+			page.getByRole("tablist", { name: "Container" }).getByRole("tab", { name: "app" }),
+		).toHaveAttribute("aria-selected", "true");
+		await expect(running(page)).toBeVisible({ timeout: 30_000 });
+
+		// The first sample arrives a couple of seconds after the stream starts
+		const title = (name: string) =>
+			page
+				.locator("[data-slot='card']")
+				.filter({ has: page.getByText(name, { exact: true }) })
+				.locator("[data-slot='card-title']");
+		await expect(title("CPU")).toHaveText(/^\d+(\.\d+)?%$/, { timeout: 30_000 });
+		await expect(title("Memory")).toHaveText(/^\d+(\.\d+)? (B|KiB|MiB|GiB)$/);
+
+		const details = page.locator("[data-slot='card']").filter({ hasText: "Digest" });
+		await expect(details.getByText(IMAGE, { exact: true })).toBeVisible();
+		await expect(details.getByText(container.id.slice(0, 12), { exact: true })).toBeVisible();
+
+		stopContainer(container.id);
+		try {
+			await expect(page.getByText(/^Exited · /)).toBeVisible({ timeout: 30_000 });
+			await expect(running(page)).toHaveCount(0);
+		} finally {
+			startContainer(container.id);
+		}
+
+		await expect(running(page)).toBeVisible({ timeout: 30_000 });
+	});
+
+	test("shows the live logs and the inspect data without secrets", async ({ page }) => {
+		const [container] = appContainers(appId);
+		await waitForApplication(page, appId, (app) => app.healthStatus === "healthy");
+		await gotoApp(page, `/applications/${appId}/monitoring`);
+
+		const logs = page.getByRole("log", { name: "Logs" });
+		await expect(logs).toBeVisible();
+		await expect(page.getByText("Live", { exact: true })).toBeVisible({ timeout: 30_000 });
+		const marker = `e2e-monitoring-${Date.now()}`;
+		logFromContainer(container.id, marker);
+		await expect(logs).toContainText(marker, { timeout: 30_000 });
+
+		await page.getByRole("tab", { name: "Inspect" }).click();
+		const inspect = page.locator("[data-slot='code-block']");
+		await expect(inspect).toContainText('"Image"', { timeout: 30_000 });
+		await expect(inspect).toContainText("[redacted]");
+		await expect(inspect).not.toContainText("APP_VERSION");
+		await expect(inspect).not.toContainText(CREDENTIAL_LABEL_VALUE);
 	});
 });
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/hub/releaseage"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/wscrypto"
 	"github.com/gorilla/websocket"
@@ -37,6 +38,8 @@ type Client struct {
 	// reportedHealth holds the last healthReport of each application this
 	// connection reported the health of. Only the message handler writes it.
 	reportedHealth sync.Map
+	// capabilities holds what the agent advertised in its last AgentInfo.
+	capabilities atomic.Pointer[[]string]
 }
 
 // healthReport is the last health a connection reported for an application.
@@ -87,9 +90,15 @@ type Hub struct {
 	deleteMu       sync.Mutex
 	pendingDeletes map[string]pendingDelete
 
-	envMu             sync.Mutex
-	pendingEnvLists   map[string]pendingEnv[*messages.EnvListResult]
-	pendingEnvUpdates map[string]pendingEnv[*messages.EnvUpdateResult]
+	requestMu         sync.Mutex
+	pendingEnvLists   map[string]pendingRequest[*messages.EnvListResult]
+	pendingEnvUpdates map[string]pendingRequest[*messages.EnvUpdateResult]
+
+	pendingContainerLists    map[string]pendingRequest[*messages.ContainerListResult]
+	pendingContainerInspects map[string]pendingRequest[*messages.ContainerInspectResult]
+
+	streamMu sync.Mutex
+	streams  map[string]*streamEntry
 
 	presence *agentPresenceNotifier
 }
@@ -100,8 +109,13 @@ func NewHub(log *zerolog.Logger) *Hub {
 		log:            log,
 		pendingDeletes: make(map[string]pendingDelete),
 
-		pendingEnvLists:   make(map[string]pendingEnv[*messages.EnvListResult]),
-		pendingEnvUpdates: make(map[string]pendingEnv[*messages.EnvUpdateResult]),
+		pendingEnvLists:   make(map[string]pendingRequest[*messages.EnvListResult]),
+		pendingEnvUpdates: make(map[string]pendingRequest[*messages.EnvUpdateResult]),
+
+		pendingContainerLists:    make(map[string]pendingRequest[*messages.ContainerListResult]),
+		pendingContainerInspects: make(map[string]pendingRequest[*messages.ContainerInspectResult]),
+
+		streams: make(map[string]*streamEntry),
 		presence: newAgentPresenceNotifier(agentOfflineGracePeriod, func(agentId string, event models.NotificationEvent) {
 			notifyAgentPresence(agentId, event, log)
 		}),
@@ -168,7 +182,8 @@ func (h *Hub) FinishDisconnect(c *Client) {
 		delete(h.clients, c.Id)
 	}
 	h.mu.Unlock()
-	h.abortPendingEnv(c)
+	h.abortPendingRequests(c)
+	h.abortStreams(c)
 	h.log.Debug().Str("client", c.Id).Msg("Client unregistered")
 }
 
@@ -257,12 +272,20 @@ func (h *Hub) Broadcast(msg *messages.ServerMessage) {
 }
 
 // SendAgentSettings builds an AgentSettings message from the given applications
-// and sends it to the specified agent. Returns false if the agent is not connected
-// or the send buffer is full.
+// and sends it to the specified agent. Returns false if the settings can't be
+// determined, the agent is not connected or the send buffer is full. The agent
+// then keeps the settings it has, rather than run without the release age or
+// delete images a rollback needs.
 func (h *Hub) SendAgentSettings(ctx context.Context, agentID string, apps []models.Application) bool {
 	retentions, err := deployments.ImageRetentions(ctx, apps)
 	if err != nil {
 		h.log.Error().Err(err).Str("agent_id", agentID).Msg("failed to determine images to keep for rollbacks")
+		return false
+	}
+	global, err := releaseage.Global(ctx)
+	if err != nil {
+		h.log.Error().Err(err).Str("agent_id", agentID).Msg("failed to load the global release age settings")
+		return false
 	}
 	pollSettings := make([]*messages.ImagePollSettings, 0, len(apps))
 	for i := range apps {
@@ -274,6 +297,7 @@ func (h *Hub) SendAgentSettings(ctx context.Context, agentID string, apps []mode
 			IntervalSeconds: apps[i].ImagePollIntervalSeconds,
 			DeleteOldImages: apps[i].DeleteOldImages,
 			ImageRetention:  retentions[apps[i].Id],
+			ReleaseAge:      releaseage.Policy(&apps[i], global),
 		})
 	}
 	return h.Send(agentID, &messages.ServerMessage{

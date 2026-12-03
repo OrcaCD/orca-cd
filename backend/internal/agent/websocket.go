@@ -42,9 +42,14 @@ type envManager interface {
 	Redeploy(ctx context.Context, appID, appName string) error
 }
 
+type containerManager interface {
+	ListContainers(ctx context.Context, appID string) ([]*messages.ContainerInfo, error)
+	InspectContainer(ctx context.Context, appID, containerID string) (string, error)
+}
+
 type pollerHandler interface {
 	ApplySettings(apps []docker.AppPollConfig)
-	TriggerNow(appID, appName, requestID string, deleteOld bool)
+	TriggerNow(appID, appName, requestID string, deleteOld bool, policy docker.ReleaseAgePolicy)
 }
 
 type serviceImageReporter interface {
@@ -187,7 +192,7 @@ func (s *messageSender) SendMessage(msg *messages.ClientMessage) error {
 	return nil
 }
 
-func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, session *wscrypto.Session, sender outboundSender, deployer deployExecutor, poller pollerHandler) {
+func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, session *wscrypto.Session, sender outboundSender, deployer deployExecutor, poller pollerHandler, streams *streamManager) {
 	_, isEncrypted := msg.Payload.(*messages.ServerMessage_EncryptedPayload)
 	if !isEncrypted && !wscrypto.AllowedUnencrypted(msg) {
 		Log.Warn().Msgf("dropping unencrypted message of type %T", msg.Payload)
@@ -249,6 +254,18 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 		go executeEnvList(ctx, sender, deployer, p.EnvListRequest)
 	case *messages.ServerMessage_EnvUpdateRequest:
 		go executeEnvUpdate(ctx, sender, deployer, p.EnvUpdateRequest)
+	case *messages.ServerMessage_ContainerListRequest:
+		go executeContainerList(ctx, sender, deployer, p.ContainerListRequest)
+	case *messages.ServerMessage_ContainerInspectRequest:
+		go executeContainerInspect(ctx, sender, deployer, p.ContainerInspectRequest)
+	case *messages.ServerMessage_ContainerLogsRequest:
+		streams.StartLogs(ctx, sender, deployer, p.ContainerLogsRequest)
+	case *messages.ServerMessage_ContainerStatsRequest:
+		streams.StartStats(ctx, sender, deployer, p.ContainerStatsRequest)
+	case *messages.ServerMessage_StreamCancel:
+		streams.Cancel(p.StreamCancel.RequestId)
+	case *messages.ServerMessage_StreamKeepAlive:
+		streams.KeepAlive(p.StreamKeepAlive.RequestId)
 	default:
 		Log.Warn().Str("type", fmt.Sprintf("%T", msg.Payload)).Msg("unknown message type received")
 	}
@@ -258,7 +275,7 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 // daemon is reachable to the hub so it can display them and warn about
 // outdated or broken agents.
 func sendAgentInfo(sender outboundSender, dockerState dockerStateProvider) {
-	info := &messages.AgentInfo{Version: version.Version}
+	info := &messages.AgentInfo{Version: version.Version, Capabilities: []string{capabilityContainerMonitoring}}
 	if dockerState != nil {
 		info.DockerVersion = dockerState.ServerVersion()
 		info.DockerUnreachable = !dockerState.Ready()
@@ -292,6 +309,7 @@ func applyAgentSettings(poller pollerHandler, settings *messages.AgentSettings) 
 				Enabled:         s.Enabled,
 				IntervalSeconds: s.IntervalSeconds,
 				DeleteOldImages: s.DeleteOldImages,
+				ReleaseAge:      docker.ReleaseAgePolicyFromProto(s.ReleaseAge, nil),
 			},
 		})
 	}
@@ -319,7 +337,8 @@ func executePullImages(poller pollerHandler, req *messages.PullImagesRequest) {
 	if poller == nil {
 		return
 	}
-	poller.TriggerNow(req.ApplicationId, req.ApplicationName, req.RequestId, req.DeleteOldImages)
+	poller.TriggerNow(req.ApplicationId, req.ApplicationName, req.RequestId, req.DeleteOldImages,
+		docker.ReleaseAgePolicyFromProto(req.ReleaseAge, req.WebhookImages))
 }
 
 // appExecLocks serializes Deploy/Remove calls per application ID. The hub has

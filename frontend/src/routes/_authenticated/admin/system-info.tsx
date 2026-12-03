@@ -31,6 +31,7 @@ interface SystemInfo {
 	allowedIps: string[];
 	appUrl: string;
 	disableLocalAuth: boolean;
+	disableComposeSettings: boolean;
 	version: string;
 	commit: string;
 	buildDate: string;
@@ -368,6 +369,11 @@ function SystemInfoPage() {
 											{m.openToAll()}
 										</Badge>
 									)}
+								</SettingRow>
+								<SettingRow label={m.composeSettingsSystemInfo()} envVar="DISABLE_COMPOSE_SETTINGS">
+									<Badge variant="secondary">
+										{data.disableComposeSettings ? m.disabled() : m.enabled()}
+									</Badge>
 								</SettingRow>
 							</SettingsSection>
 

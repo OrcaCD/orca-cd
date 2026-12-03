@@ -35,6 +35,17 @@ const (
 	Degraded HealthStatus = "degraded"
 )
 
+// Limits of the application settings, which the API and x-orcacd share.
+const (
+	// MinImagePollIntervalSeconds mirrors the agent's behavior, so a shorter
+	// interval is rejected instead of being silently raised.
+	MinImagePollIntervalSeconds     = 60
+	MaxImagePollIntervalSeconds     = 30 * 24 * 60 * 60
+	MinRollbackHealthTimeoutSeconds = 30
+	MaxRollbackHealthTimeoutSeconds = 60 * 60
+	MaxMinimumReleaseAgeSeconds     = 365 * 24 * 60 * 60
+)
+
 type Application struct {
 	Base
 	Name                     crypto.EncryptedString  `gorm:"type:text;not null"`
@@ -79,10 +90,26 @@ type Application struct {
 	RollbackOnDeployFailure bool `gorm:"not null;default:true"`
 	// RollbackOnUnhealthy rolls back deployments that become unhealthy, or
 	// don't become healthy, within RollbackHealthTimeoutSeconds.
-	RollbackOnUnhealthy          bool           `gorm:"not null;default:true"`
-	RollbackHealthTimeoutSeconds int64          `gorm:"not null;default:300"`
-	RollbackPauseAutoSync        bool           `gorm:"not null;default:true"`
-	Notifications                []Notification `gorm:"many2many:application_notifications;"`
+	RollbackOnUnhealthy          bool  `gorm:"not null;default:true"`
+	RollbackHealthTimeoutSeconds int64 `gorm:"not null;default:300"`
+	RollbackPauseAutoSync        bool  `gorm:"not null;default:true"`
+	// MinimumReleaseAgeSeconds holds back image updates until the new image was
+	// pushed to its registry at least this long ago. 0 disables it, nil uses
+	// the global default.
+	MinimumReleaseAgeSeconds *int64 `gorm:"type:integer"`
+	// ReleaseAgeAllowedRegistries skip the release age check, in addition to
+	// the global ones.
+	ReleaseAgeAllowedRegistries []string `gorm:"serializer:json;type:text;not null;default:'[]'"`
+	// ReleaseAgeServiceOverrides overrides the minimum release age in seconds
+	// per compose service.
+	ReleaseAgeServiceOverrides map[string]int64 `gorm:"serializer:json;type:text;not null;default:'{}'"`
+	// ManagedSettings are the settings that come from x-orcacd in the compose
+	// file, which can't be changed through the API.
+	ManagedSettings []string `gorm:"serializer:json;type:text;not null;default:'[]'"`
+	// ComposeSettingsDisabled turns x-orcacd in the compose file off for the
+	// application.
+	ComposeSettingsDisabled bool           `gorm:"not null;default:false"`
+	Notifications           []Notification `gorm:"many2many:application_notifications;"`
 }
 
 // HealthGate returns how long a new deployment is watched before it counts as

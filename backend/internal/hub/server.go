@@ -13,10 +13,13 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/applicationevents"
 	"github.com/OrcaCD/orca-cd/internal/hub/applications"
 	"github.com/OrcaCD/orca-cd/internal/hub/auth"
+	"github.com/OrcaCD/orca-cd/internal/hub/composeconfig"
 	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
+	"github.com/OrcaCD/orca-cd/internal/hub/githubactions"
 	"github.com/OrcaCD/orca-cd/internal/hub/healthhistory"
+	"github.com/OrcaCD/orca-cd/internal/hub/mcpserver"
 	"github.com/OrcaCD/orca-cd/internal/hub/middleware"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
@@ -33,20 +36,24 @@ import (
 )
 
 type Config struct {
-	Host                  string
-	Port                  string
-	LogLevel              zerolog.Level
-	LogJSON               bool
-	TrustedProxies        []string
-	AllowedIPs            []string
-	AppURL                string
-	AppSecret             string
-	DisableLocalAuth      bool
-	Demo                  bool
-	DisableUI             bool
-	SkipAgentVersionCheck bool
-	AllowDowngrade        bool
-	CACertFile            string
+	Host             string
+	Port             string
+	LogLevel         zerolog.Level
+	LogJSON          bool
+	TrustedProxies   []string
+	AllowedIPs       []string
+	AppURL           string
+	AppSecret        string
+	DisableLocalAuth bool
+	Demo             bool
+	DisableUI        bool
+	DisableMCP       bool
+	// DisableComposeSettings turns x-orcacd in compose files off for every
+	// application.
+	DisableComposeSettings bool
+	SkipAgentVersionCheck  bool
+	AllowDowngrade         bool
+	CACertFile             string
 }
 
 func DefaultConfig() (Config, error) {
@@ -58,6 +65,8 @@ func DefaultConfig() (Config, error) {
 	disableLocalAuth := utils.EnvBool("DISABLE_LOCAL_AUTH")
 	demo := utils.EnvBool("DEMO")
 	disableUI := utils.EnvBool("DISABLE_UI")
+	disableMCP := utils.EnvBool("DISABLE_MCP")
+	disableComposeSettings := utils.EnvBool("DISABLE_COMPOSE_SETTINGS")
 	skipAgentVersionCheck := utils.EnvBool("SKIP_AGENT_VERSION_CHECK")
 	allowDowngrade := utils.EnvBool("ALLOW_DOWNGRADE")
 	if port == "" {
@@ -95,20 +104,22 @@ func DefaultConfig() (Config, error) {
 	}
 
 	return Config{
-		Host:                  host,
-		Port:                  port,
-		LogLevel:              logLevel,
-		LogJSON:               logJSON,
-		TrustedProxies:        trustedProxies,
-		AllowedIPs:            allowedIPs,
-		AppURL:                appURL,
-		AppSecret:             appSecret,
-		DisableLocalAuth:      disableLocalAuth,
-		Demo:                  demo,
-		DisableUI:             disableUI,
-		SkipAgentVersionCheck: skipAgentVersionCheck,
-		AllowDowngrade:        allowDowngrade,
-		CACertFile:            os.Getenv("CA_CERT_FILE"),
+		Host:                   host,
+		Port:                   port,
+		LogLevel:               logLevel,
+		LogJSON:                logJSON,
+		TrustedProxies:         trustedProxies,
+		AllowedIPs:             allowedIPs,
+		AppURL:                 appURL,
+		AppSecret:              appSecret,
+		DisableLocalAuth:       disableLocalAuth,
+		Demo:                   demo,
+		DisableUI:              disableUI,
+		DisableMCP:             disableMCP,
+		DisableComposeSettings: disableComposeSettings,
+		SkipAgentVersionCheck:  skipAgentVersionCheck,
+		AllowDowngrade:         allowDowngrade,
+		CACertFile:             os.Getenv("CA_CERT_FILE"),
 	}, nil
 }
 
@@ -121,6 +132,7 @@ func Run(cfg Config) error {
 	gin.SetMode(gin.ReleaseMode)
 	Log = logger.New("hub", cfg.LogJSON).Level(cfg.LogLevel)
 	applications.Log = Log
+	mcpserver.Log = Log
 	seclog.Init(Log)
 
 	if cfg.Demo {
@@ -172,8 +184,12 @@ func Run(cfg Config) error {
 
 	// The demo database is read-only and no agents or git providers are reachable,
 	// so none of the background workers can do anything useful.
+	composeconfig.Disabled = cfg.DisableComposeSettings
 	if !cfg.Demo {
 		recoverInterruptedState(context.Background(), &Log)
+		if cfg.DisableComposeSettings {
+			releaseManagedSettings(context.Background(), &Log)
+		}
 
 		applications.DefaultQueue = applications.NewQueue(&Log)
 		applications.DefaultQueue.Start()
@@ -187,6 +203,7 @@ func Run(cfg Config) error {
 
 		defer db.StartVacuumScheduler()()
 		defer healthhistory.StartPruner(&Log)()
+		defer githubactions.StartPruner(&Log)()
 		defer websocket.StartHealthGate(&Log)()
 	}
 
@@ -212,6 +229,7 @@ func Run(cfg Config) error {
 
 	err = RegisterRoutes(router, cfg)
 	if err != nil {
+		Log.Error().Err(err).Msg("failed to register routes")
 		return err
 	}
 
@@ -329,6 +347,17 @@ func recoverInterruptedState(ctx context.Context, log *zerolog.Logger) {
 
 	if err := deployments.DiscardAllPending(ctx); err != nil {
 		log.Warn().Err(err).Msg("failed to discard interrupted deployments")
+	}
+}
+
+// releaseManagedSettings lets the settings that came from x-orcacd be changed
+// through the API, as DISABLE_COMPOSE_SETTINGS turned x-orcacd off. They keep
+// their values.
+func releaseManagedSettings(ctx context.Context, log *zerolog.Logger) {
+	if _, err := gorm.G[models.Application](db.DB).
+		Where("managed_settings <> ?", "[]").
+		Update(ctx, "managed_settings", "[]"); err != nil {
+		log.Warn().Err(err).Msg("failed to release the settings managed by x-orcacd")
 	}
 }
 

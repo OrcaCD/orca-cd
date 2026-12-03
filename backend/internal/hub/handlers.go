@@ -2,9 +2,11 @@ package hub
 
 import (
 	"fmt"
+	"net/http"
 	"time"
 
 	application_deployer "github.com/OrcaCD/orca-cd/internal/hub/deployer"
+	"github.com/OrcaCD/orca-cd/internal/hub/mcpserver"
 	"github.com/OrcaCD/orca-cd/internal/hub/middleware"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/notifications"
@@ -15,6 +17,14 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/version"
 	"github.com/gin-gonic/gin"
 )
+
+func newContainerRateLimit(demo bool) gin.HandlerFunc {
+	// Everyone shares the demo user
+	if demo {
+		return middleware.RateLimit(time.Second, 20)
+	}
+	return middleware.RateLimitPerUser(time.Second, 20)
+}
 
 func RegisterRoutes(router *gin.Engine, cfg Config) error {
 	if !cfg.Demo {
@@ -27,29 +37,41 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 	routes.OIDCAppURL = cfg.AppURL
 	routes.DemoMode = cfg.Demo
 	routes.SetAdminSystemInfoConfig(routes.AdminSystemInfoConfig{
-		Host:             cfg.Host,
-		Port:             cfg.Port,
-		LogLevel:         cfg.LogLevel.String(),
-		TrustedProxies:   cfg.TrustedProxies,
-		AllowedIPs:       cfg.AllowedIPs,
-		AppURL:           cfg.AppURL,
-		DisableLocalAuth: cfg.DisableLocalAuth,
-		Version:          version.Version,
-		Commit:           version.Commit,
-		BuildDate:        version.BuildDate,
+		Host:                   cfg.Host,
+		Port:                   cfg.Port,
+		LogLevel:               cfg.LogLevel.String(),
+		TrustedProxies:         cfg.TrustedProxies,
+		AllowedIPs:             cfg.AllowedIPs,
+		AppURL:                 cfg.AppURL,
+		DisableLocalAuth:       cfg.DisableLocalAuth,
+		DisableComposeSettings: cfg.DisableComposeSettings,
+		Version:                version.Version,
+		Commit:                 version.Commit,
+		BuildDate:              version.BuildDate,
 	})
 	routes.SetRepositoriesConfig(cfg.AppURL)
 	routes.SetGitHubActionsConfig(cfg.AppURL)
 	notifications.SetAppURL(cfg.AppURL)
 
+	mcpEnabled := !cfg.DisableMCP && !cfg.Demo
+	// The consent page is part of the web UI at the app URL, which is served by
+	// Vite in development, when the hub runs with DisableUI.
+	if mcpEnabled {
+		if err := routes.InitOAuth(cfg.AppSecret, cfg.AppURL); err != nil {
+			return err
+		}
+		// MCP clients find the authorization server through the metadata of the
+		// endpoint (RFC 9728).
+		metadataMethods := []string{http.MethodGet, http.MethodOptions}
+		router.Match(metadataMethods, "/.well-known/oauth-protected-resource/api/v1/mcp", routes.OAuthProtectedResourceMetadataHandler())
+		router.Match(metadataMethods, "/.well-known/oauth-authorization-server", routes.OAuthCORS, routes.OAuthAuthorizationServerMetadataHandler)
+	}
+
 	api := router.Group("/api/v1")
 	{
-		// Routes on Huma are part of the OpenAPI spec. The others move there one by one.
-		restAPI := restapi.New(router, api)
-
 		// Public routes (no authentication required)
-		routes.RegisterHealth(restAPI)
-		routes.RegisterOrca(restAPI)
+		api.GET("/health", routes.HealthHandler)
+		api.GET("/orca", routes.OrcaHandler)
 		api.GET("/auth/setup", routes.SetupHandler)
 
 		// OIDC auth flow (public): 10 req/min per IP, burst of 5
@@ -62,6 +84,8 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 		api.POST("/webhooks/repositories/:id", webhookRateLimit, routes.WebhookHandler)
 		api.POST("/webhooks/images/:id", webhookRateLimit, routes.ImagePullWebhookHandler)
 		api.POST("/github-actions", webhookRateLimit, routes.GitHubActionsDeployHandler)
+		pollRateLimit := middleware.RateLimit(time.Second, 10)
+		api.GET("/github-actions/triggers/:id", pollRateLimit, routes.GitHubActionsTriggerStatusHandler)
 
 		// Rate-limited auth endpoints: 10 req/min per IP, burst of 10
 		authRateLimit := middleware.RateLimit(6*time.Second, 10)
@@ -71,6 +95,15 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 		api.POST("/auth/passkeys/login/begin", authRateLimit, routes.BeginPasskeyLoginHandler)
 		api.POST("/auth/passkeys/login/finish", authRateLimit, routes.FinishPasskeyLoginHandler)
 		api.POST("/auth/demo", authRateLimit, routes.DemoLoginHandler)
+
+		// OAuth for MCP clients, called by the clients themselves. Registering
+		// stores nothing, but each registration is a new client.
+		if mcpEnabled {
+			clientMethods := []string{http.MethodPost, http.MethodOptions}
+			api.Match(clientMethods, "/oauth/register", routes.OAuthCORS, middleware.RateLimit(6*time.Second, 10), routes.OAuthRegisterHandler)
+			// 1 req/s per IP, burst of 10: clients refresh their tokens hourly
+			api.Match(clientMethods, "/oauth/token", routes.OAuthCORS, middleware.RateLimit(time.Second, 10), routes.OAuthTokenHandler)
+		}
 
 		// Protected routes (authentication required)
 		protected := api.Group("", middleware.RequireAuth())
@@ -111,12 +144,23 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			// Saving the env redeploys the application
 			protected.PUT("/applications/:id/env", app(models.ActionUpdate), app(models.ActionDeploy), routes.UpdateApplicationEnvHandler)
 			protected.POST("/env/parse", routes.ParseEnvHandler)
+			containerRateLimit := newContainerRateLimit(cfg.Demo)
+			protected.GET("/applications/:id/containers", app(models.ActionRead), containerRateLimit, routes.ListApplicationContainersHandler)
+			protected.GET("/applications/:id/containers/:containerId/inspect", app(models.ActionInspect), containerRateLimit, routes.InspectApplicationContainerHandler)
+			session.GET("/applications/:id/containers/:containerId/logs/stream", app(models.ActionInspect), containerRateLimit, routes.ContainerLogsStreamHandler)
+			session.GET("/applications/:id/containers/:containerId/stats/stream", app(models.ActionRead), containerRateLimit, routes.ContainerStatsStreamHandler)
+			protected.GET("/applications/:id/containers/:containerId/logs/download", app(models.ActionInspect), containerRateLimit, routes.ContainerLogsDownloadHandler)
+
 			protected.POST("/applications", app(models.ActionCreate), routes.CreateApplicationHandler)
 			protected.POST("/applications/:id/deploy", app(models.ActionDeploy), routes.DeployApplicationHandler)
 			protected.POST("/applications/:id/pull-images", app(models.ActionPullImages), routes.PullApplicationImagesHandler)
 			protected.POST("/applications/:id/deployments/:deploymentId/rollback", app(models.ActionRollback), routes.RollbackApplicationHandler)
 			protected.POST("/applications/:id/resume-auto-sync", app(models.ActionRollback), routes.ResumeApplicationAutoSyncHandler)
 			protected.PUT("/applications/:id/rollback/settings", app(models.ActionUpdate), routes.UpdateRollbackSettingsHandler)
+			protected.PUT("/applications/:id/release-age/settings", app(models.ActionUpdate), routes.UpdateReleaseAgeSettingsHandler)
+			protected.PUT("/applications/:id/release-age/services/:service", app(models.ActionUpdate), routes.UpdateServiceReleaseAgeHandler)
+			protected.GET("/applications/:id/image-updates", app(models.ActionRead), routes.ListApplicationImageUpdatesHandler)
+			protected.GET("/settings/release-age", routes.GetReleaseAgeSettingsHandler)
 			protected.PUT("/applications/:id", app(models.ActionUpdate), routes.UpdateApplicationHandler)
 			protected.DELETE("/applications/:id", app(models.ActionDelete), routes.DeleteApplicationHandler)
 			// Anyone with the webhook URL can pull the images of the application
@@ -134,6 +178,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			protected.PUT("/repositories/:id", repo(models.ActionUpdate), routes.UpdateRepositoryHandler)
 			protected.GET("/repositories/:id/branches", repo(models.ActionRead), routes.ListRepositoryBranchesHandler)
 			protected.GET("/repositories/:id/tree", repo(models.ActionRead), routes.ListRepositoryTreeHandler)
+			protected.GET("/repositories/:id/workflows", repo(models.ActionRead), routes.ListRepositoryWorkflowsHandler)
 			protected.POST("/repositories/:id/sync", repo(models.ActionSync), routes.SyncRepositoryHandler)
 
 			agent := func(action models.PermissionAction) gin.HandlerFunc {
@@ -157,6 +202,24 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			protected.DELETE("/notifications/:id", notification(models.ActionDelete), routes.DeleteNotificationHandler)
 			protected.POST("/notifications/:id/test", notification(models.ActionUpdate), routes.TestNotificationHandler)
 
+			// Without the routes, the endpoints are a plain 404 instead of an auth error.
+			// Demo mode blocks the POST requests MCP is made of.
+			if mcpEnabled {
+				// MCP clients open a GET stream and end sessions with DELETE, which the
+				// stateless server answers with 405 instead of a 404. A 401 tells
+				// clients where to authorize, so it is checked before RequireAuth.
+				// Clients in a browser send a preflight first.
+				api.Match([]string{http.MethodGet, http.MethodPost, http.MethodDelete, http.MethodOptions}, "/mcp", routes.MCPCORS,
+					middleware.BearerChallenge(routes.MCPAuthChallenge()), middleware.RequireAuth(), mcpserver.Handler())
+
+				// The consent page of the web UI. A client can't approve itself with
+				// an API token.
+				// Both can make the hub fetch the metadata document of a client.
+				consentRateLimit := middleware.RateLimitPerUser(6*time.Second, 10)
+				session.GET("/oauth/authorize", consentRateLimit, routes.OAuthAuthorizationRequestHandler)
+				session.POST("/oauth/authorize", consentRateLimit, routes.OAuthAuthorizeHandler)
+			}
+
 			// The demo data never changes, so there is nothing to stream, and the
 			// per-user connection cap would let one visitor block the others
 			if !cfg.Demo {
@@ -168,6 +231,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 		admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireAdmin())
 		{
 			admin.GET("/system-info", routes.AdminSystemInfoHandler)
+			admin.PUT("/settings/release-age", routes.AdminUpdateReleaseAgeSettingsHandler)
 
 			admin.GET("/audit-logs", routes.AdminListAuditLogsHandler)
 

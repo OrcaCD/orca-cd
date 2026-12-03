@@ -37,6 +37,42 @@ export interface Application {
 	autoSyncPaused: boolean;
 	rollback: RollbackSettings;
 	warnings: ApplicationWarning[];
+	releaseAge: ReleaseAgeSettings;
+	// managedSettings come from x-orcacd in the compose file and can only be changed there.
+	managedSettings: ManagedSetting[];
+	// composeSettingsEnabled applies x-orcacd of the compose file to the application.
+	composeSettingsEnabled: boolean;
+	// composeSettingsDisabledByHub means DISABLE_COMPOSE_SETTINGS turned x-orcacd off for all applications.
+	composeSettingsDisabledByHub: boolean;
+}
+
+// ManagedSetting is the path of a setting in the application, like "rollback.enabled".
+export type ManagedSetting =
+	| "icon"
+	| "imagePollEnabled"
+	| "imagePollIntervalSeconds"
+	| "deleteOldImages"
+	| "rollback.enabled"
+	| "rollback.onDeployFailure"
+	| "rollback.onUnhealthy"
+	| "rollback.healthTimeoutSeconds"
+	| "rollback.pauseAutoSync"
+	| "releaseAge.minimumSeconds"
+	| "releaseAge.allowedRegistries"
+	| `releaseAge.serviceOverrides.${string}`;
+
+export function isManaged(application: Application | undefined, setting: ManagedSetting): boolean {
+	return application?.managedSettings.includes(setting) ?? false;
+}
+
+export interface ReleaseAgeSettings {
+	// minimumSeconds is how long ago an image has to be pushed before it is updated to.
+	// 0 disables it, null uses the global default, which is also the least one.
+	minimumSeconds: number | null;
+	// allowedRegistries skip the check, in addition to the global ones.
+	allowedRegistries: string[];
+	// serviceOverrides overrides minimumSeconds per compose service.
+	serviceOverrides: Record<string, number>;
 }
 
 export interface RollbackSettings {
@@ -129,6 +165,7 @@ interface CreateApplicationRequest {
 	imagePollEnabled: boolean;
 	imagePollIntervalSeconds: number;
 	deleteOldImages: boolean;
+	composeSettingsEnabled?: boolean;
 }
 
 interface UpdateApplicationRequest {
@@ -141,6 +178,7 @@ interface UpdateApplicationRequest {
 	imagePollEnabled: boolean;
 	imagePollIntervalSeconds: number;
 	deleteOldImages: boolean;
+	composeSettingsEnabled?: boolean;
 }
 
 interface DeployApplicationResponse {
@@ -156,6 +194,28 @@ export function updateApplication(
 	data: UpdateApplicationRequest,
 ): Promise<Application> {
 	return fetcher<Application>(`/applications/${id}`, "PUT", data);
+}
+
+const updateRequestSettings = [
+	"icon",
+	"imagePollEnabled",
+	"imagePollIntervalSeconds",
+	"deleteOldImages",
+] as const;
+
+// withManagedValues sends the current values of the settings that x-orcacd
+// manages, which a sync may have changed after the form was opened.
+export function withManagedValues(
+	application: Application,
+	data: UpdateApplicationRequest,
+): UpdateApplicationRequest {
+	const result = { ...data };
+	for (const setting of updateRequestSettings) {
+		if (isManaged(application, setting)) {
+			Object.assign(result, { [setting]: application[setting] });
+		}
+	}
+	return result;
 }
 
 export function deleteApplication(id: string): Promise<void> {
@@ -199,4 +259,24 @@ export function resumeApplicationAutoSync(id: string): Promise<DeployApplication
 
 export function updateRollbackSettings(id: string, data: RollbackSettings): Promise<Application> {
 	return fetcher<Application>(`/applications/${id}/rollback/settings`, "PUT", data);
+}
+
+export function updateReleaseAgeSettings(
+	id: string,
+	data: Omit<ReleaseAgeSettings, "serviceOverrides">,
+): Promise<Application> {
+	return fetcher<Application>(`/applications/${id}/release-age/settings`, "PUT", data);
+}
+
+// updateServiceReleaseAge overrides the minimum release age of one compose service, null removes the override.
+export function updateServiceReleaseAge(
+	id: string,
+	service: string,
+	minimumSeconds: number | null,
+): Promise<Application> {
+	return fetcher<Application>(
+		`/applications/${id}/release-age/services/${encodeURIComponent(service)}`,
+		"PUT",
+		{ minimumSeconds },
+	);
 }

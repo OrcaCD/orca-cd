@@ -30,6 +30,11 @@ type githubTreeResponse struct {
 	} `json:"tree"`
 }
 
+type githubContentEntry struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
 type githubFileResponse struct {
 	Content  string `json:"content"`
 	Encoding string `json:"encoding"`
@@ -291,6 +296,61 @@ func (githubProvider) ListTree(ctx context.Context, repo *models.Repository, bra
 		return nil, errors.New("authentication failed or access denied")
 	case http.StatusNotFound:
 		return nil, errors.New("repository not found or access denied")
+	default:
+		return nil, fmt.Errorf("GitHub API returned unexpected status: %d", resp.StatusCode)
+	}
+}
+
+func (githubProvider) ListWorkflowFiles(ctx context.Context, repo *models.Repository) ([]string, error) {
+	if repo == nil {
+		return nil, errors.New("repository is required")
+	}
+
+	owner, repoName, err := parseGitHubURL(repo.Url)
+	if err != nil {
+		return nil, fmt.Errorf("invalid repository URL: %w", err)
+	}
+
+	// Without a ref, GitHub answers for the default branch
+	apiURL := fmt.Sprintf("%s/repos/%s/%s/contents/.github/workflows", githubAPIBase, owner, repoName)
+	req, err := httpclient.NewRequest(ctx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to build GitHub request: %w", err)
+	}
+	addGitHubHeaders(req, repo)
+
+	resp, err := httpclient.Default.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch GitHub workflows: %w", err)
+	}
+	defer func() {
+		err := resp.Body.Close()
+		if err != nil {
+			fmt.Printf("warning: failed to close GitHub response body: %v\n", err)
+		}
+	}()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+		var parsed []githubContentEntry
+		if err := decodeJSON(resp.Body, &parsed); err != nil {
+			return nil, fmt.Errorf("failed to decode GitHub workflows response: %w", err)
+		}
+
+		files := make([]string, 0, len(parsed))
+		for _, entry := range parsed {
+			name := strings.ToLower(entry.Name)
+			if entry.Type == "file" && (strings.HasSuffix(name, ".yml") || strings.HasSuffix(name, ".yaml")) {
+				files = append(files, entry.Name)
+			}
+		}
+		sort.Strings(files)
+		return files, nil
+	case http.StatusNotFound:
+		// The repository has no workflows directory
+		return []string{}, nil
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return nil, errors.New("authentication failed or access denied")
 	default:
 		return nil, fmt.Errorf("GitHub API returned unexpected status: %d", resp.StatusCode)
 	}
