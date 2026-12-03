@@ -12,6 +12,7 @@ import (
 
 const (
 	sessionKeyInfo         = "WS_SESSION_KEY_v1"
+	hubInitSignLabel       = "WS_HUB_INIT_v2"
 	agentResponseSignLabel = "WS_AGENT_RESPONSE_v2"
 )
 
@@ -107,15 +108,11 @@ func deriveSessionKey(mlkemShared, x25519Shared []byte, agentID string) ([]byte,
 }
 
 func HandshakeSignaturePayload(mlkemEncapKey, x25519PublicKey []byte, agentID string) []byte {
-	payload := make([]byte, 0, len(mlkemEncapKey)+len(x25519PublicKey)+len(agentID))
-	payload = append(payload, mlkemEncapKey...)
-	payload = append(payload, x25519PublicKey...)
-	payload = append(payload, agentID...)
-	return payload
+	return slices.Concat([]byte(hubInitSignLabel), mlkemEncapKey, x25519PublicKey, []byte(agentID))
 }
 
 // AgentResponseSignaturePayload is the mirror of HandshakeSignaturePayload for the
-// agent->hub direction: the agent signs this with its per-agent Ed25519 key so the
+// agent->hub direction: the agent signs this with its per-agent keys so the
 // hub can confirm the KeyExchangeResponse actually came from the enrolled agent.
 // The hub's ephemeral keys prevent replaying a response on another connection.
 func AgentResponseSignaturePayload(mlkemEncapKey, hubX25519PubKey, mlkemCiphertext, agentX25519PubKey []byte, agentID string) []byte {

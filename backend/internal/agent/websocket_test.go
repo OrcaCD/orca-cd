@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"errors"
 	"maps"
@@ -528,6 +530,35 @@ func signHandshakeInit(t *testing.T, priv ed25519.PrivateKey, mlkemKey, x25519Ke
 	return ed25519.Sign(priv, wscrypto.HandshakeSignaturePayload(mlkemKey, x25519Key, agentID))
 }
 
+func signMLDSA(t *testing.T, key *mldsa.PrivateKey, payload []byte) []byte {
+	t.Helper()
+	sig, err := key.Sign(nil, payload, nil)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+	return sig
+}
+
+func newTestMLDSAKey(t *testing.T) *mldsa.PrivateKey {
+	t.Helper()
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	return key
+}
+
+func handshakeTestConfig(agentID string, hubPub ed25519.PublicKey, hubMLDSAKey *mldsa.PrivateKey, agentKey ed25519.PrivateKey, agentMLDSAKey *mldsa.PrivateKey) Config {
+	keyHash := sha256.Sum256(hubMLDSAKey.PublicKey().Bytes())
+	return Config{
+		AgentID:                agentID,
+		HubPublicKey:           hubPub,
+		HubMLDSAPublicKeyHash:  keyHash[:],
+		SigningPrivateKey:      agentKey,
+		MLDSASigningPrivateKey: agentMLDSAKey,
+	}
+}
+
 func TestPerformHandshake_Success(t *testing.T) {
 	hubKeys, err := wscrypto.GenerateHubKeys()
 	if err != nil {
@@ -542,8 +573,12 @@ func TestPerformHandshake_Success(t *testing.T) {
 		t.Fatalf("GenerateKey: %v", err)
 	}
 
+	hubMLDSAKey := newTestMLDSAKey(t)
+	agentMLDSAKey := newTestMLDSAKey(t)
+
 	const agentID = "agent-1"
 	sig := signHandshakeInit(t, hubPriv, hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, agentID)
+	mldsaSig := signMLDSA(t, hubMLDSAKey, wscrypto.HandshakeSignaturePayload(hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, agentID))
 
 	srv := newTestServer(t, func(serverConn *websocket.Conn) {
 		init := &messages.ServerMessage{
@@ -552,6 +587,8 @@ func TestPerformHandshake_Success(t *testing.T) {
 					MlkemEncapsulationKey: hubKeys.MLKEMEncapKey,
 					X25519PublicKey:       hubKeys.X25519PublicKey,
 					HubSignature:          sig,
+					HubMldsaSignature:     mldsaSig,
+					HubMldsaPublicKey:     hubMLDSAKey.PublicKey().Bytes(),
 				},
 			},
 		}
@@ -580,10 +617,13 @@ func TestPerformHandshake_Success(t *testing.T) {
 		if !ed25519.Verify(agentSigningPub, payload, resp.AgentSignature) {
 			t.Error("KeyExchangeResponse signature does not verify against agent's public key")
 		}
+		if err := mldsa.Verify(agentMLDSAKey.PublicKey(), payload, resp.AgentMldsaSignature, nil); err != nil {
+			t.Errorf("KeyExchangeResponse ML-DSA signature does not verify against agent's public key: %v", err)
+		}
 	})
 
 	conn := dialServer(t, srv)
-	session, err := performHandshake(conn, agentID, hubPub, agentSigningPriv)
+	session, err := performHandshake(conn, handshakeTestConfig(agentID, hubPub, hubMLDSAKey, agentSigningPriv, agentMLDSAKey))
 	if err != nil {
 		t.Fatalf("performHandshake: %v", err)
 	}
@@ -609,6 +649,8 @@ func TestPerformHandshake_InvalidSignature(t *testing.T) {
 
 	// Sign with the correct key but for a different agentID — signature will not verify.
 	badSig := signHandshakeInit(t, hubPriv, hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, "different-agent")
+	hubMLDSAKey := newTestMLDSAKey(t)
+	mldsaSig := signMLDSA(t, hubMLDSAKey, wscrypto.HandshakeSignaturePayload(hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, "agent-1"))
 
 	srv := newTestServer(t, func(serverConn *websocket.Conn) {
 		init := &messages.ServerMessage{
@@ -617,6 +659,8 @@ func TestPerformHandshake_InvalidSignature(t *testing.T) {
 					MlkemEncapsulationKey: hubKeys.MLKEMEncapKey,
 					X25519PublicKey:       hubKeys.X25519PublicKey,
 					HubSignature:          badSig,
+					HubMldsaSignature:     mldsaSig,
+					HubMldsaPublicKey:     hubMLDSAKey.PublicKey().Bytes(),
 				},
 			},
 		}
@@ -626,18 +670,86 @@ func TestPerformHandshake_InvalidSignature(t *testing.T) {
 	})
 
 	conn := dialServer(t, srv)
-	_, err = performHandshake(conn, "agent-1", hubPub, agentSigningPriv)
+	_, err = performHandshake(conn, handshakeTestConfig("agent-1", hubPub, hubMLDSAKey, agentSigningPriv, newTestMLDSAKey(t)))
 	if err == nil {
 		t.Fatal("expected error for invalid hub signature")
 	}
 }
 
-func TestPerformHandshake_WrongMessageType(t *testing.T) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+func TestPerformHandshake_RejectsBadHubMLDSA(t *testing.T) {
+	hubKeys, err := wscrypto.GenerateHubKeys()
+	if err != nil {
+		t.Fatalf("GenerateHubKeys: %v", err)
+	}
+	hubPub, hubPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	_, agentSigningPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	pinnedKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	otherKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatalf("GenerateKey: %v", err)
 	}
 
+	const agentID = "agent-1"
+	payload := wscrypto.HandshakeSignaturePayload(hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, agentID)
+	sign := func(key *mldsa.PrivateKey) []byte {
+		sig, err := key.Sign(nil, payload, nil)
+		if err != nil {
+			t.Fatalf("Sign: %v", err)
+		}
+		return sig
+	}
+
+	tests := []struct {
+		name      string
+		publicKey []byte
+		signature []byte
+	}{
+		{"missing signature", pinnedKey.PublicKey().Bytes(), nil},
+		{"wrong signature", pinnedKey.PublicKey().Bytes(), sign(otherKey)},
+		{"missing public key", nil, sign(pinnedKey)},
+		{"unpinned public key", otherKey.PublicKey().Bytes(), sign(otherKey)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := newTestServer(t, func(serverConn *websocket.Conn) {
+				data, _ := proto.Marshal(&messages.ServerMessage{
+					Payload: &messages.ServerMessage_KeyExchangeInit{
+						KeyExchangeInit: &messages.KeyExchangeInit{
+							MlkemEncapsulationKey: hubKeys.MLKEMEncapKey,
+							X25519PublicKey:       hubKeys.X25519PublicKey,
+							HubSignature:          ed25519.Sign(hubPriv, payload),
+							HubMldsaSignature:     tt.signature,
+							HubMldsaPublicKey:     tt.publicKey,
+						},
+					},
+				})
+				serverConn.WriteMessage(websocket.BinaryMessage, data) //nolint:errcheck,gosec
+				time.Sleep(500 * time.Millisecond)
+			})
+
+			conn := dialServer(t, srv)
+			session, err := performHandshake(conn, handshakeTestConfig(agentID, hubPub, pinnedKey, agentSigningPriv, newTestMLDSAKey(t)))
+			if err == nil {
+				t.Fatal("expected error for bad hub ML-DSA data")
+			}
+			if session != nil {
+				t.Error("expected nil session on error")
+			}
+		})
+	}
+}
+
+func TestPerformHandshake_WrongMessageType(t *testing.T) {
 	srv := newTestServer(t, func(serverConn *websocket.Conn) {
 		// Send a Ping instead of KeyExchangeInit.
 		msg := &messages.ServerMessage{
@@ -651,18 +763,13 @@ func TestPerformHandshake_WrongMessageType(t *testing.T) {
 	})
 
 	conn := dialServer(t, srv)
-	_, err = performHandshake(conn, "agent-1", pub, priv)
+	_, err := performHandshake(conn, Config{AgentID: "agent-1"})
 	if err == nil {
 		t.Fatal("expected error when server sends wrong message type")
 	}
 }
 
 func TestPerformHandshake_InvalidProtoData(t *testing.T) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatalf("GenerateKey: %v", err)
-	}
-
 	srv := newTestServer(t, func(serverConn *websocket.Conn) {
 		// Send bytes that are not valid protobuf.
 		if err := serverConn.WriteMessage(websocket.BinaryMessage, []byte{0xFF, 0xFF, 0xFF}); err != nil {
@@ -672,7 +779,7 @@ func TestPerformHandshake_InvalidProtoData(t *testing.T) {
 	})
 
 	conn := dialServer(t, srv)
-	_, err = performHandshake(conn, "agent-1", pub, priv)
+	_, err := performHandshake(conn, Config{AgentID: "agent-1"})
 	if err == nil {
 		t.Fatal("expected error for invalid protobuf data")
 	}

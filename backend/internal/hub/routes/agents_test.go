@@ -340,7 +340,7 @@ func TestCreateAgentHandler_Success(t *testing.T) {
 		t.Fatalf("expected agentImage %q, got %q", version.AgentImage(), body.AgentImage)
 	}
 
-	jwtToken, signingPriv, err := agenttoken.Decode(body.AuthToken)
+	jwtToken, signingPriv, mldsaPriv, err := agenttoken.Decode(body.AuthToken)
 	if err != nil {
 		t.Fatalf("failed to decode compound auth token: %v", err)
 	}
@@ -377,6 +377,9 @@ func TestCreateAgentHandler_Success(t *testing.T) {
 	}
 	if !signingPriv.Public().(ed25519.PublicKey).Equal(ed25519.PublicKey(signingPubBytes)) {
 		t.Fatal("signing key encoded into the token does not match the stored SigningPublicKey")
+	}
+	if agent.SigningMLDSAPublicKey != base64.StdEncoding.EncodeToString(mldsaPriv.PublicKey().Bytes()) {
+		t.Fatal("ML-DSA key encoded into the token does not match the stored SigningMLDSAPublicKey")
 	}
 }
 
@@ -681,7 +684,7 @@ func TestRotateAgentTokenHandler_Success(t *testing.T) {
 		t.Fatalf("expected agentImage %q, got %q", version.AgentImage(), body.AgentImage)
 	}
 
-	jwtToken, signingPriv, err := agenttoken.Decode(body.AuthToken)
+	jwtToken, signingPriv, mldsaPriv, err := agenttoken.Decode(body.AuthToken)
 	if err != nil {
 		t.Fatalf("failed to decode compound auth token: %v", err)
 	}
@@ -715,6 +718,9 @@ func TestRotateAgentTokenHandler_Success(t *testing.T) {
 	}
 	if !signingPriv.Public().(ed25519.PublicKey).Equal(ed25519.PublicKey(signingPubBytes)) {
 		t.Fatal("signing key encoded into the token does not match the stored SigningPublicKey")
+	}
+	if updated.SigningMLDSAPublicKey != base64.StdEncoding.EncodeToString(mldsaPriv.PublicKey().Bytes()) {
+		t.Fatal("ML-DSA key encoded into the token does not match the stored SigningMLDSAPublicKey")
 	}
 }
 

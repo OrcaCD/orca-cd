@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
@@ -43,7 +45,9 @@ type Config struct {
 	AuthToken                     string
 	AgentID                       string
 	HubPublicKey                  ed25519.PublicKey
+	HubMLDSAPublicKeyHash         []byte
 	SigningPrivateKey             ed25519.PrivateKey
+	MLDSASigningPrivateKey        *mldsa.PrivateKey
 	HealthPort                    string
 	DeploymentsDir                string
 	AllowedPrivilegedApps         map[string]struct{}
@@ -73,12 +77,12 @@ func DefaultConfig() (Config, error) {
 		return Config{}, &FatalConfigError{"AUTH_TOKEN is not set — set the AUTH_TOKEN environment variable and recreate the container"}
 	}
 
-	jwtToken, signingPrivateKey, err := agenttoken.Decode(authToken)
+	jwtToken, signingPrivateKey, mldsaSigningPrivateKey, err := agenttoken.Decode(authToken)
 	if err != nil {
 		return Config{}, &FatalConfigError{fmt.Sprintf("AUTH_TOKEN: %s", err)}
 	}
 
-	agentID, hubPublicKey, err := parseTokenClaims(jwtToken)
+	agentID, hubPublicKey, hubMLDSAPublicKeyHash, err := parseTokenClaims(jwtToken)
 	if err != nil {
 		return Config{}, fmt.Errorf("AUTH_TOKEN: %w", err)
 	}
@@ -137,7 +141,9 @@ func DefaultConfig() (Config, error) {
 		AuthToken:                     jwtToken,
 		AgentID:                       agentID,
 		HubPublicKey:                  hubPublicKey,
+		HubMLDSAPublicKeyHash:         hubMLDSAPublicKeyHash,
 		SigningPrivateKey:             signingPrivateKey,
+		MLDSASigningPrivateKey:        mldsaSigningPrivateKey,
 		HealthPort:                    healthPort,
 		DeploymentsDir:                deploymentsDir,
 		AllowedPrivilegedApps:         allowedPrivilegedApps,
@@ -169,32 +175,42 @@ func loadCACertPool(path string) (*x509.CertPool, error) {
 
 type agentTokenClaims struct {
 	jwt.RegisteredClaims
-	HubPublicKey string `json:"hub_pubkey"`
+	HubPublicKey          string `json:"hub_pubkey"`
+	HubMLDSAPublicKeyHash string `json:"hub_mldsa_pubkey_sha256"`
 }
 
-// parseTokenClaims extracts the agent ID and hub Ed25519 public key from the AUTH_TOKEN
-func parseTokenClaims(authToken string) (agentID string, hubPublicKey ed25519.PublicKey, err error) {
+// parseTokenClaims extracts the agent ID, the hub Ed25519 public key and the hash
+// of the hub ML-DSA public key from the AUTH_TOKEN
+func parseTokenClaims(authToken string) (agentID string, hubPublicKey ed25519.PublicKey, hubMLDSAPublicKeyHash []byte, err error) {
 	p := jwt.NewParser()
 	unverified, _, err := p.ParseUnverified(authToken, &agentTokenClaims{})
 	if err != nil {
-		return "", nil, fmt.Errorf("could not parse token: %w", err)
+		return "", nil, nil, fmt.Errorf("could not parse token: %w", err)
 	}
 	claims, ok := unverified.Claims.(*agentTokenClaims)
 	if !ok || claims.HubPublicKey == "" {
-		return "", nil, errors.New("token is missing hub_pubkey claim; re-issue the agent token from the hub")
+		return "", nil, nil, errors.New("token is missing hub_pubkey claim, re-issue the agent token from the hub")
 	}
 
 	pubKeyBytes, err := base64.StdEncoding.DecodeString(claims.HubPublicKey)
 	if err != nil || len(pubKeyBytes) != ed25519.PublicKeySize {
-		return "", nil, errors.New("token has invalid hub_pubkey claim")
+		return "", nil, nil, errors.New("token has invalid hub_pubkey claim")
 	}
 	hubPubKey := ed25519.PublicKey(pubKeyBytes)
 
-	if !ok || claims.Subject == "" {
-		return "", nil, errors.New("token is missing subject claim")
+	if claims.HubMLDSAPublicKeyHash == "" {
+		return "", nil, nil, errors.New("token is missing hub_mldsa_pubkey_sha256 claim, re-issue the agent token from the hub")
+	}
+	mldsaKeyHash, err := base64.StdEncoding.DecodeString(claims.HubMLDSAPublicKeyHash)
+	if err != nil || len(mldsaKeyHash) != sha256.Size {
+		return "", nil, nil, errors.New("token has invalid hub_mldsa_pubkey_sha256 claim")
 	}
 
-	return claims.Subject, hubPubKey, nil
+	if claims.Subject == "" {
+		return "", nil, nil, errors.New("token is missing subject claim")
+	}
+
+	return claims.Subject, hubPubKey, mldsaKeyHash, nil
 }
 
 var Log = logger.New("agent", false)
