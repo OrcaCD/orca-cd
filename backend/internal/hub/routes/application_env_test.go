@@ -134,7 +134,7 @@ func countEnvAuditLogs(t *testing.T, appID string) int64 {
 }
 
 func TestListApplicationEnvHandler_Success(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withEnvAgent(t, app.AgentId, &messages.EnvListResult{
 		Success: true,
 		EnvFiles: []*messages.EnvFile{{
@@ -177,7 +177,7 @@ func TestListApplicationEnvHandler_Success(t *testing.T) {
 }
 
 func TestListApplicationEnvHandler_NoFilesIsEmptyArray(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withEnvAgent(t, app.AgentId, &messages.EnvListResult{Success: true}, nil)
 
 	w := envRequest(t, ListApplicationEnvHandler, http.MethodGet, app.Id, nil)
@@ -200,7 +200,7 @@ func TestListApplicationEnvHandler_NotFound(t *testing.T) {
 }
 
 func TestListApplicationEnvHandler_AgentOffline(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withOfflineHub(t)
 
 	w := envRequest(t, ListApplicationEnvHandler, http.MethodGet, app.Id, nil)
@@ -225,7 +225,7 @@ func TestListApplicationEnvHandler_OutdatedAgent(t *testing.T) {
 }
 
 func TestListApplicationEnvHandler_AgentError(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withEnvAgent(t, app.AgentId, &messages.EnvListResult{ErrorMessage: "compose file not found"}, nil)
 
 	w := envRequest(t, ListApplicationEnvHandler, http.MethodGet, app.Id, nil)
@@ -238,7 +238,7 @@ func TestListApplicationEnvHandler_AgentError(t *testing.T) {
 }
 
 func TestListApplicationEnvHandler_Timeout(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	nop := zerolog.Nop()
 	hub := websocket.NewHub(&nop)
 	websocket.DefaultHub = hub
@@ -260,7 +260,7 @@ func TestListApplicationEnvHandler_Timeout(t *testing.T) {
 }
 
 func TestUpdateApplicationEnvHandler_Success(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	agent := withEnvAgent(t, app.AgentId, nil, &messages.EnvUpdateResult{Success: true})
 
 	w := envRequest(t, UpdateApplicationEnvHandler, http.MethodPut, app.Id, validEnvUpdateBody())
@@ -288,7 +288,7 @@ func TestUpdateApplicationEnvHandler_Success(t *testing.T) {
 }
 
 func TestUpdateApplicationEnvHandler_DeleteDropsValue(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	agent := withEnvAgent(t, app.AgentId, nil, &messages.EnvUpdateResult{Success: true})
 
 	body := updateEnvRequest{Files: []envFileChangesRequest{{
@@ -305,7 +305,7 @@ func TestUpdateApplicationEnvHandler_DeleteDropsValue(t *testing.T) {
 }
 
 func TestUpdateApplicationEnvHandler_Conflict(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withEnvAgent(t, app.AgentId, nil, &messages.EnvUpdateResult{Conflict: true, ErrorMessage: "revision mismatch"})
 
 	w := envRequest(t, UpdateApplicationEnvHandler, http.MethodPut, app.Id, validEnvUpdateBody())
@@ -321,7 +321,7 @@ func TestUpdateApplicationEnvHandler_Conflict(t *testing.T) {
 }
 
 func TestUpdateApplicationEnvHandler_AgentFailure(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withEnvAgent(t, app.AgentId, nil, &messages.EnvUpdateResult{ErrorMessage: "env file .env is not declared"})
 
 	w := envRequest(t, UpdateApplicationEnvHandler, http.MethodPut, app.Id, validEnvUpdateBody())
@@ -337,7 +337,7 @@ func TestUpdateApplicationEnvHandler_AgentFailure(t *testing.T) {
 }
 
 func TestUpdateApplicationEnvHandler_SavedButRedeployFailed(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withEnvAgent(t, app.AgentId, nil, &messages.EnvUpdateResult{ErrorMessage: envrules.SavedRedeployFailedPrefix + ": boom"})
 
 	w := envRequest(t, UpdateApplicationEnvHandler, http.MethodPut, app.Id, validEnvUpdateBody())
@@ -359,7 +359,7 @@ func TestUpdateApplicationEnvHandler_SavedButRedeployFailed(t *testing.T) {
 }
 
 func TestUpdateApplicationEnvHandler_AgentOffline(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withOfflineHub(t)
 
 	w := envRequest(t, UpdateApplicationEnvHandler, http.MethodPut, app.Id, validEnvUpdateBody())
@@ -392,7 +392,7 @@ func TestUpdateApplicationEnvHandler_NotFound(t *testing.T) {
 }
 
 func TestUpdateApplicationEnvHandler_Validation(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	agent := withEnvAgent(t, app.AgentId, nil, &messages.EnvUpdateResult{Success: true})
 
 	file := func(changes ...envChangeRequest) envFileChangesRequest {
@@ -450,7 +450,7 @@ func TestValidateEnvUpdate_InvalidUTF8(t *testing.T) {
 }
 
 func TestUpdateApplicationEnvHandler_ValidationErrorsContainNoValues(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withEnvAgent(t, app.AgentId, nil, &messages.EnvUpdateResult{Success: true})
 
 	body := updateEnvRequest{Files: []envFileChangesRequest{{
@@ -468,7 +468,7 @@ func TestUpdateApplicationEnvHandler_ValidationErrorsContainNoValues(t *testing.
 }
 
 func TestUpdateApplicationEnvHandler_BlockedInDemoMode(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	agent := withEnvAgent(t, app.AgentId, nil, &messages.EnvUpdateResult{Success: true})
 
 	gin.SetMode(gin.TestMode)
@@ -593,7 +593,7 @@ func (r *deadlineRecorder) SetWriteDeadline(t time.Time) error {
 }
 
 func TestUpdateApplicationEnvHandler_ExtendsWriteDeadline(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withEnvAgent(t, app.AgentId, nil, &messages.EnvUpdateResult{Success: true})
 
 	raw, _ := json.Marshal(validEnvUpdateBody())
@@ -774,7 +774,7 @@ func TestParseEnvHandler_ErrorsContainNoValues(t *testing.T) {
 }
 
 func TestListApplicationEnvHandler_KeepsWriteDeadline(t *testing.T) {
-	app := setupEnvTest(t, "v0.6.0")
+	app := setupEnvTest(t, "v0.7.0")
 	withEnvAgent(t, app.AgentId, &messages.EnvListResult{Success: true}, nil)
 
 	w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}

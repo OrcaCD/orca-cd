@@ -44,7 +44,7 @@ func TestCheckAgentCompatibility(t *testing.T) {
 		{"agent below minimum", "v0.8.0", "v0.3.2", AgentIncompatible},
 		{"agent without env support", "v0.8.0", "v0.5.9", AgentIncompatible},
 		{"agent at minimum", MinAgentVersion, MinAgentVersion, AgentUpToDate},
-		{"release candidate of minimum", "v0.8.0", "v0.6.0-rc.1", AgentOutdated},
+		{"release candidate of minimum", "v0.8.0", "v0.7.0-rc.1", AgentOutdated},
 		{"version without v prefix", "v0.8.0", "0.7.0", AgentOutdated},
 		{"git describe build counts as tag", "v0.7.0", "v0.7.0-3-gabc123-dirty", AgentUpToDate},
 		{"dirty build counts as tag", "v0.7.0", "v0.7.0-dirty", AgentUpToDate},

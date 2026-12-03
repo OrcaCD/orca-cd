@@ -11,7 +11,7 @@ import (
 // whenever a hub change requires agents to be upgraded (e.g. a breaking change
 // to the Hub↔Agent protocol), so those agents are flagged as incompatible.
 // The "-0" suffix is the lowest pre-release, so release candidates also qualify.
-const MinAgentVersion = "v0.6.0-0"
+const MinAgentVersion = "v0.7.0-0"
 
 // SkipMinAgentVersion disables the MinAgentVersion check. For local development
 // only, where agents are built from untagged commits.

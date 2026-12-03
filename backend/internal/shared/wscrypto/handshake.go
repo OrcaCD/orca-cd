@@ -7,9 +7,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
+	"slices"
 )
 
-const sessionKeyInfo = "WS_SESSION_KEY_v1"
+const (
+	sessionKeyInfo         = "WS_SESSION_KEY_v1"
+	agentResponseSignLabel = "WS_AGENT_RESPONSE_v2"
+)
 
 type HubHandshakeKeys struct {
 	mlkemDecapKey   *mlkem.DecapsulationKey768
@@ -113,10 +117,7 @@ func HandshakeSignaturePayload(mlkemEncapKey, x25519PublicKey []byte, agentID st
 // AgentResponseSignaturePayload is the mirror of HandshakeSignaturePayload for the
 // agent->hub direction: the agent signs this with its per-agent Ed25519 key so the
 // hub can confirm the KeyExchangeResponse actually came from the enrolled agent.
-func AgentResponseSignaturePayload(mlkemCiphertext, agentX25519PubKey []byte, agentID string) []byte {
-	payload := make([]byte, 0, len(mlkemCiphertext)+len(agentX25519PubKey)+len(agentID))
-	payload = append(payload, mlkemCiphertext...)
-	payload = append(payload, agentX25519PubKey...)
-	payload = append(payload, agentID...)
-	return payload
+// The hub's ephemeral keys prevent replaying a response on another connection.
+func AgentResponseSignaturePayload(mlkemEncapKey, hubX25519PubKey, mlkemCiphertext, agentX25519PubKey []byte, agentID string) []byte {
+	return slices.Concat([]byte(agentResponseSignLabel), mlkemEncapKey, hubX25519PubKey, mlkemCiphertext, agentX25519PubKey, []byte(agentID))
 }

@@ -576,7 +576,7 @@ func TestPerformHandshake_Success(t *testing.T) {
 			t.Error("expected KeyExchangeResponse")
 			return
 		}
-		payload := wscrypto.AgentResponseSignaturePayload(resp.MlkemCiphertext, resp.AgentX25519PublicKey, agentID)
+		payload := wscrypto.AgentResponseSignaturePayload(hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, resp.MlkemCiphertext, resp.AgentX25519PublicKey, agentID)
 		if !ed25519.Verify(agentSigningPub, payload, resp.AgentSignature) {
 			t.Error("KeyExchangeResponse signature does not verify against agent's public key")
 		}

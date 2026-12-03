@@ -220,7 +220,7 @@ func respondToHandshake(t *testing.T, conn *websocket.Conn, data []byte, agentID
 		t.Errorf("doHandshake: AgentHandshake: %v", err)
 		return
 	}
-	sig := signHandshakeResponse(t, signingPriv, mlkemCiphertext, agentX25519Pub, agentID)
+	sig := signHandshakeResponse(t, signingPriv, init, mlkemCiphertext, agentX25519Pub, agentID)
 	resp := &messages.ClientMessage{
 		Payload: &messages.ClientMessage_KeyExchangeResponse{
 			KeyExchangeResponse: &messages.KeyExchangeResponse{
@@ -1058,9 +1058,9 @@ func TestWsHandler_SendsAgentSettingsOnConnect(t *testing.T) {
 }
 
 // signHandshakeResponse signs an agent's KeyExchangeResponse payload for testing.
-func signHandshakeResponse(t *testing.T, priv ed25519.PrivateKey, mlkemCiphertext, agentX25519PubKey []byte, agentID string) []byte {
+func signHandshakeResponse(t *testing.T, priv ed25519.PrivateKey, init *messages.KeyExchangeInit, mlkemCiphertext, agentX25519PubKey []byte, agentID string) []byte {
 	t.Helper()
-	return ed25519.Sign(priv, wscrypto.AgentResponseSignaturePayload(mlkemCiphertext, agentX25519PubKey, agentID))
+	return ed25519.Sign(priv, wscrypto.AgentResponseSignaturePayload(init.GetMlkemEncapsulationKey(), init.GetX25519PublicKey(), mlkemCiphertext, agentX25519PubKey, agentID))
 }
 
 func TestPerformHandshake_WriteDeadlineError(t *testing.T) {
@@ -1214,24 +1214,11 @@ func TestPerformHandshake_DerivationError(t *testing.T) {
 	// signature error) is what's actually exercised.
 	invalidCiphertext := []byte{0x00}
 	agentX25519Pub := make([]byte, 32)
-	sig := signHandshakeResponse(t, agentSigningPriv, invalidCiphertext, agentX25519Pub, "test-agent-id")
-	resp := &messages.ClientMessage{
-		Payload: &messages.ClientMessage_KeyExchangeResponse{
-			KeyExchangeResponse: &messages.KeyExchangeResponse{
-				MlkemCiphertext:      invalidCiphertext,
-				AgentX25519PublicKey: agentX25519Pub,
-				AgentSignature:       sig,
-			},
-		},
-	}
-	respData, err := proto.Marshal(resp)
-	if err != nil {
-		t.Fatalf("failed to marshal response: %v", err)
-	}
-
-	conn := &MockConn{
-		messages: [][]byte{respData},
-	}
+	conn := &respondingConn{respond: func(written []byte) []byte {
+		init := unmarshalHandshakeInit(t, written)
+		sig := signHandshakeResponse(t, agentSigningPriv, init, invalidCiphertext, agentX25519Pub, "test-agent-id")
+		return marshalHandshakeResponse(t, invalidCiphertext, agentX25519Pub, sig)
+	}}
 
 	session, err := performHandshake(conn, "test-agent-id", agentSigningPub, &log)
 	if err == nil {
@@ -1247,45 +1234,14 @@ func TestPerformHandshake_Success(t *testing.T) {
 	log := testLogger()
 
 	agentID := "test-agent-id"
-	hubKeys, err := wscrypto.GenerateHubKeys()
-	if err != nil {
-		t.Fatalf("failed to generate hub keys: %v", err)
-	}
-
 	agentSigningPub, agentSigningPriv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatalf("GenerateKey: %v", err)
 	}
 
-	// Client performs handshake
-	mlkemCiphertext, agentX25519Pub, _, err := wscrypto.AgentHandshake(
-		hubKeys.MLKEMEncapKey,
-		hubKeys.X25519PublicKey,
-		agentID,
-	)
-	if err != nil {
-		t.Fatalf("AgentHandshake failed: %v", err)
-	}
-	sig := signHandshakeResponse(t, agentSigningPriv, mlkemCiphertext, agentX25519Pub, agentID)
-
-	// Server reads this response
-	resp := &messages.ClientMessage{
-		Payload: &messages.ClientMessage_KeyExchangeResponse{
-			KeyExchangeResponse: &messages.KeyExchangeResponse{
-				MlkemCiphertext:      mlkemCiphertext,
-				AgentX25519PublicKey: agentX25519Pub,
-				AgentSignature:       sig,
-			},
-		},
-	}
-	respData, err := proto.Marshal(resp)
-	if err != nil {
-		t.Fatalf("failed to marshal response: %v", err)
-	}
-
-	conn := &MockConn{
-		messages: [][]byte{respData},
-	}
+	conn := &respondingConn{respond: func(written []byte) []byte {
+		return answerHandshake(t, written, agentSigningPriv, agentID)
+	}}
 
 	session, err := performHandshake(conn, agentID, agentSigningPub, &log)
 	if err != nil {
@@ -1293,6 +1249,87 @@ func TestPerformHandshake_Success(t *testing.T) {
 	}
 	if session == nil {
 		t.Fatal("expected non-nil session")
+	}
+}
+
+func unmarshalHandshakeInit(t *testing.T, data []byte) *messages.KeyExchangeInit {
+	t.Helper()
+	msg := &messages.ServerMessage{}
+	if err := proto.Unmarshal(data, msg); err != nil {
+		t.Fatalf("unmarshal init: %v", err)
+	}
+	return msg.GetKeyExchangeInit()
+}
+
+func marshalHandshakeResponse(t *testing.T, mlkemCiphertext, agentX25519PubKey, signature []byte) []byte {
+	t.Helper()
+	data, err := proto.Marshal(&messages.ClientMessage{
+		Payload: &messages.ClientMessage_KeyExchangeResponse{
+			KeyExchangeResponse: &messages.KeyExchangeResponse{
+				MlkemCiphertext:      mlkemCiphertext,
+				AgentX25519PublicKey: agentX25519PubKey,
+				AgentSignature:       signature,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal response: %v", err)
+	}
+	return data
+}
+
+func answerHandshake(t *testing.T, written []byte, priv ed25519.PrivateKey, agentID string) []byte {
+	t.Helper()
+	init := unmarshalHandshakeInit(t, written)
+	mlkemCiphertext, agentX25519Pub, _, err := wscrypto.AgentHandshake(init.GetMlkemEncapsulationKey(), init.GetX25519PublicKey(), agentID)
+	if err != nil {
+		t.Fatalf("AgentHandshake failed: %v", err)
+	}
+	sig := signHandshakeResponse(t, priv, init, mlkemCiphertext, agentX25519Pub, agentID)
+	return marshalHandshakeResponse(t, mlkemCiphertext, agentX25519Pub, sig)
+}
+
+type respondingConn struct {
+	MockConn
+	respond func(written []byte) []byte
+	written []byte
+}
+
+func (c *respondingConn) WriteMessage(messageType int, data []byte) error {
+	c.written = data
+	return nil
+}
+
+func (c *respondingConn) ReadMessage() (messageType int, data []byte, err error) {
+	return websocket.BinaryMessage, c.respond(c.written), nil
+}
+
+func TestPerformHandshake_RejectsReplayedResponse(t *testing.T) {
+	setupHandlerTestEnv(t)
+	log := testLogger()
+
+	agentID := "test-agent-id"
+	agentSigningPub, agentSigningPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+
+	var recorded []byte
+	conn := &respondingConn{respond: func(written []byte) []byte {
+		recorded = answerHandshake(t, written, agentSigningPriv, agentID)
+		return recorded
+	}}
+
+	if _, err := performHandshake(conn, agentID, agentSigningPub, &log); err != nil {
+		t.Fatalf("first handshake failed: %v", err)
+	}
+
+	session, err := performHandshake(&MockConn{messages: [][]byte{recorded}}, agentID, agentSigningPub, &log)
+	if err == nil {
+		t.Fatal("expected replayed response to be rejected")
+	}
+	if session != nil {
+		t.Error("expected nil session on error")
 	}
 }
 
@@ -1325,7 +1362,8 @@ func TestPerformHandshake_InvalidAgentSignature(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AgentHandshake failed: %v", err)
 	}
-	sig := signHandshakeResponse(t, wrongSigningPriv, mlkemCiphertext, agentX25519Pub, agentID)
+	init := &messages.KeyExchangeInit{MlkemEncapsulationKey: hubKeys.MLKEMEncapKey, X25519PublicKey: hubKeys.X25519PublicKey}
+	sig := signHandshakeResponse(t, wrongSigningPriv, init, mlkemCiphertext, agentX25519Pub, agentID)
 
 	resp := &messages.ClientMessage{
 		Payload: &messages.ClientMessage_KeyExchangeResponse{

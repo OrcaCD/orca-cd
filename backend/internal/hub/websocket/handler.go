@@ -690,7 +690,7 @@ func performHandshake(conn WSConn, agentID string, agentSigningPubKey ed25519.Pu
 		return nil, fmt.Errorf("expected KeyExchangeResponse, got %T", clientMsg.Payload)
 	}
 
-	responsePayload := wscrypto.AgentResponseSignaturePayload(resp.KeyExchangeResponse.MlkemCiphertext, resp.KeyExchangeResponse.AgentX25519PublicKey, agentID)
+	responsePayload := wscrypto.AgentResponseSignaturePayload(hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, resp.KeyExchangeResponse.MlkemCiphertext, resp.KeyExchangeResponse.AgentX25519PublicKey, agentID)
 	if !ed25519.Verify(agentSigningPubKey, responsePayload, resp.KeyExchangeResponse.AgentSignature) {
 		return nil, errors.New("agent signature verification failed: agent identity not confirmed")
 	}
