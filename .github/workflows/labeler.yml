@@ -1,17 +1,15 @@
 name: Label PRs
 
-# SECURITY: This workflow uses pull_request_target so it can label fork PRs.
-# pull_request_target runs with write access to the base repo's GITHUB_TOKEN.
-# To keep this safe, NEVER add a checkout step as executing untrusted fork code
-# with elevated permissions is a security risk.
-# Do not add any other steps in this workflow!
+# NOTE: This uses pull_request instead of pull_request_target. PRs from forks
+# get a read-only GITHUB_TOKEN, so labeling them is skipped below.
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, synchronize, reopened]
 
 jobs:
   label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
