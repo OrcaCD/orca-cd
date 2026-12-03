@@ -2,7 +2,9 @@ package auth
 
 import (
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"testing"
 	"time"
@@ -227,7 +229,7 @@ func TestGenerateAndValidateAgentToken(t *testing.T) {
 		t.Fatal("GenerateAgentToken() expected to set SigningPublicKey")
 	}
 
-	tokenStr, signingKey, err := agenttoken.Decode(compoundToken)
+	tokenStr, signingKey, mldsaKey, err := agenttoken.Decode(compoundToken)
 	if err != nil {
 		t.Fatalf("agenttoken.Decode() error: %v", err)
 	}
@@ -237,6 +239,9 @@ func TestGenerateAndValidateAgentToken(t *testing.T) {
 	}
 	if !signingKey.Public().(ed25519.PublicKey).Equal(ed25519.PublicKey(signingPubBytes)) {
 		t.Error("signing key encoded into the token does not match agent.SigningPublicKey")
+	}
+	if agent.SigningMLDSAPublicKey != base64.StdEncoding.EncodeToString(mldsaKey.PublicKey().Bytes()) {
+		t.Error("ML-DSA key encoded into the token does not match agent.SigningMLDSAPublicKey")
 	}
 
 	claims, err := ValidateAgentToken(tokenStr)
@@ -278,7 +283,7 @@ func TestSignHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateAgentToken() error: %v", err)
 	}
-	tokenStr, _, err := agenttoken.Decode(compoundToken)
+	tokenStr, _, _, err := agenttoken.Decode(compoundToken)
 	if err != nil {
 		t.Fatalf("agenttoken.Decode() error: %v", err)
 	}
@@ -293,12 +298,26 @@ func TestSignHandshake(t *testing.T) {
 	pubKey := ed25519.PublicKey(pubKeyBytes)
 
 	payload := []byte("test-handshake-payload")
-	sig := SignHandshake(payload)
+	sig, mldsaSig, err := SignHandshake(payload)
+	if err != nil {
+		t.Fatalf("SignHandshake() error: %v", err)
+	}
 	if len(sig) != ed25519.SignatureSize {
 		t.Errorf("signature length = %d, want %d", len(sig), ed25519.SignatureSize)
 	}
 	if !ed25519.Verify(pubKey, payload, sig) {
 		t.Error("SignHandshake produced a signature that does not verify with the token's hub_pubkey")
+	}
+	keyHash := sha256.Sum256(HandshakeMLDSAPublicKey())
+	if claims.HubMLDSAPublicKeyHash != base64.StdEncoding.EncodeToString(keyHash[:]) {
+		t.Error("token hub_mldsa_pubkey_sha256 does not match the hub ML-DSA public key")
+	}
+	mldsaPubKey, err := mldsa.NewPublicKey(mldsa.MLDSA65(), HandshakeMLDSAPublicKey())
+	if err != nil {
+		t.Fatalf("NewPublicKey: %v", err)
+	}
+	if err := mldsa.Verify(mldsaPubKey, payload, mldsaSig, nil); err != nil {
+		t.Errorf("SignHandshake produced an invalid ML-DSA signature: %v", err)
 	}
 }
 
@@ -317,7 +336,7 @@ func TestGenerateAndValidateAgentToken_SetsKeyIdWhenMissing(t *testing.T) {
 		t.Fatal("GenerateAgentToken() expected to set KeyId when missing")
 	}
 
-	tokenStr, _, err := agenttoken.Decode(compoundToken)
+	tokenStr, _, _, err := agenttoken.Decode(compoundToken)
 	if err != nil {
 		t.Fatalf("agenttoken.Decode() error: %v", err)
 	}

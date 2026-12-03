@@ -1,8 +1,11 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -88,7 +91,7 @@ func newMessageSender(conn *websocket.Conn, session *wscrypto.Session) *messageS
 	}
 }
 
-func performHandshake(conn *websocket.Conn, agentID string, hubPubKey ed25519.PublicKey, signingPrivKey ed25519.PrivateKey) (*wscrypto.Session, error) {
+func performHandshake(conn *websocket.Conn, cfg Config) (*wscrypto.Session, error) {
 	if err := conn.SetReadDeadline(time.Now().Add(handshakeTimeout)); err != nil {
 		return nil, fmt.Errorf("set read deadline: %w", err)
 	}
@@ -108,28 +111,37 @@ func performHandshake(conn *websocket.Conn, agentID string, hubPubKey ed25519.Pu
 		return nil, fmt.Errorf("expected KeyExchangeInit, got %T", serverMsg.Payload)
 	}
 
-	if !ed25519.Verify(hubPubKey, wscrypto.HandshakeSignaturePayload(init.KeyExchangeInit.MlkemEncapsulationKey, init.KeyExchangeInit.X25519PublicKey, agentID), init.KeyExchangeInit.HubSignature) {
+	hubPayload := wscrypto.HandshakeSignaturePayload(init.KeyExchangeInit.MlkemEncapsulationKey, init.KeyExchangeInit.X25519PublicKey, cfg.AgentID)
+	if !ed25519.Verify(cfg.HubPublicKey, hubPayload, init.KeyExchangeInit.HubSignature) {
 		return nil, errors.New("hub signature verification failed: hub identity not confirmed")
+	}
+	if err := verifyHubMLDSASignature(init.KeyExchangeInit, hubPayload, cfg.HubMLDSAPublicKeyHash); err != nil {
+		return nil, fmt.Errorf("hub ML-DSA signature verification failed: hub identity not confirmed: %w", err)
 	}
 
 	mlkemCiphertext, agentX25519Pub, sessionKey, err := wscrypto.AgentHandshake(
 		init.KeyExchangeInit.MlkemEncapsulationKey,
 		init.KeyExchangeInit.X25519PublicKey,
-		agentID,
+		cfg.AgentID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("agent handshake: %w", err)
 	}
 
-	agentSignature := ed25519.Sign(signingPrivKey, wscrypto.AgentResponseSignaturePayload(
-		init.KeyExchangeInit.MlkemEncapsulationKey, init.KeyExchangeInit.X25519PublicKey, mlkemCiphertext, agentX25519Pub, agentID))
+	agentPayload := wscrypto.AgentResponseSignaturePayload(
+		init.KeyExchangeInit.MlkemEncapsulationKey, init.KeyExchangeInit.X25519PublicKey, mlkemCiphertext, agentX25519Pub, cfg.AgentID)
+	agentMLDSASignature, err := cfg.MLDSASigningPrivateKey.Sign(nil, agentPayload, nil)
+	if err != nil {
+		return nil, fmt.Errorf("sign KeyExchangeResponse: %w", err)
+	}
 
 	resp := &messages.ClientMessage{
 		Payload: &messages.ClientMessage_KeyExchangeResponse{
 			KeyExchangeResponse: &messages.KeyExchangeResponse{
 				MlkemCiphertext:      mlkemCiphertext,
 				AgentX25519PublicKey: agentX25519Pub,
-				AgentSignature:       agentSignature,
+				AgentSignature:       ed25519.Sign(cfg.SigningPrivateKey, agentPayload),
+				AgentMldsaSignature:  agentMLDSASignature,
 			},
 		},
 	}
@@ -149,8 +161,20 @@ func performHandshake(conn *websocket.Conn, agentID string, hubPubKey ed25519.Pu
 		return nil, fmt.Errorf("clear read deadline: %w", err)
 	}
 
-	Log.Debug().Str("agent_id", agentID).Msg("WS handshake complete")
+	Log.Debug().Str("agent_id", cfg.AgentID).Msg("WS handshake complete")
 	return wscrypto.NewSession(sessionKey, wscrypto.RoleAgent)
+}
+
+func verifyHubMLDSASignature(init *messages.KeyExchangeInit, payload, pinnedKeyHash []byte) error {
+	keyHash := sha256.Sum256(init.HubMldsaPublicKey)
+	if !bytes.Equal(keyHash[:], pinnedKeyHash) {
+		return errors.New("hub public key does not match the one pinned in AUTH_TOKEN")
+	}
+	publicKey, err := mldsa.NewPublicKey(mldsa.MLDSA65(), init.HubMldsaPublicKey)
+	if err != nil {
+		return fmt.Errorf("parse hub public key: %w", err)
+	}
+	return mldsa.Verify(publicKey, payload, init.HubMldsaSignature, nil)
 }
 
 func readHubMessage(conn *websocket.Conn, timeout time.Duration) ([]byte, error) {
@@ -525,7 +549,7 @@ func connectAndHandshake(ctx context.Context, cfg Config, tracker *connTracker) 
 	if err != nil || tracker.setAndCancelled(ctx, conn) {
 		return nil, nil, nil
 	}
-	session, err := performHandshake(conn, cfg.AgentID, cfg.HubPublicKey, cfg.SigningPrivateKey)
+	session, err := performHandshake(conn, cfg)
 	if err != nil {
 		Log.Error().Err(err).Msg("handshake failed")
 		_ = conn.Close()

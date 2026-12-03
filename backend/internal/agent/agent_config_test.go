@@ -3,7 +3,9 @@ package agent
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
@@ -31,11 +33,12 @@ func makeTestToken(t *testing.T, agentID string) (tokenStr string, hubPubKey ed2
 	}
 	now := time.Now()
 	claims := agentTokenClaims{
-		Subject:      agentID,
-		IssuedAt:     jwt.NewNumericDate(now),
-		NotBefore:    jwt.NewNumericDate(now),
-		Audience:     jwt.ClaimStrings{"agent"},
-		HubPublicKey: base64.StdEncoding.EncodeToString(pub),
+		Subject:               agentID,
+		IssuedAt:              jwt.NewNumericDate(now),
+		NotBefore:             jwt.NewNumericDate(now),
+		Audience:              jwt.ClaimStrings{"agent"},
+		HubPublicKey:          base64.StdEncoding.EncodeToString(pub),
+		HubMLDSAPublicKeyHash: base64.StdEncoding.EncodeToString(make([]byte, sha256.Size)),
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 	str, err := token.SignedString(priv)
@@ -54,7 +57,11 @@ func makeTestAuthToken(t *testing.T) (authToken string, hubPubKey ed25519.Public
 	if err != nil {
 		t.Fatalf("generate ed25519 signing key: %v", err)
 	}
-	token, err := agenttoken.Encode(jwtStr, priv.Seed())
+	mldsaKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatalf("generate ML-DSA signing key: %v", err)
+	}
+	token, err := agenttoken.Encode(jwtStr, priv.Seed(), mldsaKey.Bytes())
 	if err != nil {
 		t.Fatalf("agenttoken.Encode: %v", err)
 	}
@@ -63,7 +70,7 @@ func makeTestAuthToken(t *testing.T) (authToken string, hubPubKey ed25519.Public
 
 func TestDefaultConfig_Valid(t *testing.T) {
 	token, _, signingPriv := makeTestAuthToken(t)
-	jwtToken, _, _ := agenttoken.Decode(token)
+	jwtToken, _, mldsaPriv, _ := agenttoken.Decode(token)
 	t.Setenv("HUB_URL", "https://hub.example.com")
 	t.Setenv("AUTH_TOKEN", token)
 	t.Setenv("LOG_LEVEL", "debug")
@@ -95,6 +102,12 @@ func TestDefaultConfig_Valid(t *testing.T) {
 	}
 	if !cfg.SigningPrivateKey.Equal(signingPriv) {
 		t.Error("SigningPrivateKey does not match the key encoded into the token")
+	}
+	if !cfg.MLDSASigningPrivateKey.Equal(mldsaPriv) {
+		t.Error("MLDSASigningPrivateKey does not match the key encoded into the token")
+	}
+	if len(cfg.HubMLDSAPublicKeyHash) != sha256.Size {
+		t.Errorf("HubMLDSAPublicKeyHash length = %d, want %d", len(cfg.HubMLDSAPublicKeyHash), sha256.Size)
 	}
 	wantDir, _ := filepath.Abs("/test/deployments")
 	if cfg.DeploymentsDir != wantDir {
@@ -371,7 +384,7 @@ func TestParseTokenClaims_MissingHubPublicKey(t *testing.T) {
 		t.Fatalf("sign: %v", err)
 	}
 
-	_, _, err = parseTokenClaims(tokenStr)
+	_, _, _, err = parseTokenClaims(tokenStr)
 	if err == nil {
 		t.Fatal("expected error for token without hub_pubkey claim")
 	}
@@ -391,7 +404,8 @@ func TestParseTokenClaims_MissingSubject(t *testing.T) {
 			Audience:  jwt.ClaimStrings{"agent"},
 			// Subject intentionally omitted
 		},
-		HubPublicKey: base64.StdEncoding.EncodeToString(pub),
+		HubPublicKey:          base64.StdEncoding.EncodeToString(pub),
+		HubMLDSAPublicKeyHash: base64.StdEncoding.EncodeToString(make([]byte, sha256.Size)),
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 	tokenStr, err := token.SignedString(priv)
@@ -399,14 +413,14 @@ func TestParseTokenClaims_MissingSubject(t *testing.T) {
 		t.Fatalf("sign: %v", err)
 	}
 
-	_, _, err = parseTokenClaims(tokenStr)
+	_, _, _, err = parseTokenClaims(tokenStr)
 	if err == nil {
 		t.Fatal("expected error for token with missing subject")
 	}
 }
 
 func TestParseTokenClaims_InvalidToken(t *testing.T) {
-	_, _, err := parseTokenClaims("not.a.jwt")
+	_, _, _, err := parseTokenClaims("not.a.jwt")
 	if err == nil {
 		t.Fatal("expected error for malformed JWT")
 	}
@@ -415,7 +429,7 @@ func TestParseTokenClaims_InvalidToken(t *testing.T) {
 func TestParseTokenClaims_Success(t *testing.T) {
 	tokenStr, expectedPubKey := makeTestToken(t, "agent-xyz")
 
-	agentID, hubPubKey, err := parseTokenClaims(tokenStr)
+	agentID, hubPubKey, _, err := parseTokenClaims(tokenStr)
 	if err != nil {
 		t.Fatalf("parseTokenClaims: %v", err)
 	}

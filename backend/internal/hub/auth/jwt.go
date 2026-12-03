@@ -3,6 +3,7 @@ package auth
 import (
 	"crypto/ed25519"
 	"crypto/hkdf"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -37,6 +38,8 @@ type AgentClaims struct {
 	jwt.RegisteredClaims
 	KeyId        string `json:"kid"`        // To invalidate old tokens when a new one is issued
 	HubPublicKey string `json:"hub_pubkey"` // Base64-encoded Ed25519 public key for hub identity verification
+	// Only the hash, the ML-DSA key itself would make the token too large for the Authorization header
+	HubMLDSAPublicKeyHash string `json:"hub_mldsa_pubkey_sha256"`
 }
 
 func initJWT(appSecret, appURL string) error {
@@ -133,6 +136,14 @@ func GenerateAgentToken(agent *models.Agent) (string, error) {
 	}
 	agent.SigningPublicKey = base64.StdEncoding.EncodeToString(signingPub)
 
+	mldsaPriv, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		return "", fmt.Errorf("failed to generate agent ML-DSA signing key: %w", err)
+	}
+	agent.SigningMLDSAPublicKey = base64.StdEncoding.EncodeToString(mldsaPriv.PublicKey().Bytes())
+
+	hubMLDSAKeyHash := sha256.Sum256(HandshakeMLDSAPublicKey())
+
 	now := time.Now()
 
 	claims := AgentClaims{
@@ -143,6 +154,8 @@ func GenerateAgentToken(agent *models.Agent) (string, error) {
 		Audience:     []string{"agent"},
 		KeyId:        agent.KeyId.String(),
 		HubPublicKey: base64.StdEncoding.EncodeToString(handshakePrivKey.Public().(ed25519.PublicKey)),
+
+		HubMLDSAPublicKeyHash: base64.StdEncoding.EncodeToString(hubMLDSAKeyHash[:]),
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
@@ -151,7 +164,7 @@ func GenerateAgentToken(agent *models.Agent) (string, error) {
 		return "", err
 	}
 
-	return agenttoken.Encode(signedToken, signingPriv.Seed())
+	return agenttoken.Encode(signedToken, signingPriv.Seed(), mldsaPriv.Bytes())
 }
 
 func ValidateAgentToken(tokenString string) (*AgentClaims, error) {
