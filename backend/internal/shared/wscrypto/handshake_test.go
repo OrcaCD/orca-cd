@@ -7,24 +7,31 @@ import (
 )
 
 func TestAgentResponseSignaturePayload_Deterministic(t *testing.T) {
+	encapKey := []byte("mlkem-encap-key")
+	hubPub := []byte("hub-x25519-pub")
 	ciphertext := []byte("mlkem-ciphertext")
 	x25519Pub := []byte("x25519-pub")
 	agentID := "agent-1"
 
-	a := AgentResponseSignaturePayload(ciphertext, x25519Pub, agentID)
-	b := AgentResponseSignaturePayload(ciphertext, x25519Pub, agentID)
+	a := AgentResponseSignaturePayload(encapKey, hubPub, ciphertext, x25519Pub, agentID)
+	b := AgentResponseSignaturePayload(encapKey, hubPub, ciphertext, x25519Pub, agentID)
 	if !bytes.Equal(a, b) {
 		t.Error("expected identical inputs to produce identical payloads")
 	}
 }
 
 func TestAgentResponseSignaturePayload_DiffersOnInputChange(t *testing.T) {
-	base := AgentResponseSignaturePayload([]byte("ciphertext"), []byte("x25519-pub"), "agent-1")
+	payload := func(encapKey, hubPub, ciphertext, x25519Pub, agentID string) []byte {
+		return AgentResponseSignaturePayload([]byte(encapKey), []byte(hubPub), []byte(ciphertext), []byte(x25519Pub), agentID)
+	}
+	base := payload("encap-key", "hub-pub", "ciphertext", "x25519-pub", "agent-1")
 
 	cases := map[string][]byte{
-		"different ciphertext": AgentResponseSignaturePayload([]byte("other-ciphertext"), []byte("x25519-pub"), "agent-1"),
-		"different x25519 pub": AgentResponseSignaturePayload([]byte("ciphertext"), []byte("other-pub"), "agent-1"),
-		"different agentID":    AgentResponseSignaturePayload([]byte("ciphertext"), []byte("x25519-pub"), "agent-2"),
+		"different encap key":  payload("other-key", "hub-pub", "ciphertext", "x25519-pub", "agent-1"),
+		"different hub pub":    payload("encap-key", "other-pub", "ciphertext", "x25519-pub", "agent-1"),
+		"different ciphertext": payload("encap-key", "hub-pub", "other-ciphertext", "x25519-pub", "agent-1"),
+		"different x25519 pub": payload("encap-key", "hub-pub", "ciphertext", "other-pub", "agent-1"),
+		"different agentID":    payload("encap-key", "hub-pub", "ciphertext", "x25519-pub", "agent-2"),
 	}
 
 	for name, payload := range cases {

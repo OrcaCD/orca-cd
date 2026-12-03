@@ -121,7 +121,8 @@ func performHandshake(conn *websocket.Conn, agentID string, hubPubKey ed25519.Pu
 		return nil, fmt.Errorf("agent handshake: %w", err)
 	}
 
-	agentSignature := ed25519.Sign(signingPrivKey, wscrypto.AgentResponseSignaturePayload(mlkemCiphertext, agentX25519Pub, agentID))
+	agentSignature := ed25519.Sign(signingPrivKey, wscrypto.AgentResponseSignaturePayload(
+		init.KeyExchangeInit.MlkemEncapsulationKey, init.KeyExchangeInit.X25519PublicKey, mlkemCiphertext, agentX25519Pub, agentID))
 
 	resp := &messages.ClientMessage{
 		Payload: &messages.ClientMessage_KeyExchangeResponse{
