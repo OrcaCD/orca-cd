@@ -34,7 +34,7 @@ func handleRollbackResult(ctx context.Context, agentID string, app *models.Appli
 		}
 		sse.PublishUpdate(sse.TopicApplications.For(app.Id))
 		if ctx.Err() == nil {
-			go notifications.SendForApplication(app.Id, models.NotificationEventRollbackFailed, "Error: rollback failed for "+app.Name.String()+": "+errMsg, log)
+			go notifications.SendForApplication(app.Id, models.NotificationEventRollbackFailed, applicationMessage(app, "Error: rollback failed for "+app.Name.String()+": "+errMsg, errMsg), log)
 		}
 		return
 	}
@@ -67,11 +67,12 @@ func handleRollbackResult(ctx context.Context, agentID string, app *models.Appli
 	sse.PublishUpdate(sse.TopicApplications.For(app.Id))
 	sendAgentSettings(ctx, agentID, log)
 
-	message := "Warning: " + app.Name.String() + " was rolled back"
+	data := applicationMessage(app, "Warning: "+app.Name.String()+" was rolled back", "")
 	if event.CommitHash != nil && *event.CommitHash != "" {
-		message += " to " + utils.ShortCommit(*event.CommitHash)
+		data.Commit = utils.ShortCommit(*event.CommitHash)
+		data.Message += " to " + data.Commit
 	}
-	go notifications.SendForApplication(app.Id, models.NotificationEventRollbackSucceeded, message, log)
+	go notifications.SendForApplication(app.Id, models.NotificationEventRollbackSucceeded, data, log)
 }
 
 // clearRollbackState ends the rolled back state once the application was

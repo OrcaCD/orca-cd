@@ -94,11 +94,15 @@ func handlePullImagesResult(parent context.Context, client *Client, r *messages.
 
 	if r.Success {
 		if gate == 0 {
-			go notifications.SendForApplication(r.ApplicationId, models.NotificationEventImageUpdateSucceeded, "Success: image update succeeded for "+app.Name.String(), log)
+			go notifications.SendForApplication(r.ApplicationId, models.NotificationEventImageUpdateSucceeded, applicationMessage(&app, "Success: image update succeeded for "+app.Name.String(), ""), log)
 		}
 		return
 	}
-	go notifications.SendForApplication(r.ApplicationId, models.NotificationEventImageUpdateFailed, "Error: image update failed for "+app.Name.String(), log)
+	errMsg := r.ErrorMessage
+	if errMsg == "" {
+		errMsg = "image update failed"
+	}
+	go notifications.SendForApplication(r.ApplicationId, models.NotificationEventImageUpdateFailed, applicationMessage(&app, "Error: image update failed for "+app.Name.String(), errMsg), log)
 
 	// Only a failed redeploy changed the application. A failed check or pull
 	// left the containers as they were.

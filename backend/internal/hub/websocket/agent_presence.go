@@ -129,10 +129,14 @@ func notifyAgentPresence(agentId string, event models.NotificationEvent, log *ze
 			return
 		}
 
-		message := "Agent " + agent.Name.String() + " is back online"
-		if event == models.NotificationEventAgentOffline {
-			message = "Agent " + agent.Name.String() + " is offline"
+		data := notifications.MessageData{
+			Message: "Agent " + agent.Name.String() + " is back online",
+			Agent:   agent.Name.String(),
 		}
-		notifications.SendForAgent(agentId, event, message, log)
+		if event == models.NotificationEventAgentOffline {
+			data.Message = "Agent " + agent.Name.String() + " is offline"
+			data.Error = "offline"
+		}
+		notifications.SendForAgent(agentId, event, data, log)
 	}()
 }

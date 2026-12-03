@@ -161,7 +161,7 @@ func TestSendForApplicationIgnoresEmptyMessage(t *testing.T) {
 	app := seedNotificationTestApp(t, models.Healthy)
 	notification := seedNotificationRecord(t, "empty-message", true, false, models.NotificationStatusUnknown, app.Id)
 
-	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, "   ", newNotificationLogger())
+	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, MessageData{Message: "   "}, newNotificationLogger())
 
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusUnknown)
 }
@@ -171,7 +171,7 @@ func TestSendForApplicationApplicationNotFound(t *testing.T) {
 
 	notification := seedNotificationRecord(t, "default", true, true, models.NotificationStatusUnknown)
 
-	SendForApplication("missing-application", models.NotificationEventDeploymentSucceeded, "ping", newNotificationLogger())
+	SendForApplication("missing-application", models.NotificationEventDeploymentSucceeded, MessageData{Message: "ping"}, newNotificationLogger())
 
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusUnknown)
 }
@@ -183,7 +183,7 @@ func TestSendForApplicationInvalidConfigMarksStatusError(t *testing.T) {
 	notification := seedNotificationRecord(t, "invalid-config", true, false, models.NotificationStatusUnknown, app.Id)
 	setNotificationConfig(t, notification.Id, `{"webhookId":"123456789"}`)
 
-	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, "deploy done", newNotificationLogger())
+	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, MessageData{Message: "deploy done"}, newNotificationLogger())
 
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusError)
 }
@@ -197,7 +197,7 @@ func TestSendForApplicationPostsToHTTPWebhook(t *testing.T) {
 	notification := seedNotificationRecord(t, "http-webhook", true, false, models.NotificationStatusUnknown, app.Id)
 	setHTTPNotificationConfig(t, notification.Id, genericNotificationURL(t, server.URL))
 
-	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, "deploy done", newNotificationLogger())
+	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, MessageData{Message: "deploy done"}, newNotificationLogger())
 
 	assertCapturedNotificationRequest(t, requests, "deploy done")
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusSuccess)
@@ -212,7 +212,7 @@ func TestSendForApplicationHTTPWebhookErrorMarksStatusError(t *testing.T) {
 	notification := seedNotificationRecord(t, "http-webhook-error", true, false, models.NotificationStatusUnknown, app.Id)
 	setHTTPNotificationConfig(t, notification.Id, genericNotificationURL(t, server.URL))
 
-	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, "deploy failed", newNotificationLogger())
+	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, MessageData{Message: "deploy failed"}, newNotificationLogger())
 
 	assertCapturedNotificationRequest(t, requests, "deploy failed")
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusError)
@@ -238,7 +238,7 @@ func TestSendForApplicationSkipsUnsubscribedEvent(t *testing.T) {
 	setHTTPNotificationConfig(t, notification.Id, genericNotificationURL(t, server.URL))
 	setNotificationEvents(t, notification.Id, models.NotificationEventDeploymentFailed)
 
-	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, "deploy done", newNotificationLogger())
+	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, MessageData{Message: "deploy done"}, newNotificationLogger())
 
 	assertNoNotificationRequestReceived(t, requests)
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusUnknown)
@@ -254,7 +254,7 @@ func TestSendForAgentPostsToHTTPWebhook(t *testing.T) {
 	setHTTPNotificationConfig(t, notification.Id, genericNotificationURL(t, server.URL))
 	associateNotification[models.Agent](t, &notification, "Agents", app.AgentId)
 
-	SendForAgent(app.AgentId, models.NotificationEventAgentOffline, "agent offline", newNotificationLogger())
+	SendForAgent(app.AgentId, models.NotificationEventAgentOffline, MessageData{Message: "agent offline"}, newNotificationLogger())
 
 	assertCapturedNotificationRequest(t, requests, "agent offline")
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusSuccess)
@@ -272,7 +272,7 @@ func TestSendForRepositoryPostsToHTTPWebhook(t *testing.T) {
 		t.Fatalf("failed to set all_repositories: %v", err)
 	}
 
-	SendForRepository(app.RepositoryId, models.NotificationEventRepositorySyncFailed, "sync failed", newNotificationLogger())
+	SendForRepository(app.RepositoryId, models.NotificationEventRepositorySyncFailed, MessageData{Message: "sync failed"}, newNotificationLogger())
 
 	assertCapturedNotificationRequest(t, requests, "sync failed")
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusSuccess)
@@ -287,7 +287,7 @@ func TestSendForAgentDoesNotUseApplicationAssignments(t *testing.T) {
 	notification := seedNotificationRecord(t, "applications-only", true, true, models.NotificationStatusUnknown, app.Id)
 	setHTTPNotificationConfig(t, notification.Id, genericNotificationURL(t, server.URL))
 
-	SendForAgent(app.AgentId, models.NotificationEventAgentOffline, "agent offline", newNotificationLogger())
+	SendForAgent(app.AgentId, models.NotificationEventAgentOffline, MessageData{Message: "agent offline"}, newNotificationLogger())
 
 	assertNoNotificationRequestReceived(t, requests)
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusUnknown)
@@ -310,7 +310,7 @@ func TestSendForApplicationBlocksSSRFToPrivateIP(t *testing.T) {
 	notification := seedNotificationRecord(t, "ssrf-blocked", true, false, models.NotificationStatusUnknown, app.Id)
 	setHTTPNotificationConfig(t, notification.Id, genericNotificationURL(t, server.URL))
 
-	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, "deploy done", newNotificationLogger())
+	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, MessageData{Message: "deploy done"}, newNotificationLogger())
 
 	assertNoNotificationRequestReceived(t, requests)
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusError)
@@ -457,4 +457,71 @@ func TestSetNotificationStatusNotificationNotFound(t *testing.T) {
 	setNotificationStatus("missing-notification", models.NotificationStatusError, newNotificationLogger())
 
 	assertNotificationStatus(t, notification.Id, models.NotificationStatusUnknown)
+}
+
+func setNotificationMessageTemplate(t *testing.T, notificationId, column, messageTemplate string) {
+	t.Helper()
+
+	if _, err := gorm.G[models.Notification](db.DB).
+		Where("id = ?", notificationId).
+		Update(t.Context(), column, messageTemplate); err != nil {
+		t.Fatalf("failed to update notification message template: %v", err)
+	}
+}
+
+func TestSendForApplicationRendersMessageTemplate(t *testing.T) {
+	setupNotificationsTestDB(t)
+	registerTestHTTPNotificationProvider(t)
+	SetAppURL("https://orca.example.com/")
+	t.Cleanup(func() { SetAppURL("") })
+	server, requests := newNotificationCaptureServer(t, http.StatusNoContent)
+
+	app := seedNotificationTestApp(t, models.Healthy)
+	notification := seedNotificationRecord(t, "templated", true, false, models.NotificationStatusUnknown, app.Id)
+	setHTTPNotificationConfig(t, notification.Id, genericNotificationURL(t, server.URL))
+	setNotificationMessageTemplate(t, notification.Id, "application_message_template", `{{.Message}}{{if .Error}} @oncall ({{.Error}}){{end}} {{.Event}} {{.URL}}`)
+
+	SendForApplication(app.Id, models.NotificationEventDeploymentFailed, MessageData{
+		Message:     "deploy failed",
+		Application: "demo",
+		Error:       "exit 1",
+	}, newNotificationLogger())
+
+	assertCapturedNotificationRequest(t, requests,
+		"deploy failed @oncall (exit 1) application.deployment.failed https://orca.example.com/applications/"+app.Id)
+	assertNotificationStatus(t, notification.Id, models.NotificationStatusSuccess)
+}
+
+func TestSendForApplicationFallsBackToDefaultTextWhenTemplateFails(t *testing.T) {
+	setupNotificationsTestDB(t)
+	registerTestHTTPNotificationProvider(t)
+	server, requests := newNotificationCaptureServer(t, http.StatusNoContent)
+
+	app := seedNotificationTestApp(t, models.Healthy)
+	notification := seedNotificationRecord(t, "broken-template", true, false, models.NotificationStatusUnknown, app.Id)
+	setHTTPNotificationConfig(t, notification.Id, genericNotificationURL(t, server.URL))
+	// Stored before validation existed or edited in the database.
+	setNotificationMessageTemplate(t, notification.Id, "application_message_template", `{{.Unknown}}`)
+
+	SendForApplication(app.Id, models.NotificationEventDeploymentSucceeded, MessageData{Message: "deploy done"}, newNotificationLogger())
+
+	assertCapturedNotificationRequest(t, requests, "deploy done")
+	assertNotificationStatus(t, notification.Id, models.NotificationStatusSuccess)
+}
+
+func TestSendForAgentUsesAgentMessageTemplate(t *testing.T) {
+	setupNotificationsTestDB(t)
+	registerTestHTTPNotificationProvider(t)
+	server, requests := newNotificationCaptureServer(t, http.StatusNoContent)
+
+	app := seedNotificationTestApp(t, models.Healthy)
+	notification := seedNotificationRecord(t, "agent-template", true, false, models.NotificationStatusUnknown)
+	associateNotification[models.Agent](t, &notification, "Agents", app.AgentId)
+	setHTTPNotificationConfig(t, notification.Id, genericNotificationURL(t, server.URL))
+	setNotificationMessageTemplate(t, notification.Id, "application_message_template", "app template")
+	setNotificationMessageTemplate(t, notification.Id, "agent_message_template", "{{.Agent}} {{.Event}}")
+
+	SendForAgent(app.AgentId, models.NotificationEventAgentOffline, MessageData{Message: "agent offline", Agent: "edge"}, newNotificationLogger())
+
+	assertCapturedNotificationRequest(t, requests, "edge agent.offline")
 }

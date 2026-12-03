@@ -7,6 +7,7 @@ import (
 	application_deployer "github.com/OrcaCD/orca-cd/internal/hub/deployer"
 	"github.com/OrcaCD/orca-cd/internal/hub/middleware"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/hub/notifications"
 	"github.com/OrcaCD/orca-cd/internal/hub/restapi"
 	"github.com/OrcaCD/orca-cd/internal/hub/routes"
 	"github.com/OrcaCD/orca-cd/internal/hub/sse"
@@ -39,6 +40,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 	})
 	routes.SetRepositoriesConfig(cfg.AppURL)
 	routes.SetGitHubActionsConfig(cfg.AppURL)
+	notifications.SetAppURL(cfg.AppURL)
 
 	api := router.Group("/api/v1")
 	{
@@ -148,6 +150,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 				return middleware.RequirePermission(models.ResourceNotification, action)
 			}
 			protected.POST("/notifications", notification(models.ActionCreate), routes.CreateNotificationHandler)
+			protected.POST("/notifications/validate-template", notification(models.ActionCreate), routes.ValidateMessageTemplateHandler)
 			protected.GET("/notifications", routes.ListNotificationsHandler)
 			protected.PUT("/notifications/:id", notification(models.ActionUpdate), routes.UpdateNotificationHandler)
 			protected.PUT("/notifications/:id/enabled", notification(models.ActionUpdate), routes.SetNotificationEnabledHandler)

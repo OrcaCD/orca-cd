@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -27,17 +28,18 @@ import (
 )
 
 type createNotificationRequest struct {
-	Name            string                     `json:"name" binding:"required,min=1,max=128"`
-	Enabled         *bool                      `json:"enabled"`
-	AllApplications *bool                      `json:"allApplications"`
-	AllAgents       *bool                      `json:"allAgents"`
-	AllRepositories *bool                      `json:"allRepositories"`
-	Events          []models.NotificationEvent `json:"events"`
-	Type            models.NotificationType    `json:"type" binding:"required"`
-	Config          json.RawMessage            `json:"config" binding:"required"`
-	ApplicationIds  []string                   `json:"applicationIds"`
-	AgentIds        []string                   `json:"agentIds"`
-	RepositoryIds   []string                   `json:"repositoryIds"`
+	Name             string                     `json:"name" binding:"required,min=1,max=128"`
+	Enabled          *bool                      `json:"enabled"`
+	AllApplications  *bool                      `json:"allApplications"`
+	AllAgents        *bool                      `json:"allAgents"`
+	AllRepositories  *bool                      `json:"allRepositories"`
+	Events           []models.NotificationEvent `json:"events"`
+	Type             models.NotificationType    `json:"type" binding:"required"`
+	Config           json.RawMessage            `json:"config" binding:"required"`
+	MessageTemplates *messageTemplatesRequest   `json:"messageTemplates"`
+	ApplicationIds   []string                   `json:"applicationIds"`
+	AgentIds         []string                   `json:"agentIds"`
+	RepositoryIds    []string                   `json:"repositoryIds"`
 }
 
 type setNotificationEnabledRequest struct {
@@ -45,18 +47,38 @@ type setNotificationEnabledRequest struct {
 }
 
 type updateNotificationRequest struct {
-	Enabled         *bool                      `json:"enabled"`
-	AllApplications *bool                      `json:"allApplications"`
-	AllAgents       *bool                      `json:"allAgents"`
-	AllRepositories *bool                      `json:"allRepositories"`
-	Events          []models.NotificationEvent `json:"events"`
-	ApplicationIds  []string                   `json:"applicationIds"`
-	AgentIds        []string                   `json:"agentIds"`
-	RepositoryIds   []string                   `json:"repositoryIds"`
+	Enabled          *bool                      `json:"enabled"`
+	AllApplications  *bool                      `json:"allApplications"`
+	AllAgents        *bool                      `json:"allAgents"`
+	AllRepositories  *bool                      `json:"allRepositories"`
+	Events           []models.NotificationEvent `json:"events"`
+	ApplicationIds   []string                   `json:"applicationIds"`
+	AgentIds         []string                   `json:"agentIds"`
+	RepositoryIds    []string                   `json:"repositoryIds"`
+	MessageTemplates *messageTemplatesRequest   `json:"messageTemplates"`
+}
+
+type messageTemplatesRequest struct {
+	Applications *string `json:"applications"`
+	Agents       *string `json:"agents"`
+	Repositories *string `json:"repositories"`
+}
+
+type messageTemplatesResponse struct {
+	Applications string `json:"applications"`
+	Agents       string `json:"agents"`
+	Repositories string `json:"repositories"`
 }
 
 type testNotificationRequest struct {
-	Message string `json:"message"`
+	Message         string                    `json:"message"`
+	Resource        hubnotifications.Resource `json:"resource"`
+	MessageTemplate *string                   `json:"messageTemplate"`
+}
+
+type validateMessageTemplateRequest struct {
+	Resource        hubnotifications.Resource `json:"resource"`
+	MessageTemplate *string                   `json:"messageTemplate"`
 }
 
 var sendTestNotification = hubnotifications.SendTestNotification
@@ -64,20 +86,21 @@ var sendTestNotification = hubnotifications.SendTestNotification
 var notificationsLog = logger.New("notifications", false)
 
 type notificationResponse struct {
-	Id              string                     `json:"id"`
-	Name            string                     `json:"name"`
-	Enabled         bool                       `json:"enabled"`
-	AllApplications bool                       `json:"allApplications"`
-	AllAgents       bool                       `json:"allAgents"`
-	AllRepositories bool                       `json:"allRepositories"`
-	Events          []models.NotificationEvent `json:"events"`
-	Status          string                     `json:"status"`
-	Type            string                     `json:"type"`
-	ApplicationIds  []string                   `json:"applicationIds"`
-	AgentIds        []string                   `json:"agentIds"`
-	RepositoryIds   []string                   `json:"repositoryIds"`
-	CreatedAt       string                     `json:"createdAt"`
-	UpdatedAt       string                     `json:"updatedAt"`
+	Id               string                     `json:"id"`
+	Name             string                     `json:"name"`
+	Enabled          bool                       `json:"enabled"`
+	AllApplications  bool                       `json:"allApplications"`
+	AllAgents        bool                       `json:"allAgents"`
+	AllRepositories  bool                       `json:"allRepositories"`
+	Events           []models.NotificationEvent `json:"events"`
+	Status           string                     `json:"status"`
+	Type             string                     `json:"type"`
+	ApplicationIds   []string                   `json:"applicationIds"`
+	AgentIds         []string                   `json:"agentIds"`
+	RepositoryIds    []string                   `json:"repositoryIds"`
+	MessageTemplates messageTemplatesResponse   `json:"messageTemplates"`
+	CreatedAt        string                     `json:"createdAt"`
+	UpdatedAt        string                     `json:"updatedAt"`
 }
 
 func ListNotificationsHandler(c *gin.Context) {
@@ -134,6 +157,12 @@ func CreateNotificationHandler(c *gin.Context) {
 		return
 	}
 
+	var templates models.Notification
+	if _, err := applyMessageTemplates(req.MessageTemplates, &templates); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	// Omitting events subscribes to everything, matching the behavior before
 	// events became selectable.
 	events := slices.Clone(models.NotificationEvents)
@@ -183,15 +212,18 @@ func CreateNotificationHandler(c *gin.Context) {
 	}
 
 	notification := models.Notification{
-		Name:            crypto.EncryptedString(normalizedName),
-		Enabled:         enabled,
-		AllApplications: allApplications,
-		AllAgents:       allAgents,
-		AllRepositories: allRepositories,
-		Events:          events,
-		Status:          models.NotificationStatusSuccess,
-		Type:            req.Type,
-		Config:          crypto.EncryptedString(normalizedConfig),
+		Name:                       crypto.EncryptedString(normalizedName),
+		Enabled:                    enabled,
+		AllApplications:            allApplications,
+		AllAgents:                  allAgents,
+		AllRepositories:            allRepositories,
+		Events:                     events,
+		Status:                     models.NotificationStatusSuccess,
+		Type:                       req.Type,
+		Config:                     crypto.EncryptedString(normalizedConfig),
+		ApplicationMessageTemplate: templates.ApplicationMessageTemplate,
+		AgentMessageTemplate:       templates.AgentMessageTemplate,
+		RepositoryMessageTemplate:  templates.RepositoryMessageTemplate,
 	}
 
 	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -232,6 +264,20 @@ func UpdateNotificationHandler(c *gin.Context) {
 		return
 	}
 
+	updates := models.Notification{
+		Enabled:         *req.Enabled,
+		AllApplications: *req.AllApplications,
+		AllAgents:       *req.AllAgents,
+		AllRepositories: *req.AllRepositories,
+		Events:          events,
+	}
+	templateColumns, err := applyMessageTemplates(req.MessageTemplates, &updates)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	columns := append([]any{"all_applications", "all_agents", "all_repositories", "events"}, templateColumns...)
+
 	ctx := c.Request.Context()
 	notification, err := getNotificationById(ctx, id)
 	if err != nil {
@@ -264,16 +310,9 @@ func UpdateNotificationHandler(c *gin.Context) {
 	}
 
 	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		updates := models.Notification{
-			Enabled:         *req.Enabled,
-			AllApplications: *req.AllApplications,
-			AllAgents:       *req.AllAgents,
-			AllRepositories: *req.AllRepositories,
-			Events:          events,
-		}
 		rowsAffected, err := gorm.G[models.Notification](tx).
 			Where("id = ?", id).
-			Select("enabled", "all_applications", "all_agents", "all_repositories", "events").
+			Select("enabled", columns...).
 			Updates(ctx, updates)
 		if err != nil {
 			return err
@@ -392,7 +431,13 @@ func TestNotificationHandler(c *gin.Context) {
 		return
 	}
 
-	sendErr := sendTestNotification(notification.Type, notification.Config.String(), req.Message)
+	message, err := testNotificationMessage(&notification, &req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	sendErr := sendTestNotification(notification.Type, notification.Config.String(), message)
 	status := models.NotificationStatusSuccess
 	if sendErr != nil {
 		notificationsLog.Warn().Err(sendErr).Str("notificationId", notification.Id).Msg("test notification failed")
@@ -416,6 +461,52 @@ func TestNotificationHandler(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "test notification sent"})
+}
+
+func ValidateMessageTemplateHandler(c *gin.Context) {
+	var req validateMessageTemplateRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.MessageTemplate == nil || !req.Resource.IsValid() {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request: resource and messageTemplate are required"})
+		return
+	}
+
+	if _, err := hubnotifications.NormalizeMessageTemplate(*req.MessageTemplate, req.Resource); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "message template is valid"})
+}
+
+func testNotificationMessage(notification *models.Notification, req *testNotificationRequest) (string, error) {
+	if strings.TrimSpace(req.Message) != "" {
+		return req.Message, nil
+	}
+
+	if req.Resource == "" {
+		return "", nil
+	}
+	if !req.Resource.IsValid() {
+		return "", errors.New("invalid resource: " + string(req.Resource))
+	}
+
+	messageTemplate := hubnotifications.MessageTemplate(notification, req.Resource)
+	if req.MessageTemplate != nil {
+		normalized, err := hubnotifications.NormalizeMessageTemplate(*req.MessageTemplate, req.Resource)
+		if err != nil {
+			return "", err
+		}
+		messageTemplate = normalized
+	}
+	if messageTemplate == nil {
+		return "", nil
+	}
+
+	rendered, err := hubnotifications.RenderMessageTemplate(*messageTemplate, hubnotifications.SampleMessageData(req.Resource))
+	if err != nil {
+		return "", err
+	}
+	return rendered, nil
 }
 
 // respondTestNotificationError exposes the failure reason so users can fix
@@ -477,8 +568,51 @@ func toNotificationResponse(perms *rbac.Permissions, notification *models.Notifi
 		CreatedAt:       notification.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:       notification.UpdatedAt.Format(time.RFC3339),
 	}
+	response.MessageTemplates = messageTemplatesResponse{
+		Applications: valueOrEmpty(notification.ApplicationMessageTemplate),
+		Agents:       valueOrEmpty(notification.AgentMessageTemplate),
+		Repositories: valueOrEmpty(notification.RepositoryMessageTemplate),
+	}
 
 	return response
+}
+
+func valueOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func applyMessageTemplates(req *messageTemplatesRequest, notification *models.Notification) ([]any, error) {
+	if req == nil {
+		return nil, nil
+	}
+
+	entries := []struct {
+		resource hubnotifications.Resource
+		raw      *string
+		target   **string
+		column   string
+	}{
+		{hubnotifications.ResourceApplications, req.Applications, &notification.ApplicationMessageTemplate, "application_message_template"},
+		{hubnotifications.ResourceAgents, req.Agents, &notification.AgentMessageTemplate, "agent_message_template"},
+		{hubnotifications.ResourceRepositories, req.Repositories, &notification.RepositoryMessageTemplate, "repository_message_template"},
+	}
+
+	var columns []any
+	for _, entry := range entries {
+		if entry.raw == nil {
+			continue
+		}
+		normalized, err := hubnotifications.NormalizeMessageTemplate(*entry.raw, entry.resource)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", entry.resource, err)
+		}
+		*entry.target = normalized
+		columns = append(columns, entry.column)
+	}
+	return columns, nil
 }
 
 func isValidNotificationType(notificationType models.NotificationType) bool {
