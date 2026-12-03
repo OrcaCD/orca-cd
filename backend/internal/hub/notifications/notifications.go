@@ -71,7 +71,7 @@ var (
 		foreignKey: "agent_id",
 		exists:     resourceExists[models.Agent],
 		resource:   ResourceAgents,
-		urlPath: func(string) string { return "/agents" },
+		urlPath:    func(string) string { return "/agents" },
 	}
 	repositoryScope = notificationScope{
 		logKey:     "repositoryId",
