@@ -60,6 +60,7 @@ export interface Notification extends NotificationSubscription {
 	enabled: boolean;
 	status: NotificationStatus;
 	type: NotificationType;
+	messageTemplates: MessageTemplates;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -69,11 +70,25 @@ export interface UpsertNotificationRequest extends Partial<NotificationSubscript
 	enabled?: boolean;
 	type: NotificationType;
 	config: string;
+	messageTemplates?: Partial<MessageTemplates>;
 }
 
 export interface UpdateNotificationRequest extends NotificationSubscription {
 	enabled: boolean;
+	messageTemplates?: Partial<MessageTemplates>;
 }
+
+export type MessageTemplates = Record<NotificationResource, string>;
+
+export const maxMessageTemplateLength = 2000;
+
+export const messageTemplatePlaceholders: Record<NotificationResource, readonly string[]> = {
+	applications: ["Message", "Event", "Application", "Commit", "Error", "URL"],
+	agents: ["Message", "Event", "Agent", "Error", "URL"],
+	repositories: ["Message", "Event", "Repository", "Error", "URL"],
+};
+
+export const messageTemplateExample = "{{.Message}}{{if .Error}} <!here>{{end}}";
 
 export function isHttpUrl(rawUrl: string): boolean {
 	try {
@@ -116,11 +131,30 @@ export function deleteNotification(id: string): Promise<void> {
 	return fetcher(`/notifications/${id}`, "DELETE");
 }
 
-export function testNotification(id: string, message?: string): Promise<{ message: string }> {
-	const trimmedMessage = message?.trim();
+export function validateMessageTemplate(
+	resource: NotificationResource,
+	messageTemplate: string,
+): Promise<{ message: string }> {
+	return fetcher<{ message: string }>("/notifications/validate-template", "POST", {
+		resource,
+		messageTemplate,
+	});
+}
+
+export function testNotification(
+	id: string,
+	options: { message?: string; resource?: NotificationResource; messageTemplate?: string } = {},
+): Promise<{ message: string }> {
+	const trimmedMessage = options.message?.trim();
 	if (trimmedMessage) {
 		return fetcher<{ message: string }>(`/notifications/${id}/test`, "POST", {
 			message: trimmedMessage,
+		});
+	}
+	if (options.resource) {
+		return fetcher<{ message: string }>(`/notifications/${id}/test`, "POST", {
+			resource: options.resource,
+			messageTemplate: options.messageTemplate,
 		});
 	}
 
