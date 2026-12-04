@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"slices"
 	"testing"
 
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
@@ -58,7 +59,7 @@ func TestSendAgentInfo_AdvertisesContainerMonitoring(t *testing.T) {
 	sendAgentInfo(sender, stubDockerState{ready: true})
 
 	info := receiveAgentInfo(t, sender)
-	if len(info.Capabilities) != 1 || info.Capabilities[0] != "container-monitoring" {
+	if !slices.Equal(info.Capabilities, []string{"container-monitoring", "image-check"}) {
 		t.Errorf("capabilities = %v", info.Capabilities)
 	}
 }

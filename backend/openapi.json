@@ -2094,6 +2094,14 @@
       "ImageUpdatesResponse": {
         "additionalProperties": true,
         "properties": {
+          "checkError": {
+            "description": "Why the last image check failed, empty after a success",
+            "type": "string"
+          },
+          "checkRequested": {
+            "description": "No image check succeeded yet, so the agent was asked for one. Its result is published as an update of this list.",
+            "type": "boolean"
+          },
           "checkedAt": {
             "description": "When the images were last checked",
             "format": "date-time",
@@ -2114,6 +2122,8 @@
         },
         "required": [
           "checkedAt",
+          "checkRequested",
+          "checkError",
           "images"
         ],
         "type": "object"
@@ -8198,7 +8208,7 @@
     },
     "/applications/{id}/image-updates": {
       "get": {
-        "description": "Returns the update state of every image of the application as of the last image check, including updates held back by the minimum release age. Needs the `application:read` permission.",
+        "description": "Returns the update state of every image of the application as of the last image check, including updates held back by the minimum release age. Until a check succeeded, the agent is asked to check the images without updating them. Needs the `application:read` permission.",
         "operationId": "list-application-image-updates",
         "parameters": [
           {

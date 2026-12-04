@@ -10,4 +10,7 @@ func TestReleaseAgeTableNames(t *testing.T) {
 	if got := (ApplicationImageUpdate{}).TableName(); got != "application_image_updates" {
 		t.Errorf("ApplicationImageUpdate table = %q", got)
 	}
+	if got := (ApplicationImageCheck{}).TableName(); got != "application_image_checks" {
+		t.Errorf("ApplicationImageCheck table = %q", got)
+	}
 }
