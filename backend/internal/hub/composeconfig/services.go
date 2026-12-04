@@ -7,11 +7,12 @@ import (
 	"strings"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/hub/releaseage"
 )
 
 // serviceReleaseAgePrefix names the release age of a service in
 // ManagedSettings, followed by the service name.
-const serviceReleaseAgePrefix = "releaseAge.serviceOverrides."
+const serviceReleaseAgePrefix = releaseage.ServiceSettingPrefix
 
 // maxServiceReleaseAges matches the API's limit of service overrides.
 const maxServiceReleaseAges = 100
