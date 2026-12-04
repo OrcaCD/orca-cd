@@ -1384,6 +1384,39 @@ func TestExecuteDeploymentOnlyHashesComposeAfterAnalysis(t *testing.T) {
 	}
 }
 
+func TestExecuteDeploymentPreservesAdditionalFilesPresence(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		files *messages.DeploymentFiles
+		want  map[string][]byte
+	}{
+		{name: "absent preserves files"},
+		{name: "present empty clears files", files: &messages.DeploymentFiles{}, want: map[string][]byte{}},
+		{
+			name:  "present files replace selection",
+			files: &messages.DeploymentFiles{Files: map[string][]byte{"app.conf": []byte("test")}},
+			want:  map[string][]byte{"app.conf": []byte("test")},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			wire, err := proto.Marshal(&messages.DeployRequest{ApplicationId: "app-1", AdditionalFiles: tt.files})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var req messages.DeployRequest
+			if err := proto.Unmarshal(wire, &req); err != nil {
+				t.Fatal(err)
+			}
+			deployer := &stubDeployer{reqCh: make(chan agentdocker.DeployRequest, 1)}
+			executeDeployment(t.Context(), &stubSender{}, deployer, &req)
+			got := (<-deployer.reqCh).AdditionalFiles
+			if (got == nil) != (tt.want == nil) || !maps.EqualFunc(got, tt.want, bytes.Equal) {
+				t.Fatalf("additional files = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestExecuteDeployment_SerializesSameApplication(t *testing.T) {
 	sender := &stubSender{sent: make(chan *messages.ClientMessage, 2)}
 	deployer := &stubDeployer{
