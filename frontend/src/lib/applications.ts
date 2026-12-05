@@ -88,7 +88,6 @@ export interface ApplicationWarning {
 		| "invalid_compose"
 		| "missing_restart_policy"
 		| "database_without_volume"
-		| "floating_image_reference"
 		| "privileged_container"
 		| "host_network"
 		| "host_namespace"

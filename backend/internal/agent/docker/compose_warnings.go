@@ -45,9 +45,6 @@ func analyzeComposeWarnings(project *composetypes.Project) []composewarnings.War
 		if isDatabaseImage(service.Image) && !hasPersistentDataMount(service.Image, service.Volumes) {
 			warnings = append(warnings, composewarnings.Warning{Code: "database_without_volume", Service: name})
 		}
-		if hasFloatingImageReference(service.Image) {
-			warnings = append(warnings, composewarnings.Warning{Code: "floating_image_reference", Service: name})
-		}
 		if service.Privileged {
 			warnings = append(warnings, composewarnings.Warning{Code: "privileged_container", Service: name})
 		}
@@ -76,22 +73,6 @@ func analyzeComposeWarnings(project *composetypes.Project) []composewarnings.War
 		}
 	}
 	return warnings
-}
-
-func hasFloatingImageReference(image string) bool {
-	if image == "" || strings.Contains(image, "@") {
-		return false
-	}
-	if strings.HasSuffix(image, ":") {
-		return true
-	}
-
-	lastSlash := strings.LastIndexByte(image, '/')
-	lastColon := strings.LastIndexByte(image, ':')
-	if lastColon <= lastSlash {
-		return true
-	}
-	return strings.EqualFold(image[lastColon+1:], "latest")
 }
 
 func hasPersistentDataMount(image string, volumes []composetypes.ServiceVolumeConfig) bool {

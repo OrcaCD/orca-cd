@@ -169,6 +169,7 @@ func TestHandleDeployResultPersistsWarningsForMatchingComposeFile(t *testing.T) 
 		ComposeFileSha256: composewarnings.Hash(app.ComposeFile.String()),
 		Warnings: []*messages.ComposeWarning{
 			nil,
+			{Code: "floating_image_reference", Service: "api"},
 			{Code: "missing_restart_policy", Service: "api"},
 		},
 	}, &nop)
