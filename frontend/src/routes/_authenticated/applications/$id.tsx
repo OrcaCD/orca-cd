@@ -13,6 +13,7 @@ import {
 	SidebarMenuItem,
 	SidebarMenuButton,
 } from "@/components/ui/sidebar";
+import { ComposeWarningsBanner } from "@/components/applications/compose-warnings-banner";
 import { SidebarLayout, sidebarMenuButtonClass } from "@/components/sidebar-layout";
 import { useFetch } from "@/lib/api";
 import type { Application } from "@/lib/applications";
@@ -165,6 +166,7 @@ function ApplicationsLayout() {
 				</>
 			}
 		>
+			<ComposeWarningsBanner warnings={application?.warnings} />
 			<Outlet />
 		</SidebarLayout>
 	);
