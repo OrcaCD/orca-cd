@@ -238,7 +238,7 @@ function getImageSyncTriggers(app?: Application): string | undefined {
 	return m.applicationInfoSyncImages({ type: imageTriggers.join(", ") });
 }
 
-function getApplicationWarningMessage(warning: Application["warnings"][number]) {
+function getApplicationWarningMessage(warning: Application["warnings"][number]): string | null {
 	switch (warning.code) {
 		case "invalid_compose":
 			return m.applicationWarningInvalidCompose();
@@ -253,8 +253,6 @@ function getApplicationWarningMessage(warning: Application["warnings"][number]) 
 			return m.applicationWarningMissingRestart({ service: warning.service ?? "" });
 		case "database_without_volume":
 			return m.applicationWarningDatabaseWithoutVolume({ service: warning.service ?? "" });
-		case "floating_image_reference":
-			return m.applicationWarningFloatingImage({ service: warning.service ?? "" });
 		case "privileged_container":
 			return m.applicationWarningPrivilegedContainer({ service: warning.service ?? "" });
 		case "host_network":
@@ -264,6 +262,8 @@ function getApplicationWarningMessage(warning: Application["warnings"][number]) 
 				service: warning.service ?? "",
 				field: warning.field ?? "",
 			});
+		default:
+			return null;
 	}
 }
 
@@ -381,7 +381,17 @@ function ApplicationDetailsPage() {
 		[previousComposeFile, composeFile],
 	);
 
-	const applicationWarnings = data?.warnings ?? [];
+	const applicationWarnings = (data?.warnings ?? []).flatMap((warning, index) => {
+		const message = getApplicationWarningMessage(warning);
+		return message
+			? [
+					{
+						key: `${warning.code}-${warning.service ?? ""}-${warning.field ?? ""}-${index}`,
+						message,
+					},
+				]
+			: [];
+	});
 
 	const rolledBack = Boolean(data?.rolledBackAt);
 
@@ -394,10 +404,8 @@ function ApplicationDetailsPage() {
 			{applicationWarnings.length > 0 && (
 				<WarningAlert title={m.applicationWarningsTitle()}>
 					<ul className="list-disc space-y-1 pl-4">
-						{applicationWarnings.map((warning, index) => (
-							<li key={`${warning.code}-${warning.service ?? ""}-${index}`}>
-								{getApplicationWarningMessage(warning)}
-							</li>
+						{applicationWarnings.map((warning) => (
+							<li key={warning.key}>{warning.message}</li>
 						))}
 					</ul>
 				</WarningAlert>

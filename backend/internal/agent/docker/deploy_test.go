@@ -61,7 +61,6 @@ func TestDeploy_WritesComposeFileAndRunsComposeUp(t *testing.T) {
 	}
 	wantWarnings := []composewarnings.Warning{
 		{Code: "missing_restart_policy", Service: "app"},
-		{Code: "floating_image_reference", Service: "app"},
 	}
 	if !reflect.DeepEqual(warnings, wantWarnings) {
 		t.Fatalf("DeployWithWarnings() warnings = %#v, want %#v", warnings, wantWarnings)
@@ -250,7 +249,6 @@ func TestDeployWithWarnings_TranslateBindMountSourcesError(t *testing.T) {
 	requireErrorContains(t, err, "translate bind mount sources: host deployments directory")
 	if !reflect.DeepEqual(warnings, []composewarnings.Warning{
 		{Code: "missing_restart_policy", Service: "app"},
-		{Code: "floating_image_reference", Service: "app"},
 	}) {
 		t.Fatalf("DeployWithWarnings() warnings = %#v", warnings)
 	}

@@ -32,13 +32,11 @@ func TestAnalyzeComposeWarnings(t *testing.T) {
 	got := analyzeComposeWarnings(project)
 	want := []composewarnings.Warning{
 		{Code: "missing_restart_policy", Service: "app"},
-		{Code: "floating_image_reference", Service: "app"},
 		{Code: "missing_restart_policy", Service: "db"},
 		{Code: "database_without_volume", Service: "db"},
 		{Code: "privileged_container", Service: "db"},
 		{Code: "host_network", Service: "db"},
 		{Code: "missing_restart_policy", Service: "redis"},
-		{Code: "floating_image_reference", Service: "web"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("analyzeComposeWarnings() = %#v, want %#v", got, want)
@@ -103,30 +101,6 @@ func TestDatabaseImageName(t *testing.T) {
 		t.Run(tt.image, func(t *testing.T) {
 			if got := databaseImageName(tt.image); got != tt.want {
 				t.Errorf("databaseImageName(%q) = %q, want %q", tt.image, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestHasFloatingImageReference(t *testing.T) {
-	tests := []struct {
-		image string
-		want  bool
-	}{
-		{image: "nginx", want: true},
-		{image: "nginx:latest", want: true},
-		{image: "nginx:", want: true},
-		{image: "nginx:1.27", want: false},
-		{image: "registry.example:5000/team/app", want: true},
-		{image: "registry.example:5000/team/app:1.2", want: false},
-		{image: "nginx@sha256:0123456789abcdef", want: false},
-		{image: "", want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.image, func(t *testing.T) {
-			if got := hasFloatingImageReference(tt.image); got != tt.want {
-				t.Errorf("hasFloatingImageReference(%q) = %t, want %t", tt.image, got, tt.want)
 			}
 		})
 	}
