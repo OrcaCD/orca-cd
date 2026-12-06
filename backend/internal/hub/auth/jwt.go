@@ -6,6 +6,7 @@ import (
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"fmt"
 	"time"
@@ -17,13 +18,16 @@ import (
 )
 
 var (
-	privateKey  ed25519.PrivateKey
+	jwtKey      []byte
 	issuer      string
 	userParser  *jwt.Parser
 	agentParser *jwt.Parser
 )
 
-const tokenExpiry = 24 * time.Hour
+const (
+	tokenExpiry = 24 * time.Hour
+	jwtKeySize  = 64 // HS512 key length in bytes, at least the SHA-512 output size (RFC 7518 section 3.2)
+)
 
 // UserClaims only identify the session. Profile data such as the role is loaded from the
 // database on every request, so it cannot go stale or outlive a change.
@@ -43,18 +47,18 @@ type AgentClaims struct {
 }
 
 func initJWT(appSecret, appURL string) error {
-	seed, err := hkdf.Key(sha256.New, []byte(appSecret), nil, "JWT_SIGNING_KEY", ed25519.SeedSize)
+	key, err := hkdf.Key(sha512.New, []byte(appSecret), nil, "JWT_HMAC_KEY", jwtKeySize)
 	if err != nil {
 		return fmt.Errorf("auth.initJWT: %w", err)
 	}
 
-	privateKey = ed25519.NewKeyFromSeed(seed)
+	jwtKey = key
 	issuer = appURL
 
 	userParser = jwt.NewParser(
 		jwt.WithIssuer(appURL),
 		jwt.WithExpirationRequired(),
-		jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS512.Alg()}),
 		jwt.WithIssuedAt(),
 		jwt.WithNotBeforeRequired(),
 		jwt.WithStrictDecoding(),
@@ -63,7 +67,7 @@ func initJWT(appSecret, appURL string) error {
 
 	agentParser = jwt.NewParser(
 		jwt.WithIssuer(appURL),
-		jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS512.Alg()}),
 		jwt.WithIssuedAt(),
 		jwt.WithNotBeforeRequired(),
 		jwt.WithStrictDecoding(),
@@ -90,13 +94,13 @@ func GenerateUserTokenWithPicture(user *models.User, picture string) (string, er
 		TokenVersion: user.TokenVersion,
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
-	return token.SignedString(privateKey)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
+	return token.SignedString(jwtKey)
 }
 
 func ValidateUserToken(tokenString string) (*UserClaims, error) {
 	token, err := userParser.ParseWithClaims(tokenString, &UserClaims{}, func(*jwt.Token) (any, error) {
-		return privateKey.Public(), nil
+		return jwtKey, nil
 	})
 
 	if err != nil {
@@ -158,8 +162,8 @@ func GenerateAgentToken(agent *models.Agent) (string, error) {
 		HubMLDSAPublicKeyHash: base64.StdEncoding.EncodeToString(hubMLDSAKeyHash[:]),
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
-	signedToken, err := token.SignedString(privateKey)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
+	signedToken, err := token.SignedString(jwtKey)
 	if err != nil {
 		return "", err
 	}
@@ -169,7 +173,7 @@ func GenerateAgentToken(agent *models.Agent) (string, error) {
 
 func ValidateAgentToken(tokenString string) (*AgentClaims, error) {
 	token, err := agentParser.ParseWithClaims(tokenString, &AgentClaims{}, func(*jwt.Token) (any, error) {
-		return privateKey.Public(), nil
+		return jwtKey, nil
 	})
 
 	if err != nil {
