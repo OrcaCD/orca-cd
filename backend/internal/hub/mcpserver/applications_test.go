@@ -7,6 +7,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/rbac"
+	"gorm.io/gorm"
 )
 
 func TestListApplications_OnlyReadable(t *testing.T) {
@@ -58,6 +59,25 @@ func TestGetApplication_ReturnsComposeAndRecentErrors(t *testing.T) {
 	}
 	if len(out.RecentEvents) != 1 || out.RecentEvents[0].Error != failed || out.RecentEvents[0].Status != string(models.ApplicationEventFailed) {
 		t.Errorf("unexpected events: %+v", out.RecentEvents)
+	}
+}
+
+func TestGetApplication_FiltersRetiredWarnings(t *testing.T) {
+	setupTestDB(t)
+	app := seedApplication(t, "web-warnings")
+	const storedWarnings = `[{"code":"floating_image_reference","service":"web"},{"code":"missing_restart_policy","service":"web"}]`
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).Update(t.Context(), "warnings", storedWarnings); err != nil {
+		t.Fatalf("failed to seed warnings: %v", err)
+	}
+
+	session := connect(t, testUser(), rbac.Admin())
+
+	var out applicationDetails
+	if errText := callTool(t, session, "get_application", map[string]any{"applicationId": app.Id}, &out); errText != "" {
+		t.Fatalf("get_application failed: %s", errText)
+	}
+	if len(out.Warnings) != 1 || out.Warnings[0].Code != "missing_restart_policy" || out.Warnings[0].Service != "web" {
+		t.Errorf("unexpected warnings: %+v", out.Warnings)
 	}
 }
 

@@ -86,12 +86,12 @@ func extendsOtherFile(extends any) bool {
 func composeValidationWarnings(err error) []composewarnings.Warning {
 	if unsupported, ok := errors.AsType[*unsupportedComposeFeatureError](err); ok {
 		return []composewarnings.Warning{{
-			Code:    "unsupported_compose_feature",
+			Code:    composewarnings.CodeUnsupportedComposeFeature,
 			Service: unsupported.Service,
 			Field:   unsupported.Feature,
 		}}
 	}
-	return []composewarnings.Warning{{Code: "invalid_compose"}}
+	return []composewarnings.Warning{{Code: composewarnings.CodeInvalidCompose}}
 }
 
 func composeProjectLoadOptions(projectName, composePath, workingDir string, extraOptions ...cli.ProjectOptionsFn) api.ProjectLoadOptions {

@@ -447,6 +447,36 @@ func TestGetApplicationHandler_NullWarningsReturnsEmptyArray(t *testing.T) {
 	}
 }
 
+func TestGetApplicationHandler_FiltersRetiredWarnings(t *testing.T) {
+	setupTestDBWithApplications(t)
+
+	repo := seedTestRepository(t, "https://github.com/owner/repo-retired-warnings")
+	agent := seedTestAgent(t, "agent-retired-warnings")
+	app := seedTestApplication(t, repo.Id, agent.Id, "Retired Warnings")
+	const storedWarnings = `[{"code":"floating_image_reference","service":"web"},{"code":"missing_restart_policy","service":"web"}]`
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).Update(t.Context(), "warnings", storedWarnings); err != nil {
+		t.Fatalf("failed to set application warnings: %v", err)
+	}
+
+	c, w := makeAuthContext(t, "user-1")
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/applications/"+app.Id, nil)
+	c.Params = gin.Params{{Key: "id", Value: app.Id}}
+
+	GetApplicationHandler(c)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	var body applicationResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if len(body.Warnings) != 1 || body.Warnings[0].Code != "missing_restart_policy" || body.Warnings[0].Service != "web" {
+		t.Errorf("expected retired warnings to be filtered out, got %#v", body.Warnings)
+	}
+}
+
 func TestGetApplicationHandler_IncludesLastSyncSource(t *testing.T) {
 	setupTestDBWithApplications(t)
 
