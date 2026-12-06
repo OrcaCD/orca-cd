@@ -2,12 +2,6 @@ name: CI
 
 on:
   push:
-  pull_request:
-    paths:
-      - "backend/**"
-      - "agent.Dockerfile"
-      - "hub.Dockerfile"
-      - ".github/workflows/ci.yml"
 
 permissions:
   contents: read
@@ -20,7 +14,6 @@ concurrency:
 
 jobs:
   changes:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -52,11 +45,9 @@ jobs:
           echo "frontend=$(matches '^(frontend/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
 
   frontend:
-    # Keep skipped PR jobs distinct from the required push checks.
-    name: ${{ github.event_name == 'push' && 'frontend' || 'frontend (push only)' }}
     needs: changes
     # Runs as well if detecting the changes failed
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.changes.outputs.frontend != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -102,9 +93,8 @@ jobs:
         run: node --run translations:check
 
   backend:
-    name: ${{ github.event_name == 'push' && 'backend' || 'backend (push only)' }}
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.changes.outputs.backend != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -203,16 +193,13 @@ jobs:
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   govulncheck:
-    name: Govulncheck (${{ matrix.runner }})
-    if: github.event_name == 'pull_request'
-    runs-on: ${{ matrix.runner }}
+    name: Govulncheck
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     defaults:
       run:
         working-directory: ./backend
@@ -233,12 +220,7 @@ jobs:
           cache: false
 
       - name: Install govulncheck
-        id: install
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
-      - name: Scan the Hub
-        run: govulncheck -tags=nomsgpack ./cmd/hub
-
-      - name: Scan the Agent
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: govulncheck ./cmd/agent
+      - name: Scan the Hub and Agent
+        run: govulncheck -tags=nomsgpack ./cmd/hub ./cmd/agent
