@@ -4,9 +4,9 @@ import { decodeJwt } from "jose";
 import { gotoApp } from "./helpers/navigation.ts";
 import {
 	AUTH_COOKIE,
+	downgradedHmacToken,
 	forgeRawPayload,
 	forgeToken,
-	hmacTokenWithPublicKey,
 	signUserToken,
 	unsignedToken,
 	userClaims,
@@ -154,8 +154,10 @@ test.describe("invalid session cookie", () => {
 			forgeToken(userClaims({ subject: sub }), { alg: "None", typ: "JWT" }),
 		"a token with alg RS256": (sub) =>
 			forgeToken(userClaims({ subject: sub }), { alg: "RS256", typ: "JWT" }),
-		"a token with alg HS256 signed with the public key": (sub) =>
-			hmacTokenWithPublicKey(userClaims({ subject: sub })),
+		"a token with alg HS256 signed with the hub key": (sub) =>
+			downgradedHmacToken(userClaims({ subject: sub }), "HS256"),
+		"a token with alg HS384 signed with the hub key": (sub) =>
+			downgradedHmacToken(userClaims({ subject: sub }), "HS384"),
 		"a token with a different audience": (sub) =>
 			forgeToken({ ...userClaims({ subject: sub }), aud: ["agent"] }),
 		"a token without an audience": (sub) => forgeToken(omit(userClaims({ subject: sub }), "aud")),
