@@ -45,10 +45,10 @@ For breaking changes or major new features, open an issue beforehand to discuss 
 1. Install all required tools listed above.
 2. Clone the repository and navigate to the project directory.
 3. For the frontend, navigate to the `frontend/` directory and run `pnpm i --frozen-lockfile` to install dependencies.
-4. Run the frontend development server with `node --run dev` from the `frontend/` directory.
-5. Copy the `.env.dev.example` file in the `backend/` directory to `.env` and adjust any necessary environment variables.
+4. Copy the `.env.dev.example` file in the `backend/` directory to `.env` and adjust any necessary environment variables.
+5. Run the frontend development server with `node --run dev` from the `frontend/` directory.
 6. Run the backend services with `just run-hub` and `just run-agent` in the `backend/` directory. If [air](https://github.com/air-verse/air) is installed, they rebuild and restart on code changes, otherwise they fall back to a plain `go run`.
-7. Access the app at `http://localhost:3000` and the hub API at `http://localhost:8080`.
+7. Access the app at `http://localhost:3000` and the hub API at `http://localhost:8080` by default. To change the hub port, set `PORT` in `backend/.env` and restart the hub and frontend dev server. A `PORT` value exported in the shell that starts Vite takes precedence.
 
 ### Running locally with Docker
 
