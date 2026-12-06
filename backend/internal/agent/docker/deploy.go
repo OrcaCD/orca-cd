@@ -163,7 +163,7 @@ func (c *Client) DeployWithWarnings(ctx context.Context, req DeployRequest) ([]c
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
 		}
-		return []composewarnings.Warning{{Code: "invalid_compose"}}, err
+		return []composewarnings.Warning{{Code: composewarnings.CodeInvalidCompose}}, err
 	}
 	// Analyze before resolveEnvFiles, which returns a nil project on error.
 	warnings := analyzeComposeWarnings(project)

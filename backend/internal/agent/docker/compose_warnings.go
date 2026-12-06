@@ -40,13 +40,13 @@ func analyzeComposeWarnings(project *composetypes.Project) []composewarnings.War
 	for _, name := range serviceNames {
 		service := project.Services[name]
 		if service.Restart == "" && (service.Deploy == nil || service.Deploy.RestartPolicy == nil) {
-			warnings = append(warnings, composewarnings.Warning{Code: "missing_restart_policy", Service: name})
+			warnings = append(warnings, composewarnings.Warning{Code: composewarnings.CodeMissingRestartPolicy, Service: name})
 		}
 		if isDatabaseImage(service.Image) && !hasPersistentDataMount(service.Image, service.Volumes) {
-			warnings = append(warnings, composewarnings.Warning{Code: "database_without_volume", Service: name})
+			warnings = append(warnings, composewarnings.Warning{Code: composewarnings.CodeDatabaseWithoutVolume, Service: name})
 		}
 		if service.Privileged {
-			warnings = append(warnings, composewarnings.Warning{Code: "privileged_container", Service: name})
+			warnings = append(warnings, composewarnings.Warning{Code: composewarnings.CodePrivilegedContainer, Service: name})
 		}
 		for _, namespace := range []struct {
 			field string
@@ -63,12 +63,12 @@ func analyzeComposeWarnings(project *composetypes.Project) []composewarnings.War
 			switch {
 			case normalized == "host":
 				if namespace.field == "network_mode" {
-					warnings = append(warnings, composewarnings.Warning{Code: "host_network", Service: name})
+					warnings = append(warnings, composewarnings.Warning{Code: composewarnings.CodeHostNetwork, Service: name})
 				} else {
-					warnings = append(warnings, composewarnings.Warning{Code: "host_namespace", Service: name, Field: namespace.field})
+					warnings = append(warnings, composewarnings.Warning{Code: composewarnings.CodeHostNamespace, Service: name, Field: namespace.field})
 				}
 			case strings.HasPrefix(normalized, "container:"):
-				warnings = append(warnings, composewarnings.Warning{Code: "host_namespace", Service: name, Field: namespace.field})
+				warnings = append(warnings, composewarnings.Warning{Code: composewarnings.CodeHostNamespace, Service: name, Field: namespace.field})
 			}
 		}
 	}

@@ -41,6 +41,11 @@ func TestAnalyzeComposeWarnings(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("analyzeComposeWarnings() = %#v, want %#v", got, want)
 	}
+	for _, warning := range got {
+		if !composewarnings.IsKnownCode(warning.Code) {
+			t.Errorf("emitted warning code %q is not in composewarnings.IsKnownCode", warning.Code)
+		}
+	}
 }
 
 func TestHasPersistentDataMount(t *testing.T) {
@@ -128,7 +133,13 @@ func TestAnalyzeComposeWarningsRecognizesHostNamespaces(t *testing.T) {
 		{Code: "host_namespace", Service: "app", Field: "userns_mode"},
 		{Code: "host_namespace", Service: "app", Field: "cgroup"},
 	}
-	if got := analyzeComposeWarnings(project); !reflect.DeepEqual(got, want) {
+	got := analyzeComposeWarnings(project)
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("analyzeComposeWarnings() = %#v, want %#v", got, want)
+	}
+	for _, warning := range got {
+		if !composewarnings.IsKnownCode(warning.Code) {
+			t.Errorf("emitted warning code %q is not in composewarnings.IsKnownCode", warning.Code)
+		}
 	}
 }
