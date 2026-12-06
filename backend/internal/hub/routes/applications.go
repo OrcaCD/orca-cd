@@ -2,7 +2,6 @@ package routes
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -741,13 +740,9 @@ func normalizeSyncSource(source *models.ApplicationEventSource) *string {
 }
 
 func toApplicationResponse(app *models.Application) applicationResponse {
-	var warnings []composewarnings.Warning
-	if err := json.Unmarshal([]byte(app.Warnings), &warnings); err != nil {
+	warnings, err := composewarnings.Decode(app.Warnings)
+	if err != nil {
 		hubApplications.Log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to decode application warnings")
-		warnings = []composewarnings.Warning{}
-	}
-	if warnings == nil {
-		warnings = []composewarnings.Warning{}
 	}
 
 	resp := applicationResponse{

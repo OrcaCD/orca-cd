@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -187,12 +186,9 @@ func toApplicationSummary(app *models.Application) applicationSummary {
 }
 
 func composeWarnings(app *models.Application) []composewarnings.Warning {
-	var warnings []composewarnings.Warning
-	if err := json.Unmarshal([]byte(app.Warnings), &warnings); err != nil {
+	warnings, err := composewarnings.Decode(app.Warnings)
+	if err != nil {
 		Log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to decode application warnings")
-	}
-	if warnings == nil {
-		warnings = []composewarnings.Warning{}
 	}
 	return warnings
 }
