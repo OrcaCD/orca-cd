@@ -2,6 +2,12 @@ name: CI
 
 on:
   push:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "agent.Dockerfile"
+      - "hub.Dockerfile"
+      - ".github/workflows/ci.yml"
 
 permissions:
   contents: read
@@ -14,6 +20,7 @@ concurrency:
 
 jobs:
   changes:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -45,9 +52,11 @@ jobs:
           echo "frontend=$(matches '^(frontend/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
 
   frontend:
+    # Keep skipped PR jobs distinct from the required push checks.
+    name: ${{ github.event_name == 'push' && 'frontend' || 'frontend (push only)' }}
     needs: changes
     # Runs as well if detecting the changes failed
-    if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.changes.outputs.frontend != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -93,8 +102,9 @@ jobs:
         run: node --run translations:check
 
   backend:
+    name: ${{ github.event_name == 'push' && 'backend' || 'backend (push only)' }}
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -165,7 +175,9 @@ jobs:
 
       - name: Verify dependencies
         working-directory: ./backend
-        run: go mod verify
+        run: |
+          go mod tidy -diff
+          go mod verify
 
       - name: Build
         working-directory: ./backend
@@ -173,7 +185,7 @@ jobs:
 
       - name: Run Tests
         working-directory: ./backend
-        run: gotestsum -- -tags=nomsgpack -failfast -race -coverprofile=coverage.txt -covermode=atomic ./...
+        run: gotestsum -- -tags=nomsgpack -failfast -race -shuffle=on -coverprofile=coverage.txt -covermode=atomic ./...
 
       - name: Upload coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -189,3 +201,44 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+  govulncheck:
+    name: Govulncheck (${{ matrix.runner }})
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    defaults:
+      run:
+        working-directory: ./backend
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          # Match the Go release series used in the production Dockerfiles.
+          go-version: "1.27.x"
+          check-latest: true
+          cache: false
+
+      - name: Install govulncheck
+        id: install
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+
+      - name: Scan the Hub
+        run: govulncheck -tags=nomsgpack ./cmd/hub
+
+      - name: Scan the Agent
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: govulncheck ./cmd/agent

@@ -72,9 +72,8 @@ func TestRestore_MkdirAllFails(t *testing.T) {
 		t.Fatalf("failed to create valid backup: %v", err)
 	}
 
-	fake := newFakeFS()
+	fake := useFakeFS(t)
 	fake.MkdirAllErr = errors.New("disk full")
-	fs = fake // inject
 
 	sqliteFilePath := filepath.Join(t.TempDir(), "/export.db")
 	err := Restore(backupPath, sqliteFilePath)
@@ -91,9 +90,8 @@ func TestRestore_CopyFails_RollbackSucceeds(t *testing.T) {
 		t.Fatalf("failed to create valid backup: %v", err)
 	}
 
-	fake := newFakeFS()
+	fake := useFakeFS(t)
 	fake.OpenErr = errors.New("I/O error")
-	fs = fake
 
 	sqliteFilePath := filepath.Join(t.TempDir(), "/export.db")
 	err := Restore(backupPath, sqliteFilePath)
@@ -126,9 +124,8 @@ func TestRestore_RejectsNewerBackup(t *testing.T) {
 }
 
 func TestRestore_CopyFails_FailsOpenFile(t *testing.T) {
-	fake := newFakeFS()
+	fake := useFakeFS(t)
 	fake.OpenFileErr = errors.New("I/O error")
-	fs = fake
 
 	src := filepath.Join(t.TempDir(), "nonexistent.db")
 	dst := filepath.Join(t.TempDir(), "dest.db")
@@ -140,9 +137,8 @@ func TestRestore_CopyFails_FailsOpenFile(t *testing.T) {
 }
 
 func TestRestore_CopyFails_FailsCopy(t *testing.T) {
-	fake := newFakeFS()
+	fake := useFakeFS(t)
 	fake.CopyErr = errors.New("I/O error")
-	fs = fake
 
 	src := filepath.Join(t.TempDir(), "nonexistent.db")
 	dst := filepath.Join(t.TempDir(), "dest.db")
