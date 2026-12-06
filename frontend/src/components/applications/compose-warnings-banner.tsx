@@ -17,8 +17,6 @@ function getApplicationWarningMessage(warning: ApplicationWarning): string | nul
 			return m.applicationWarningMissingRestart({ service: warning.service ?? "" });
 		case "database_without_volume":
 			return m.applicationWarningDatabaseWithoutVolume({ service: warning.service ?? "" });
-		case "floating_image_reference":
-			return m.applicationWarningFloatingImage({ service: warning.service ?? "" });
 		case "privileged_container":
 			return m.applicationWarningPrivilegedContainer({ service: warning.service ?? "" });
 		case "host_network":

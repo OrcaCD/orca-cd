@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey, hkdfSync, sign } from "node:crypto";
+import { createHmac, hkdfSync } from "node:crypto";
 import { decodeJwt, SignJWT, UnsecuredJWT } from "jose";
 import { ADMIN_EMAIL, ADMIN_NAME, APP_URL } from "../const.ts";
 
@@ -7,18 +7,8 @@ export const AUTH_COOKIE = "orcacd_auth";
 // Must match APP_SECRET in docker-compose.e2e.yml
 const APP_SECRET = "supersecretkey_minimum_32_characters";
 
-// PKCS#8 prefix for an Ed25519 private key, followed by the 32 byte seed
-const ED25519_PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
-
 function deriveSigningKey(secret: string) {
-	return createPrivateKey({
-		key: Buffer.concat([
-			ED25519_PKCS8_PREFIX,
-			Buffer.from(hkdfSync("sha256", secret, Buffer.alloc(0), "JWT_SIGNING_KEY", 32)),
-		]),
-		format: "der",
-		type: "pkcs8",
-	});
+	return Buffer.from(hkdfSync("sha512", secret, Buffer.alloc(0), "JWT_HMAC_KEY", 64));
 }
 
 const hubKey = deriveSigningKey(APP_SECRET);
@@ -56,25 +46,24 @@ export function userClaims({ subject, expiresIn = 3600, role = "admin" }: TokenO
 /** Signs a user token the same way the hub does */
 export function signUserToken(options: TokenOptions) {
 	return new SignJWT(userClaims(options))
-		.setProtectedHeader({ alg: "EdDSA", typ: "JWT" })
+		.setProtectedHeader({ alg: "HS512", typ: "JWT" })
 		.sign(deriveSigningKey(options.secret ?? APP_SECRET));
 }
 
 /** Signs arbitrary claims with the hub's key and an arbitrary header */
-export function forgeToken(claims: Claims, header: Claims = { alg: "EdDSA", typ: "JWT" }) {
+export function forgeToken(claims: Claims, header: Claims = { alg: "HS512", typ: "JWT" }) {
 	return forgeRawPayload(JSON.stringify(claims), header);
 }
 
 /** Signs a payload that does not have to be a JSON object with the hub's key */
-export function forgeRawPayload(payload: string, header: Claims = { alg: "EdDSA", typ: "JWT" }) {
+export function forgeRawPayload(payload: string, header: Claims = { alg: "HS512", typ: "JWT" }) {
 	const signingInput = `${base64url(JSON.stringify(header))}.${base64url(payload)}`;
-	return `${signingInput}.${base64url(sign(null, Buffer.from(signingInput), hubKey))}`;
+	return `${signingInput}.${base64url(createHmac("sha512", hubKey).update(signingInput).digest())}`;
 }
 
-/** Algorithm confusion: an HS256 token that uses the hub's public key as the HMAC secret */
-export function hmacTokenWithPublicKey(claims: Claims) {
-	const publicKey = createPublicKey(hubKey).export({ format: "der", type: "spki" }).subarray(-32);
-	return new SignJWT(claims).setProtectedHeader({ alg: "HS256", typ: "JWT" }).sign(publicKey);
+/** Algorithm downgrade: a correctly signed token that uses a weaker HMAC than the hub expects */
+export function downgradedHmacToken(claims: Claims, alg: "HS256" | "HS384") {
+	return new SignJWT(claims).setProtectedHeader({ alg, typ: "JWT" }).sign(hubKey);
 }
 
 /** Replaces claims of a token without re-signing it */
