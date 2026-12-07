@@ -1,5 +1,7 @@
 import { fetcher } from "./api";
 
+export const AGENT_LOGS_CAPABILITY = "agent-logs";
+
 export enum AgentStatus {
 	Offline = "offline",
 	Online = "online",
@@ -23,6 +25,7 @@ export interface Agent {
 	version?: string | null;
 	dockerVersion?: string | null;
 	versionStatus: AgentVersionStatus;
+	capabilities?: string[];
 	allowedIps: string[];
 	lastIp?: string | null;
 	createdAt: string;
@@ -44,6 +47,10 @@ export interface UpdateAgentRequest {
 	name: string;
 	icon: string;
 	allowedIps?: string[];
+}
+
+export function hasAgentLogsCapability(agent: Pick<Agent, "capabilities">): boolean {
+	return agent.capabilities?.includes(AGENT_LOGS_CAPABILITY) ?? false;
 }
 
 export function createAgent(data: CreateAgentRequest): Promise<AgentWithTokenResponse> {

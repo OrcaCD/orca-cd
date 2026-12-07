@@ -3,6 +3,7 @@ import { APP_URL, HUB_WS_URL } from "./const.ts";
 import { api } from "./helpers/api.ts";
 import { gotoApp } from "./helpers/navigation.ts";
 import { newAuthenticatedContext } from "./helpers/setup.ts";
+import { cleanup, createActiveUser } from "./helpers/users.ts";
 import {
 	agentHealthcheck,
 	agentLogs,
@@ -340,7 +341,115 @@ test.describe("Agent resilience", () => {
 		removeDuplicateAgent();
 		expect(await agentStatus(page)).toBe("online");
 	});
+});
 
+test.describe("Agent details and logs", () => {
+	test("opens from both Agents views and streams live logs from the agent container", async ({
+		page,
+	}) => {
+		await expect.poll(() => agentStatus(page), { timeout: 30_000 }).toBe("online");
+		await openAgentCard(page);
+
+		await page.getByRole("link", { name: AGENT_NAME }).click();
+		await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+		await expect(page.getByRole("heading", { name: AGENT_NAME })).toBeVisible();
+
+		const logs = page.getByRole("log", { name: "Logs" });
+		await expect(logs).toContainText("connected to hub", { timeout: 30_000 });
+
+		const filter = page.getByRole("searchbox", { name: "Filter logs" });
+		await filter.fill("connected to hub");
+		await expect(logs).toContainText("connected to hub");
+		await filter.press("Escape");
+
+		// Navigate back and open the same agent from the table view
+		await gotoApp(page, "/agents");
+		const layoutToggle = page.locator("[data-slot='toggle-group-item']");
+		await layoutToggle.nth(1).click();
+		const row = page.getByRole("row", { name: new RegExp(AGENT_NAME) });
+		await expect(row).toBeVisible();
+		await row.getByRole("link", { name: AGENT_NAME }).click();
+		await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+		await expect(logs).toContainText("connected to hub", { timeout: 30_000 });
+
+		// Restore grid layout for subsequent tests
+		await gotoApp(page, "/agents");
+		await layoutToggle.nth(0).click();
+	});
+
+	test("requires the agent:inspect permission to stream logs", async ({ page, browser }) => {
+		const user = await createActiveUser(page, browser);
+		const logRequests: string[] = [];
+		user.page.on("request", (request) => {
+			if (request.url().includes(`/agents/${agentId}/logs/stream`)) {
+				logRequests.push(request.url());
+			}
+		});
+
+		try {
+			await gotoApp(user.page, `/agents/${agentId}`);
+			await expect(user.page.getByRole("heading", { name: AGENT_NAME })).toBeVisible();
+			await expect(
+				user.page.getByText("You don't have permission to view the logs of this agent"),
+			).toBeVisible();
+			expect(logRequests).toEqual([]);
+		} finally {
+			await cleanup(page);
+		}
+	});
+
+	test("explains offline, outdated, and unreadable log states", async ({ page }) => {
+		const baseAgent = {
+			id: agentId,
+			icon: "server",
+			name: AGENT_NAME,
+			status: "online",
+			appsCount: 0,
+			lastSeen: new Date().toISOString(),
+			version: "v0.10.0",
+			dockerVersion: "28.3.2",
+			versionStatus: "upToDate",
+			capabilities: ["container-monitoring", "agent-logs"],
+			allowedIps: [],
+			lastIp: "127.0.0.1",
+			createdAt: new Date().toISOString(),
+			updatedAt: new Date().toISOString(),
+		};
+
+		// Offline: points the operator to the Docker host
+		await page.route(`**/api/v1/agents/${agentId}`, (route) =>
+			route.fulfill({ json: { ...baseAgent, status: "offline", capabilities: [] } }),
+		);
+		await page.goto(`/agents/${agentId}`);
+		await expect(page.getByText("Agent is offline")).toBeVisible();
+		await expect(page.getByText("Docker host", { exact: false })).toBeVisible();
+
+		// Outdated: connected without the agent-logs capability
+		await page.unroute(`**/api/v1/agents/${agentId}`);
+		await page.route(`**/api/v1/agents/${agentId}`, (route) =>
+			route.fulfill({
+				json: { ...baseAgent, status: "online", capabilities: ["container-monitoring"] },
+			}),
+		);
+		await page.goto(`/agents/${agentId}`);
+		await expect(page.getByText("Agent update required")).toBeVisible();
+
+		// Unreadable: connected with capability, but stream open fails with 502
+		await page.unroute(`**/api/v1/agents/${agentId}`);
+		await page.route(`**/api/v1/agents/${agentId}`, (route) => route.fulfill({ json: baseAgent }));
+		await page.route(`**/api/v1/agents/${agentId}/logs/stream*`, (route) =>
+			route.fulfill({
+				status: 502,
+				json: { error: "Agent is not running in a Docker container" },
+			}),
+		);
+		await page.goto(`/agents/${agentId}`);
+		await expect(page.getByText("Agent logs unavailable")).toBeVisible();
+		await expect(page.getByText("Agent is not running in a Docker container")).toBeVisible();
+	});
+});
+
+test.describe("Agent deletion", () => {
 	test("agent stops when it is deleted in the UI", async ({ page }) => {
 		await expect.poll(() => agentStatus(page), { timeout: 30_000 }).toBe("online");
 		await openAgentCard(page);
