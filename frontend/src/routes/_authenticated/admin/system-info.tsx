@@ -377,7 +377,7 @@ function SystemInfoPage() {
 								</SettingRow>
 							</SettingsSection>
 
-							<SettingsSection title={m.diagnostics()} icon={ScrollText}>
+							<SettingsSection title={m.logging()} icon={ScrollText}>
 								<SettingRow label={m.logLevel()} envVar="LOG_LEVEL">
 									<LogLevelScale level={data.logLevel} />
 								</SettingRow>
