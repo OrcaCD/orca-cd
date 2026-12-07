@@ -60,12 +60,15 @@ message KeyExchangeInit {
   bytes mlkem_encapsulation_key = 1;
   bytes x25519_public_key = 2;
   bytes hub_signature = 3;
+  bytes hub_mldsa_signature = 4;
+  bytes hub_mldsa_public_key = 5;
 }
 
 message KeyExchangeResponse {
   bytes mlkem_ciphertext = 1;
   bytes agent_x25519_public_key = 2;
   bytes agent_signature = 3;
+  bytes agent_mldsa_signature = 4;
 }
 
 message EncryptedPayload {

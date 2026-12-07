@@ -3,6 +3,7 @@ package websocket
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -111,6 +112,13 @@ func WsHandler(h *Hub, log *zerolog.Logger) gin.HandlerFunc {
 			return
 		}
 
+		agentMLDSAPubKey, err := decodeAgentMLDSAPublicKey(agent.SigningMLDSAPublicKey)
+		if err != nil {
+			log.Error().Err(err).Str("agent_id", claims.Subject).Msg("Invalid agent ML-DSA public key, re-issue the agent token")
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+
 		conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 		if err != nil {
 			log.Error().Err(err).Msg("Upgrade error")
@@ -119,7 +127,7 @@ func WsHandler(h *Hub, log *zerolog.Logger) gin.HandlerFunc {
 
 		conn.SetReadLimit(20 << 20) // 20MB max message size to prevent DoS with large messages
 
-		session, err := performHandshake(conn, claims.Subject, agentSigningPubKey, log)
+		session, err := performHandshake(conn, claims.Subject, agentSigningPubKey, agentMLDSAPubKey, log)
 		if err != nil {
 			seclog.Warn(c, seclog.AgentAuthFailed, "reason", "handshake_failed", "agent_id", claims.Subject)
 			log.Error().Err(err).Str("agent_id", claims.Subject).Msg("Handshake failed")
@@ -646,13 +654,28 @@ func decodeAgentSigningPublicKey(encoded string) (ed25519.PublicKey, error) {
 	return ed25519.PublicKey(decoded), nil
 }
 
-func performHandshake(conn WSConn, agentID string, agentSigningPubKey ed25519.PublicKey, log *zerolog.Logger) (*wscrypto.Session, error) {
+func decodeAgentMLDSAPublicKey(encoded string) (*mldsa.PublicKey, error) {
+	decoded, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("decode agent ML-DSA public key: %w", err)
+	}
+	publicKey, err := mldsa.NewPublicKey(mldsa.MLDSA65(), decoded)
+	if err != nil {
+		return nil, fmt.Errorf("parse agent ML-DSA public key: %w", err)
+	}
+	return publicKey, nil
+}
+
+func performHandshake(conn WSConn, agentID string, agentSigningPubKey ed25519.PublicKey, agentMLDSAPubKey *mldsa.PublicKey, log *zerolog.Logger) (*wscrypto.Session, error) {
 	hubKeys, err := wscrypto.GenerateHubKeys()
 	if err != nil {
 		return nil, err
 	}
 
-	sig := auth.SignHandshake(wscrypto.HandshakeSignaturePayload(hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, agentID))
+	sig, mldsaSig, err := auth.SignHandshake(wscrypto.HandshakeSignaturePayload(hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, agentID))
+	if err != nil {
+		return nil, err
+	}
 
 	init := &messages.ServerMessage{
 		Payload: &messages.ServerMessage_KeyExchangeInit{
@@ -660,6 +683,8 @@ func performHandshake(conn WSConn, agentID string, agentSigningPubKey ed25519.Pu
 				MlkemEncapsulationKey: hubKeys.MLKEMEncapKey,
 				X25519PublicKey:       hubKeys.X25519PublicKey,
 				HubSignature:          sig,
+				HubMldsaSignature:     mldsaSig,
+				HubMldsaPublicKey:     auth.HandshakeMLDSAPublicKey(),
 			},
 		},
 	}
@@ -691,9 +716,12 @@ func performHandshake(conn WSConn, agentID string, agentSigningPubKey ed25519.Pu
 		return nil, fmt.Errorf("expected KeyExchangeResponse, got %T", clientMsg.Payload)
 	}
 
-	responsePayload := wscrypto.AgentResponseSignaturePayload(resp.KeyExchangeResponse.MlkemCiphertext, resp.KeyExchangeResponse.AgentX25519PublicKey, agentID)
+	responsePayload := wscrypto.AgentResponseSignaturePayload(hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, resp.KeyExchangeResponse.MlkemCiphertext, resp.KeyExchangeResponse.AgentX25519PublicKey, agentID)
 	if !ed25519.Verify(agentSigningPubKey, responsePayload, resp.KeyExchangeResponse.AgentSignature) {
 		return nil, errors.New("agent signature verification failed: agent identity not confirmed")
+	}
+	if err := mldsa.Verify(agentMLDSAPubKey, responsePayload, resp.KeyExchangeResponse.AgentMldsaSignature, nil); err != nil {
+		return nil, fmt.Errorf("agent ML-DSA signature verification failed: agent identity not confirmed: %w", err)
 	}
 
 	sessionKey, err := wscrypto.HubDeriveSessionKey(hubKeys, resp.KeyExchangeResponse.MlkemCiphertext, resp.KeyExchangeResponse.AgentX25519PublicKey, agentID)

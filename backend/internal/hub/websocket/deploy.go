@@ -151,7 +151,7 @@ func storeComposeWarnings(ctx context.Context, agentID string, app *models.Appli
 
 	warnings := make([]composewarnings.Warning, 0, len(result.Warnings))
 	for _, warning := range result.Warnings {
-		if warning == nil {
+		if warning == nil || !composewarnings.IsKnownCode(warning.Code) {
 			continue
 		}
 		warnings = append(warnings, composewarnings.Warning{

@@ -956,6 +956,8 @@ type KeyExchangeInit struct {
 	MlkemEncapsulationKey []byte                 `protobuf:"bytes,1,opt,name=mlkem_encapsulation_key,json=mlkemEncapsulationKey,proto3" json:"mlkem_encapsulation_key,omitempty"`
 	X25519PublicKey       []byte                 `protobuf:"bytes,2,opt,name=x25519_public_key,json=x25519PublicKey,proto3" json:"x25519_public_key,omitempty"`
 	HubSignature          []byte                 `protobuf:"bytes,3,opt,name=hub_signature,json=hubSignature,proto3" json:"hub_signature,omitempty"`
+	HubMldsaSignature     []byte                 `protobuf:"bytes,4,opt,name=hub_mldsa_signature,json=hubMldsaSignature,proto3" json:"hub_mldsa_signature,omitempty"`
+	HubMldsaPublicKey     []byte                 `protobuf:"bytes,5,opt,name=hub_mldsa_public_key,json=hubMldsaPublicKey,proto3" json:"hub_mldsa_public_key,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -1011,11 +1013,26 @@ func (x *KeyExchangeInit) GetHubSignature() []byte {
 	return nil
 }
 
+func (x *KeyExchangeInit) GetHubMldsaSignature() []byte {
+	if x != nil {
+		return x.HubMldsaSignature
+	}
+	return nil
+}
+
+func (x *KeyExchangeInit) GetHubMldsaPublicKey() []byte {
+	if x != nil {
+		return x.HubMldsaPublicKey
+	}
+	return nil
+}
+
 type KeyExchangeResponse struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	MlkemCiphertext      []byte                 `protobuf:"bytes,1,opt,name=mlkem_ciphertext,json=mlkemCiphertext,proto3" json:"mlkem_ciphertext,omitempty"`
 	AgentX25519PublicKey []byte                 `protobuf:"bytes,2,opt,name=agent_x25519_public_key,json=agentX25519PublicKey,proto3" json:"agent_x25519_public_key,omitempty"`
 	AgentSignature       []byte                 `protobuf:"bytes,3,opt,name=agent_signature,json=agentSignature,proto3" json:"agent_signature,omitempty"`
+	AgentMldsaSignature  []byte                 `protobuf:"bytes,4,opt,name=agent_mldsa_signature,json=agentMldsaSignature,proto3" json:"agent_mldsa_signature,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -1067,6 +1084,13 @@ func (x *KeyExchangeResponse) GetAgentX25519PublicKey() []byte {
 func (x *KeyExchangeResponse) GetAgentSignature() []byte {
 	if x != nil {
 		return x.AgentSignature
+	}
+	return nil
+}
+
+func (x *KeyExchangeResponse) GetAgentMldsaSignature() []byte {
+	if x != nil {
+		return x.AgentMldsaSignature
 	}
 	return nil
 }
@@ -4397,15 +4421,18 @@ const file_messages_proto_rawDesc = "" +
 	"\vPingRequest\x12\x1c\n" +
 	"\ttimestamp\x18\x01 \x01(\x03R\ttimestamp\",\n" +
 	"\fPongResponse\x12\x1c\n" +
-	"\ttimestamp\x18\x01 \x01(\x03R\ttimestamp\"\x9a\x01\n" +
+	"\ttimestamp\x18\x01 \x01(\x03R\ttimestamp\"\xfb\x01\n" +
 	"\x0fKeyExchangeInit\x126\n" +
 	"\x17mlkem_encapsulation_key\x18\x01 \x01(\fR\x15mlkemEncapsulationKey\x12*\n" +
 	"\x11x25519_public_key\x18\x02 \x01(\fR\x0fx25519PublicKey\x12#\n" +
-	"\rhub_signature\x18\x03 \x01(\fR\fhubSignature\"\xa0\x01\n" +
+	"\rhub_signature\x18\x03 \x01(\fR\fhubSignature\x12.\n" +
+	"\x13hub_mldsa_signature\x18\x04 \x01(\fR\x11hubMldsaSignature\x12/\n" +
+	"\x14hub_mldsa_public_key\x18\x05 \x01(\fR\x11hubMldsaPublicKey\"\xd4\x01\n" +
 	"\x13KeyExchangeResponse\x12)\n" +
 	"\x10mlkem_ciphertext\x18\x01 \x01(\fR\x0fmlkemCiphertext\x125\n" +
 	"\x17agent_x25519_public_key\x18\x02 \x01(\fR\x14agentX25519PublicKey\x12'\n" +
-	"\x0fagent_signature\x18\x03 \x01(\fR\x0eagentSignature\"H\n" +
+	"\x0fagent_signature\x18\x03 \x01(\fR\x0eagentSignature\x122\n" +
+	"\x15agent_mldsa_signature\x18\x04 \x01(\fR\x13agentMldsaSignature\"H\n" +
 	"\x10EncryptedPayload\x12\x14\n" +
 	"\x05nonce\x18\x01 \x01(\fR\x05nonce\x12\x1e\n" +
 	"\n" +

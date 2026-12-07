@@ -283,8 +283,9 @@ var CreateAgentHandler = restapi.Handler(huma.Operation{
 		authToken = token
 
 		if _, err := gorm.G[models.Agent](tx).Where("id = ?", agent.Id).Updates(ctx, models.Agent{
-			KeyId:            agent.KeyId,
-			SigningPublicKey: agent.SigningPublicKey,
+			KeyId:                 agent.KeyId,
+			SigningPublicKey:      agent.SigningPublicKey,
+			SigningMLDSAPublicKey: agent.SigningMLDSAPublicKey,
 		}); err != nil {
 			return err
 		}
@@ -403,8 +404,9 @@ var RotateAgentTokenHandler = restapi.Handler(huma.Operation{
 	}
 
 	if _, err := gorm.G[models.Agent](db.DB).Where("id = ?", agent.Id).Updates(ctx, models.Agent{
-		KeyId:            agent.KeyId,
-		SigningPublicKey: agent.SigningPublicKey,
+		KeyId:                 agent.KeyId,
+		SigningPublicKey:      agent.SigningPublicKey,
+		SigningMLDSAPublicKey: agent.SigningMLDSAPublicKey,
 	}); err != nil {
 		return nil, internalError()
 	}

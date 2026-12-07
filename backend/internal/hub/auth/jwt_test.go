@@ -2,7 +2,10 @@ package auth
 
 import (
 	"crypto/ed25519"
+	"crypto/hkdf"
+	"crypto/mldsa"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"testing"
 	"time"
@@ -121,8 +124,8 @@ func TestValidateUserToken_Expired(t *testing.T) {
 		IssuedAt:  jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(now.Add(-1 * time.Hour)),
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
-	tokenStr, err := token.SignedString(privateKey)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
+	tokenStr, err := token.SignedString(jwtKey)
 	if err != nil {
 		t.Fatalf("failed to create expired token: %v", err)
 	}
@@ -144,8 +147,8 @@ func TestValidateUserToken_WrongIssuer(t *testing.T) {
 		NotBefore: jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
-	tokenStr, err := token.SignedString(privateKey)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
+	tokenStr, err := token.SignedString(jwtKey)
 	if err != nil {
 		t.Fatalf("failed to create token: %v", err)
 	}
@@ -169,8 +172,8 @@ func TestValidateUserToken_MissingSubject(t *testing.T) {
 			// Subject intentionally omitted
 		},
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
-	tokenStr, err := token.SignedString(privateKey)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
+	tokenStr, err := token.SignedString(jwtKey)
 	if err != nil {
 		t.Fatalf("failed to create token: %v", err)
 	}
@@ -184,8 +187,8 @@ func TestValidateUserToken_MissingSubject(t *testing.T) {
 func TestValidateUserToken_WrongSigningKey(t *testing.T) {
 	initAll(t)
 
-	_, wrongKey, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
+	wrongKey := make([]byte, jwtKeySize)
+	if _, err := rand.Read(wrongKey); err != nil {
 		t.Fatalf("failed to generate key: %v", err)
 	}
 
@@ -193,7 +196,7 @@ func TestValidateUserToken_WrongSigningKey(t *testing.T) {
 		IssuedAt:  jwt.NewNumericDate(time.Now()),
 		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
 	tokenStr, err := token.SignedString(wrongKey)
 	if err != nil {
 		t.Fatalf("failed to create token: %v", err)
@@ -227,7 +230,7 @@ func TestGenerateAndValidateAgentToken(t *testing.T) {
 		t.Fatal("GenerateAgentToken() expected to set SigningPublicKey")
 	}
 
-	tokenStr, signingKey, err := agenttoken.Decode(compoundToken)
+	tokenStr, signingKey, mldsaKey, err := agenttoken.Decode(compoundToken)
 	if err != nil {
 		t.Fatalf("agenttoken.Decode() error: %v", err)
 	}
@@ -237,6 +240,9 @@ func TestGenerateAndValidateAgentToken(t *testing.T) {
 	}
 	if !signingKey.Public().(ed25519.PublicKey).Equal(ed25519.PublicKey(signingPubBytes)) {
 		t.Error("signing key encoded into the token does not match agent.SigningPublicKey")
+	}
+	if agent.SigningMLDSAPublicKey != base64.StdEncoding.EncodeToString(mldsaKey.PublicKey().Bytes()) {
+		t.Error("ML-DSA key encoded into the token does not match agent.SigningMLDSAPublicKey")
 	}
 
 	claims, err := ValidateAgentToken(tokenStr)
@@ -278,7 +284,7 @@ func TestSignHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateAgentToken() error: %v", err)
 	}
-	tokenStr, _, err := agenttoken.Decode(compoundToken)
+	tokenStr, _, _, err := agenttoken.Decode(compoundToken)
 	if err != nil {
 		t.Fatalf("agenttoken.Decode() error: %v", err)
 	}
@@ -293,12 +299,26 @@ func TestSignHandshake(t *testing.T) {
 	pubKey := ed25519.PublicKey(pubKeyBytes)
 
 	payload := []byte("test-handshake-payload")
-	sig := SignHandshake(payload)
+	sig, mldsaSig, err := SignHandshake(payload)
+	if err != nil {
+		t.Fatalf("SignHandshake() error: %v", err)
+	}
 	if len(sig) != ed25519.SignatureSize {
 		t.Errorf("signature length = %d, want %d", len(sig), ed25519.SignatureSize)
 	}
 	if !ed25519.Verify(pubKey, payload, sig) {
 		t.Error("SignHandshake produced a signature that does not verify with the token's hub_pubkey")
+	}
+	keyHash := sha256.Sum256(HandshakeMLDSAPublicKey())
+	if claims.HubMLDSAPublicKeyHash != base64.StdEncoding.EncodeToString(keyHash[:]) {
+		t.Error("token hub_mldsa_pubkey_sha256 does not match the hub ML-DSA public key")
+	}
+	mldsaPubKey, err := mldsa.NewPublicKey(mldsa.MLDSA65(), HandshakeMLDSAPublicKey())
+	if err != nil {
+		t.Fatalf("NewPublicKey: %v", err)
+	}
+	if err := mldsa.Verify(mldsaPubKey, payload, mldsaSig, nil); err != nil {
+		t.Errorf("SignHandshake produced an invalid ML-DSA signature: %v", err)
 	}
 }
 
@@ -317,7 +337,7 @@ func TestGenerateAndValidateAgentToken_SetsKeyIdWhenMissing(t *testing.T) {
 		t.Fatal("GenerateAgentToken() expected to set KeyId when missing")
 	}
 
-	tokenStr, _, err := agenttoken.Decode(compoundToken)
+	tokenStr, _, _, err := agenttoken.Decode(compoundToken)
 	if err != nil {
 		t.Fatalf("agenttoken.Decode() error: %v", err)
 	}
@@ -364,8 +384,8 @@ func TestValidateAgentToken_WrongIssuer(t *testing.T) {
 		Audience:  []string{"agent"},
 		KeyId:     "key-abc",
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
-	tokenStr, err := token.SignedString(privateKey)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
+	tokenStr, err := token.SignedString(jwtKey)
 	if err != nil {
 		t.Fatalf("failed to create token: %v", err)
 	}
@@ -390,8 +410,8 @@ func TestValidateAgentToken_MissingSubject(t *testing.T) {
 		},
 		KeyId: "key-abc",
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
-	tokenStr, err := token.SignedString(privateKey)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
+	tokenStr, err := token.SignedString(jwtKey)
 	if err != nil {
 		t.Fatalf("failed to create token: %v", err)
 	}
@@ -405,8 +425,8 @@ func TestValidateAgentToken_MissingSubject(t *testing.T) {
 func TestValidateAgentToken_WrongSigningKey(t *testing.T) {
 	initAll(t)
 
-	_, wrongKey, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
+	wrongKey := make([]byte, jwtKeySize)
+	if _, err := rand.Read(wrongKey); err != nil {
 		t.Fatalf("failed to generate key: %v", err)
 	}
 
@@ -419,7 +439,7 @@ func TestValidateAgentToken_WrongSigningKey(t *testing.T) {
 		Audience:  []string{"agent"},
 		KeyId:     "key-abc",
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS512, claims)
 	tokenStr, err := token.SignedString(wrongKey)
 	if err != nil {
 		t.Fatalf("failed to create token: %v", err)
@@ -443,6 +463,142 @@ func TestValidateAgentToken_WrongAudience(t *testing.T) {
 	_, err = ValidateAgentToken(tokenStr)
 	if err == nil {
 		t.Error("ValidateAgentToken() expected error when validating a user token")
+	}
+}
+
+func tokenAlg(t *testing.T, tokenStr string) string {
+	t.Helper()
+
+	token, _, err := jwt.NewParser().ParseUnverified(tokenStr, jwt.MapClaims{})
+	if err != nil {
+		t.Fatalf("ParseUnverified() error: %v", err)
+	}
+	alg, _ := token.Header["alg"].(string)
+	return alg
+}
+
+// legacyEdDSAKey is the key that signed tokens before the switch to HS512
+func legacyEdDSAKey(t *testing.T) ed25519.PrivateKey {
+	t.Helper()
+
+	seed, err := hkdf.Key(sha256.New, []byte(testSecret), nil, "JWT_SIGNING_KEY", ed25519.SeedSize)
+	if err != nil {
+		t.Fatalf("hkdf.Key() error: %v", err)
+	}
+	return ed25519.NewKeyFromSeed(seed)
+}
+
+func TestGenerateUserToken_UsesHS512(t *testing.T) {
+	initAll(t)
+
+	tokenStr, err := GenerateUserToken(&models.User{Id: "user-123"})
+	if err != nil {
+		t.Fatalf("GenerateUserToken() error: %v", err)
+	}
+
+	if alg := tokenAlg(t, tokenStr); alg != "HS512" {
+		t.Errorf("expected alg HS512, got %q", alg)
+	}
+}
+
+func TestGenerateAgentToken_UsesHS512(t *testing.T) {
+	initAll(t)
+
+	compoundToken, err := GenerateAgentToken(&models.Agent{Id: "agent-456"})
+	if err != nil {
+		t.Fatalf("GenerateAgentToken() error: %v", err)
+	}
+	tokenStr, _, _, err := agenttoken.Decode(compoundToken)
+	if err != nil {
+		t.Fatalf("agenttoken.Decode() error: %v", err)
+	}
+
+	if alg := tokenAlg(t, tokenStr); alg != "HS512" {
+		t.Errorf("expected alg HS512, got %q", alg)
+	}
+}
+
+func TestValidateUserToken_RejectsLegacyEdDSA(t *testing.T) {
+	initAll(t)
+
+	now := time.Now()
+	claims := UserClaims{
+		Issuer:    testURL,
+		Subject:   "user-123",
+		IssuedAt:  jwt.NewNumericDate(now),
+		NotBefore: jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
+		Audience:  []string{"user"},
+	}
+	tokenStr, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(legacyEdDSAKey(t))
+	if err != nil {
+		t.Fatalf("failed to create token: %v", err)
+	}
+
+	if _, err := ValidateUserToken(tokenStr); err == nil {
+		t.Error("ValidateUserToken() expected error for a legacy EdDSA token")
+	}
+}
+
+func TestValidateAgentToken_RejectsLegacyEdDSA(t *testing.T) {
+	initAll(t)
+
+	now := time.Now()
+	claims := AgentClaims{
+		Issuer:    testURL,
+		Subject:   "agent-456",
+		IssuedAt:  jwt.NewNumericDate(now),
+		NotBefore: jwt.NewNumericDate(now),
+		Audience:  []string{"agent"},
+		KeyId:     "key-abc",
+	}
+	tokenStr, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims).SignedString(legacyEdDSAKey(t))
+	if err != nil {
+		t.Fatalf("failed to create token: %v", err)
+	}
+
+	if _, err := ValidateAgentToken(tokenStr); err == nil {
+		t.Error("ValidateAgentToken() expected error for a legacy EdDSA token")
+	}
+}
+
+func TestValidateTokens_RejectOtherHMACAlgorithms(t *testing.T) {
+	initAll(t)
+
+	now := time.Now()
+	userClaims := UserClaims{
+		Issuer:    testURL,
+		Subject:   "user-123",
+		IssuedAt:  jwt.NewNumericDate(now),
+		NotBefore: jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
+		Audience:  []string{"user"},
+	}
+	agentClaims := AgentClaims{
+		Issuer:    testURL,
+		Subject:   "agent-456",
+		IssuedAt:  jwt.NewNumericDate(now),
+		NotBefore: jwt.NewNumericDate(now),
+		Audience:  []string{"agent"},
+		KeyId:     "key-abc",
+	}
+
+	for _, method := range []jwt.SigningMethod{jwt.SigningMethodHS256, jwt.SigningMethodHS384} {
+		userToken, err := jwt.NewWithClaims(method, userClaims).SignedString(jwtKey)
+		if err != nil {
+			t.Fatalf("failed to create %s user token: %v", method.Alg(), err)
+		}
+		if _, err := ValidateUserToken(userToken); err == nil {
+			t.Errorf("ValidateUserToken() expected error for %s", method.Alg())
+		}
+
+		agentToken, err := jwt.NewWithClaims(method, agentClaims).SignedString(jwtKey)
+		if err != nil {
+			t.Fatalf("failed to create %s agent token: %v", method.Alg(), err)
+		}
+		if _, err := ValidateAgentToken(agentToken); err == nil {
+			t.Errorf("ValidateAgentToken() expected error for %s", method.Alg())
+		}
 	}
 }
 

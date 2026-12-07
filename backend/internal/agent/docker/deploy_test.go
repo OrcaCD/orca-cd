@@ -61,7 +61,6 @@ func TestDeploy_WritesComposeFileAndRunsComposeUp(t *testing.T) {
 	}
 	wantWarnings := []composewarnings.Warning{
 		{Code: "missing_restart_policy", Service: "app"},
-		{Code: "floating_image_reference", Service: "app"},
 	}
 	if !reflect.DeepEqual(warnings, wantWarnings) {
 		t.Fatalf("DeployWithWarnings() warnings = %#v, want %#v", warnings, wantWarnings)
@@ -155,6 +154,11 @@ func TestDeployWithWarningsRejectsInvalidOrUnsupportedComposeFiles(t *testing.T)
 			}
 			if !reflect.DeepEqual(warnings, []composewarnings.Warning{tt.wantWarning}) {
 				t.Fatalf("DeployWithWarnings() warnings = %#v, want %#v", warnings, tt.wantWarning)
+			}
+			for _, warning := range warnings {
+				if !composewarnings.IsKnownCode(warning.Code) {
+					t.Errorf("emitted warning code %q is not in composewarnings.IsKnownCode", warning.Code)
+				}
 			}
 			if _, err := os.Stat(filepath.Join(c.deploymentsDir, "billing")); !os.IsNotExist(err) {
 				t.Fatalf("expected rejected compose file not to create deployment directory, stat err = %v", err)
@@ -250,7 +254,6 @@ func TestDeployWithWarnings_TranslateBindMountSourcesError(t *testing.T) {
 	requireErrorContains(t, err, "translate bind mount sources: host deployments directory")
 	if !reflect.DeepEqual(warnings, []composewarnings.Warning{
 		{Code: "missing_restart_policy", Service: "app"},
-		{Code: "floating_image_reference", Service: "app"},
 	}) {
 		t.Fatalf("DeployWithWarnings() warnings = %#v", warnings)
 	}
