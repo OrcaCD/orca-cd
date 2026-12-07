@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-	Activity,
 	AlertTriangle,
 	CircleArrowUp,
 	Clock,
@@ -212,8 +211,7 @@ function AgentDetailsPage() {
 			) : isLoading || !agent ? (
 				<div className="flex flex-col gap-6">
 					<Skeleton className="h-10 w-64" />
-					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-						<Skeleton className="h-24" />
+					<div className="grid gap-4 sm:grid-cols-3">
 						<Skeleton className="h-24" />
 						<Skeleton className="h-24" />
 						<Skeleton className="h-24" />
@@ -230,11 +228,7 @@ function AgentDetailsPage() {
 						<AgentStatusBadge status={agent.status} />
 					</div>
 
-					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-						<SummaryCard icon={<Activity className="size-4" />} label={m.columnStatus()}>
-							<AgentStatusBadge status={agent.status} />
-						</SummaryCard>
-
+					<div className="grid gap-4 sm:grid-cols-3">
 						<SummaryCard icon={<Clock className="size-4" />} label={m.columnLastSeen()}>
 							<span className="text-sm font-medium">
 								<RelativeTime value={agent.lastSeen} fallback={m.applicationsAgentsNeverSeen()} />
