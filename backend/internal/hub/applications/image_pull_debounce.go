@@ -57,16 +57,22 @@ func (p *pendingImagePull) add(source models.ApplicationEventSource, image strin
 	}
 }
 
+type ImagePullDebouncerStats struct {
+	Pending   int
+	Coalesced int64
+}
+
 // ImagePullDebouncer collapses bursts of image update triggers for the same
 // application into one pull, so one push yields one history entry and one notification.
 type ImagePullDebouncer struct {
-	mu       sync.Mutex
-	wg       sync.WaitGroup // tracks in-flight dispatches
-	log      *zerolog.Logger
-	window   time.Duration
-	maxDelay time.Duration
-	pending  map[string]*pendingImagePull
-	stopped  bool
+	mu        sync.Mutex
+	wg        sync.WaitGroup // tracks in-flight dispatches
+	log       *zerolog.Logger
+	window    time.Duration
+	maxDelay  time.Duration
+	pending   map[string]*pendingImagePull
+	coalesced int64
+	stopped   bool
 }
 
 func NewImagePullDebouncer(log *zerolog.Logger) *ImagePullDebouncer {
@@ -115,14 +121,19 @@ func (d *ImagePullDebouncer) Schedule(appID string, source models.ApplicationEve
 		pending = &pendingImagePull{deadline: now.Add(d.maxDelay)}
 	case !now.Before(pending.deadline):
 		// Hard cap elapsed; the queued pull is already on its way out.
-		if !pending.covers(image) {
+		if pending.covers(image) {
+			d.coalesced++
+		} else {
 			if pending.next == nil {
 				pending.next = &pendingImagePull{}
+			} else {
+				d.coalesced++
 			}
 			pending.next.add(source, image)
 		}
 		return
 	default:
+		d.coalesced++
 		pending.timer.Stop()
 		pending = &pendingImagePull{deadline: pending.deadline, source: pending.source, images: pending.images, unrestricted: pending.unrestricted}
 	}
@@ -137,6 +148,18 @@ func (d *ImagePullDebouncer) queue(appID string, pending *pendingImagePull, now 
 	d.pending[appID] = pending
 
 	d.log.Debug().Str("applicationId", appID).Dur("delay", delay).Msg("image pull scheduled")
+}
+
+func (d *ImagePullDebouncer) Stats() ImagePullDebouncerStats {
+	if d == nil {
+		return ImagePullDebouncerStats{}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return ImagePullDebouncerStats{
+		Pending:   len(d.pending),
+		Coalesced: d.coalesced,
+	}
 }
 
 // Cancel drops a queued pull for appID, used when a pull is dispatched elsewhere.

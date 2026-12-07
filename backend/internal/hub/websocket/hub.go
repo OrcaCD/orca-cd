@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -22,12 +23,15 @@ import (
 // DefaultHub is the package-level Hub instance, set during server initialisation.
 var DefaultHub *Hub
 
+const capabilityReportGrace = 10 * time.Second
+
 type Client struct {
-	Id       string
-	conn     *websocket.Conn
-	Send     chan *messages.ServerMessage
-	session  *wscrypto.Session
-	remoteIP string
+	Id          string
+	conn        *websocket.Conn
+	Send        chan *messages.ServerMessage
+	session     *wscrypto.Session
+	remoteIP    string
+	connectedAt time.Time
 
 	closeOnce sync.Once
 	closing   atomic.Bool
@@ -82,6 +86,20 @@ func (c *Client) Close() {
 	})
 }
 
+type HubStats struct {
+	ConnectedAgents          int
+	LogStreams               int
+	StatsStreams             int
+	MaxStreamsPerAgent       int
+	BusiestAgentStreams      int
+	PendingDeletes           int
+	PendingEnvLists          int
+	PendingEnvUpdates        int
+	PendingContainerLists    int
+	PendingContainerInspects int
+	DroppedMessages          int64
+}
+
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[string]*Client
@@ -100,7 +118,8 @@ type Hub struct {
 	streamMu sync.Mutex
 	streams  map[string]*streamEntry
 
-	presence *agentPresenceNotifier
+	presence        *agentPresenceNotifier
+	droppedMessages atomic.Int64
 }
 
 func NewHub(log *zerolog.Logger) *Hub {
@@ -122,6 +141,82 @@ func NewHub(log *zerolog.Logger) *Hub {
 	}
 }
 
+// Stats returns a point-in-time snapshot of active WebSocket connections,
+// multiplexed streams, pending RPC requests, and dropped outbound messages.
+func (h *Hub) Stats() HubStats {
+	stats := HubStats{
+		MaxStreamsPerAgent: maxStreamsPerAgent,
+	}
+	if h == nil {
+		return stats
+	}
+
+	h.mu.RLock()
+	for _, c := range h.clients {
+		if !c.closing.Load() {
+			stats.ConnectedAgents++
+		}
+	}
+	h.mu.RUnlock()
+
+	h.streamMu.Lock()
+	perAgent := make(map[string]int)
+	for _, entry := range h.streams {
+		switch entry.kind {
+		case streamKindLogs:
+			stats.LogStreams++
+		case streamKindStats:
+			stats.StatsStreams++
+		}
+		perAgent[entry.agentID]++
+		if perAgent[entry.agentID] > stats.BusiestAgentStreams {
+			stats.BusiestAgentStreams = perAgent[entry.agentID]
+		}
+	}
+	h.streamMu.Unlock()
+
+	h.deleteMu.Lock()
+	stats.PendingDeletes = len(h.pendingDeletes)
+	h.deleteMu.Unlock()
+
+	h.requestMu.Lock()
+	stats.PendingEnvLists = len(h.pendingEnvLists)
+	stats.PendingEnvUpdates = len(h.pendingEnvUpdates)
+	stats.PendingContainerLists = len(h.pendingContainerLists)
+	stats.PendingContainerInspects = len(h.pendingContainerInspects)
+	h.requestMu.Unlock()
+
+	stats.DroppedMessages = h.droppedMessages.Load()
+	return stats
+}
+
+// ConnectedAgentsMissingCapability returns sorted IDs of connected agents that
+// have not advertised the given capability. Newly connected agents that have not
+// sent AgentInfo yet are skipped for a short grace period to avoid false positives
+// during reconnects.
+func (h *Hub) ConnectedAgentsMissingCapability(capability string) []string {
+	if h == nil {
+		return nil
+	}
+	now := time.Now()
+	h.mu.RLock()
+	var missing []string
+	for id, c := range h.clients {
+		if c.closing.Load() {
+			continue
+		}
+		if c.capabilities.Load() == nil && now.Sub(c.connectedAt) < capabilityReportGrace {
+			continue
+		}
+		if !c.hasCapability(capability) {
+			missing = append(missing, id)
+		}
+	}
+	h.mu.RUnlock()
+	slices.Sort(missing)
+	return missing
+}
+
 // Shutdown prepares the hub for process exit. Connections dropping during
 // shutdown are not agent outages, so no offline notifications are sent for them.
 func (h *Hub) Shutdown() {
@@ -139,10 +234,11 @@ func (h *Hub) RegisterFrom(id string, conn *websocket.Conn, remoteIP string) (*C
 		return nil, fmt.Errorf("client Id %s already registered", id)
 	}
 	c := &Client{
-		Id:       id,
-		conn:     conn,
-		Send:     make(chan *messages.ServerMessage, 64),
-		remoteIP: remoteIP,
+		Id:          id,
+		conn:        conn,
+		Send:        make(chan *messages.ServerMessage, 64),
+		remoteIP:    remoteIP,
+		connectedAt: time.Now(),
 	}
 	h.clients[id] = c
 	h.log.Debug().Str("client", id).Msg("Client registered")
@@ -250,6 +346,7 @@ func (h *Hub) send(id string, msg *messages.ServerMessage, beforeSend func(*Clie
 	case c.Send <- msg:
 		return true
 	default:
+		h.droppedMessages.Add(1)
 		h.log.Warn().Str("client", id).Msg("Client send buffer full, dropping message")
 		return false
 	}
@@ -266,6 +363,7 @@ func (h *Hub) Broadcast(msg *messages.ServerMessage) {
 		select {
 		case c.Send <- msg:
 		default:
+			h.droppedMessages.Add(1)
 			h.log.Warn().Str("client", c.Id).Msg("Client send buffer full, dropping message")
 		}
 	}
