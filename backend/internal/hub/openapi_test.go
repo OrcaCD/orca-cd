@@ -33,6 +33,7 @@ var undocumentedRoutes = []string{
 	"GET /applications/{id}/containers/{containerId}/logs/stream",
 	"GET /applications/{id}/containers/{containerId}/logs/download",
 	"GET /applications/{id}/containers/{containerId}/stats/stream",
+	"GET /agents/{id}/logs/stream",
 	"GET /ws",
 	"GET /auth/oidc/{id}/authorize",
 	"GET /auth/oidc/{id}/callback",
