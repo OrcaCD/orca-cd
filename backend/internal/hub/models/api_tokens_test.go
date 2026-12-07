@@ -47,7 +47,7 @@ func TestIsValidAPITokenScope(t *testing.T) {
 		{"application:inspect", true},
 		{"repository:sync", true},
 		{"notification:read", true},
-		{"agent:inspect", false},
+		{"agent:inspect", true},
 		{"agent:deploy", false},
 		{"application:sync", false},
 		{"api_token:create", false},
