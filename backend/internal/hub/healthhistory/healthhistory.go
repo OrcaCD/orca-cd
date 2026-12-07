@@ -109,22 +109,78 @@ func Prune(ctx context.Context, now time.Time) (int, error) {
 		Delete(ctx)
 }
 
+type PrunerStatus struct {
+	IntervalSeconds  int64
+	RetentionSeconds int64
+	StartedAt        *time.Time
+	LastRunAt        *time.Time
+	LastPrunedRows   int64
+	LastError        string
+}
+
+var prunerTracker struct {
+	mu             sync.RWMutex
+	startedAt      *time.Time
+	lastRunAt      *time.Time
+	lastPrunedRows int64
+	lastError      string
+}
+
+// PrunerStats returns the last observed state of the periodic health history pruner.
+func PrunerStats() PrunerStatus {
+	prunerTracker.mu.RLock()
+	defer prunerTracker.mu.RUnlock()
+
+	var startedAt, lastRunAt *time.Time
+	if prunerTracker.startedAt != nil {
+		t := *prunerTracker.startedAt
+		startedAt = &t
+	}
+	if prunerTracker.lastRunAt != nil {
+		t := *prunerTracker.lastRunAt
+		lastRunAt = &t
+	}
+	return PrunerStatus{
+		IntervalSeconds:  int64(pruneInterval / time.Second),
+		RetentionSeconds: int64(Retention / time.Second),
+		StartedAt:        startedAt,
+		LastRunAt:        lastRunAt,
+		LastPrunedRows:   prunerTracker.lastPrunedRows,
+		LastError:        prunerTracker.lastError,
+	}
+}
+
 // StartPruner prunes the health history now and then once a day. The returned
 // stop function cancels a running prune and waits for the pruner to exit, so
 // the database can be closed afterwards.
 func StartPruner(log *zerolog.Logger) (stop func()) {
+	started := time.Now().UTC()
+	prunerTracker.mu.Lock()
+	prunerTracker.startedAt = &started
+	prunerTracker.mu.Unlock()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
 	prune := func() {
 		pruneCtx, cancelPrune := context.WithTimeout(ctx, time.Minute)
 		defer cancelPrune()
 		deleted, err := Prune(pruneCtx, time.Now())
+		finished := time.Now().UTC()
 		if err != nil {
 			if ctx.Err() == nil {
+				prunerTracker.mu.Lock()
+				prunerTracker.lastRunAt = &finished
+				prunerTracker.lastError = err.Error()
+				prunerTracker.mu.Unlock()
 				log.Error().Err(err).Msg("failed to prune application health history")
 			}
 			return
 		}
+		prunerTracker.mu.Lock()
+		prunerTracker.lastRunAt = &finished
+		prunerTracker.lastPrunedRows = int64(deleted)
+		prunerTracker.lastError = ""
+		prunerTracker.mu.Unlock()
 		if deleted > 0 {
 			log.Debug().Int("count", deleted).Msg("pruned application health history")
 		}

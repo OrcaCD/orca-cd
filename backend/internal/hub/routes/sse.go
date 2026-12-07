@@ -48,6 +48,29 @@ func releaseSSESlot(userID string) {
 	sseConns[userID]--
 }
 
+type sseConnectionSummary struct {
+	UniqueUsers   int
+	BusiestUser   int
+	MaxPerUser    int
+	ActiveStreams int
+}
+
+func sseConnectionStats() sseConnectionSummary {
+	sseConnsMu.Lock()
+	defer sseConnsMu.Unlock()
+	summary := sseConnectionSummary{
+		UniqueUsers: len(sseConns),
+		MaxPerUser:  maxSSEConnectionsPerUser,
+	}
+	for _, count := range sseConns {
+		summary.ActiveStreams += count
+		if count > summary.BusiestUser {
+			summary.BusiestUser = count
+		}
+	}
+	return summary
+}
+
 // sessionRevoked reports whether the user of a stream was deleted or their tokens were revoked.
 // Database errors keep the stream open, the next keep-alive checks again.
 func sessionRevoked(ctx context.Context, claims *auth.UserClaims) bool {

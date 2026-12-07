@@ -47,6 +47,15 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 		Commit:                 version.Commit,
 		BuildDate:              version.BuildDate,
 	})
+	routes.SetAdminDiagnosticsConfig(routes.AdminDiagnosticsConfig{
+		StartedAt:             cfg.StartedAt,
+		TrustedProxiesCount:   len(cfg.TrustedProxies),
+		AllowedIPsCount:       len(cfg.AllowedIPs),
+		SkipAgentVersionCheck: cfg.SkipAgentVersionCheck,
+		AllowDowngrade:        cfg.AllowDowngrade,
+		Version:               version.Version,
+		Commit:                version.Commit,
+	})
 	routes.SetRepositoriesConfig(cfg.AppURL)
 	routes.SetGitHubActionsConfig(cfg.AppURL)
 
@@ -227,6 +236,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 		admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireAdmin())
 		{
 			admin.GET("/system-info", routes.AdminSystemInfoHandler)
+			admin.GET("/diagnostics", routes.AdminDiagnosticsHandler)
 			admin.PUT("/settings/release-age", routes.AdminUpdateReleaseAgeSettingsHandler)
 
 			admin.GET("/audit-logs", routes.AdminListAuditLogsHandler)
