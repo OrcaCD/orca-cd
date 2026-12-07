@@ -255,8 +255,8 @@ func TestValidateMessageTemplateHandler(t *testing.T) {
 		{name: "syntax error", body: map[string]any{"resource": "applications", "messageTemplate": "{{.Message"}, wantCode: http.StatusBadRequest, wantErr: "invalid message template"},
 		{name: "unknown field", body: map[string]any{"resource": "agents", "messageTemplate": "{{.Secret}}"}, wantCode: http.StatusBadRequest, wantErr: "invalid message template"},
 		{name: "renders empty for the resource", body: map[string]any{"resource": "agents", "messageTemplate": "{{.Repository}}"}, wantCode: http.StatusBadRequest, wantErr: "renders an empty message"},
-		{name: "missing template", body: map[string]any{"resource": "agents"}, wantCode: http.StatusBadRequest, wantErr: "resource and messageTemplate are required"},
-		{name: "invalid resource", body: map[string]any{"resource": "users", "messageTemplate": "{{.Message}}"}, wantCode: http.StatusBadRequest, wantErr: "resource and messageTemplate are required"},
+		{name: "missing template", body: map[string]any{"resource": "agents"}, wantCode: http.StatusBadRequest, wantErr: "messageTemplate"},
+		{name: "invalid resource", body: map[string]any{"resource": "users", "messageTemplate": "{{.Message}}"}, wantCode: http.StatusBadRequest, wantErr: "body.resource"},
 	}
 
 	for _, tt := range tests {

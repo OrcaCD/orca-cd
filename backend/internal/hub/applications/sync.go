@@ -337,7 +337,12 @@ func failSyncJobWithError(application models.Application, message string, log *z
 		SyncStatus:    models.OutOfSync,
 		LastSyncError: &message,
 	}, log)
-	notifications.SendForApplication(application.Id, models.NotificationEventSyncFailed, "Error: sync failed for "+application.Name.String()+": "+message, log)
+	notifications.SendForApplication(application.Id, models.NotificationEventSyncFailed, notifications.MessageData{
+		Message:     "Error: sync failed for " + application.Name.String() + ": " + message,
+		Application: application.Name.String(),
+		Commit:      utils.ShortCommit(application.Commit),
+		Error:       message,
+	}, log)
 }
 
 func failSyncJob(application models.Application, log *zerolog.Logger) {

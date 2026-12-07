@@ -1494,6 +1494,10 @@
               "null"
             ]
           },
+          "messageTemplates": {
+            "$ref": "#/components/schemas/MessageTemplatesRequest",
+            "description": "A text/template per resource type. Leave a template out for the default text."
+          },
           "name": {
             "maxLength": 128,
             "minLength": 1,
@@ -2197,6 +2201,44 @@
         ],
         "type": "object"
       },
+      "MessageTemplatesRequest": {
+        "additionalProperties": true,
+        "properties": {
+          "agents": {
+            "description": "For agent events",
+            "type": "string"
+          },
+          "applications": {
+            "description": "For application events",
+            "type": "string"
+          },
+          "repositories": {
+            "description": "For repository events",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MessageTemplatesResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "agents": {
+            "type": "string"
+          },
+          "applications": {
+            "type": "string"
+          },
+          "repositories": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "applications",
+          "agents",
+          "repositories"
+        ],
+        "type": "object"
+      },
       "NotificationResponse": {
         "additionalProperties": true,
         "properties": {
@@ -2248,6 +2290,10 @@
           "id": {
             "type": "string"
           },
+          "messageTemplates": {
+            "$ref": "#/components/schemas/MessageTemplatesResponse",
+            "description": "Empty templates send the default text"
+          },
           "name": {
             "type": "string"
           },
@@ -2291,6 +2337,7 @@
           "applicationIds",
           "agentIds",
           "repositoryIds",
+          "messageTemplates",
           "createdAt",
           "updatedAt"
         ],
@@ -3527,6 +3574,19 @@
           "message": {
             "description": "The text to send. Leave it out for the default test message.",
             "type": "string"
+          },
+          "messageTemplate": {
+            "description": "Renders this template instead of the stored one, so it can be tried before saving",
+            "type": "string"
+          },
+          "resource": {
+            "description": "Renders the message template of this resource type with sample data",
+            "enum": [
+              "applications",
+              "agents",
+              "repositories"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -3703,6 +3763,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "messageTemplates": {
+            "$ref": "#/components/schemas/MessageTemplatesRequest",
+            "description": "Templates left out keep their stored value, an empty string resets one to the default text."
           },
           "repositoryIds": {
             "description": "Ignored when allRepositories is set",
@@ -4085,6 +4149,28 @@
           "name",
           "builtIn",
           "sources"
+        ],
+        "type": "object"
+      },
+      "ValidateMessageTemplateRequest": {
+        "additionalProperties": true,
+        "properties": {
+          "messageTemplate": {
+            "type": "string"
+          },
+          "resource": {
+            "description": "The resource type whose sample data the template is rendered with",
+            "enum": [
+              "applications",
+              "agents",
+              "repositories"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource",
+          "messageTemplate"
         ],
         "type": "object"
       },
@@ -10709,6 +10795,86 @@
           }
         ],
         "summary": "Create a notification",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/notifications/validate-template": {
+      "post": {
+        "description": "Parses the template and renders it with sample data of the resource type. Nothing is saved. Needs the `notification:create` permission.",
+        "operationId": "validate-notification-message-template",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateMessageTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired authentication"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Validate a message template",
         "tags": [
           "Notifications"
         ]

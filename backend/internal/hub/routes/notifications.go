@@ -36,7 +36,7 @@ type createNotificationRequest struct {
 	Events           []models.NotificationEvent `json:"events,omitempty" doc:"The events to tell about. Leave it out for all events."`
 	Type             models.NotificationType    `json:"type" required:"true" minLength:"1" doc:"The provider, e.g. discord or webhook"`
 	Config           json.RawMessage            `json:"config" required:"true" doc:"The settings of the provider, as a JSON object or a string. It holds secrets and is never returned."`
-	MessageTemplates *messageTemplatesRequest   `json:"messageTemplates"`
+	MessageTemplates *messageTemplatesRequest   `json:"messageTemplates,omitempty" doc:"A text/template per resource type. Leave a template out for the default text."`
 	ApplicationIds   []string                   `json:"applicationIds,omitempty" doc:"Ignored when allApplications is set"`
 	AgentIds         []string                   `json:"agentIds,omitempty" doc:"Ignored when allAgents is set"`
 	RepositoryIds    []string                   `json:"repositoryIds,omitempty" doc:"Ignored when allRepositories is set"`
@@ -55,30 +55,30 @@ type updateNotificationRequest struct {
 	ApplicationIds   []string                   `json:"applicationIds,omitempty" doc:"Ignored when allApplications is set"`
 	AgentIds         []string                   `json:"agentIds,omitempty" doc:"Ignored when allAgents is set"`
 	RepositoryIds    []string                   `json:"repositoryIds,omitempty" doc:"Ignored when allRepositories is set"`
-	MessageTemplates *messageTemplatesRequest   `json:"messageTemplates"`
+	MessageTemplates *messageTemplatesRequest   `json:"messageTemplates,omitempty" doc:"Templates left out keep their stored value, an empty string resets one to the default text."`
 }
 
 type messageTemplatesRequest struct {
-	Applications *string `json:"applications"`
-	Agents       *string `json:"agents"`
-	Repositories *string `json:"repositories"`
+	Applications *string `json:"applications,omitempty" doc:"For application events"`
+	Agents       *string `json:"agents,omitempty" doc:"For agent events"`
+	Repositories *string `json:"repositories,omitempty" doc:"For repository events"`
 }
 
 type messageTemplatesResponse struct {
-	Applications string `json:"applications"`
-	Agents       string `json:"agents"`
-	Repositories string `json:"repositories"`
+	Applications string `json:"applications" required:"true"`
+	Agents       string `json:"agents" required:"true"`
+	Repositories string `json:"repositories" required:"true"`
 }
 
 type testNotificationRequest struct {
 	Message         string                    `json:"message,omitempty" doc:"The text to send. Leave it out for the default test message."`
-	Resource        hubnotifications.Resource `json:"resource"`
-	MessageTemplate *string                   `json:"messageTemplate"`
+	Resource        hubnotifications.Resource `json:"resource,omitempty" enum:"applications,agents,repositories" doc:"Renders the message template of this resource type with sample data"`
+	MessageTemplate *string                   `json:"messageTemplate,omitempty" doc:"Renders this template instead of the stored one, so it can be tried before saving"`
 }
 
 type validateMessageTemplateRequest struct {
-	Resource        hubnotifications.Resource `json:"resource"`
-	MessageTemplate *string                   `json:"messageTemplate"`
+	Resource        hubnotifications.Resource `json:"resource" required:"true" enum:"applications,agents,repositories" doc:"The resource type whose sample data the template is rendered with"`
+	MessageTemplate string                    `json:"messageTemplate" required:"true"`
 }
 
 var sendTestNotification = hubnotifications.SendTestNotification
@@ -98,7 +98,7 @@ type notificationResponse struct {
 	ApplicationIds   []string                   `json:"applicationIds" required:"true" doc:"The assigned applications the user may view"`
 	AgentIds         []string                   `json:"agentIds" required:"true" doc:"The assigned agents the user may view"`
 	RepositoryIds    []string                   `json:"repositoryIds" required:"true" doc:"The assigned repositories the user may view"`
-	MessageTemplates messageTemplatesResponse   `json:"messageTemplates"`
+	MessageTemplates messageTemplatesResponse   `json:"messageTemplates" required:"true" doc:"Empty templates send the default text"`
 	CreatedAt        string                     `json:"createdAt" required:"true" format:"date-time"`
 	UpdatedAt        string                     `json:"updatedAt" required:"true" format:"date-time"`
 }
@@ -173,13 +173,7 @@ var CreateNotificationHandler = restapi.Handler(huma.Operation{
 
 	var templates models.Notification
 	if _, err := applyMessageTemplates(req.MessageTemplates, &templates); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	var templates models.Notification
-	if _, err := applyMessageTemplates(req.MessageTemplates, &templates); err != nil {
-		return nil, huma.Error400BadRequest("invalid config: " + err.Error())
+		return nil, huma.Error400BadRequest(err.Error())
 	}
 
 	// Omitting events subscribes to everything, matching the behavior before
@@ -281,25 +275,22 @@ var UpdateNotificationHandler = restapi.Handler(huma.Operation{
 
 	events, err := normalizeNotificationEvents(req.Events)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+		return nil, huma.Error400BadRequest(err.Error())
 	}
 
 	updates := models.Notification{
-		Enabled:         *req.Enabled,
-		AllApplications: *req.AllApplications,
-		AllAgents:       *req.AllAgents,
-		AllRepositories: *req.AllRepositories,
+		Enabled:         req.Enabled,
+		AllApplications: req.AllApplications,
+		AllAgents:       req.AllAgents,
+		AllRepositories: req.AllRepositories,
 		Events:          events,
 	}
 	templateColumns, err := applyMessageTemplates(req.MessageTemplates, &updates)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+		return nil, huma.Error400BadRequest(err.Error())
 	}
 	columns := append([]any{"all_applications", "all_agents", "all_repositories", "events"}, templateColumns...)
 
-	ctx := c.Request.Context()
 	notification, err := getNotificationById(ctx, id)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -332,13 +323,6 @@ var UpdateNotificationHandler = restapi.Handler(huma.Operation{
 	}
 
 	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		updates := models.Notification{
-			Enabled:         req.Enabled,
-			AllApplications: req.AllApplications,
-			AllAgents:       req.AllAgents,
-			AllRepositories: req.AllRepositories,
-			Events:          events,
-		}
 		rowsAffected, err := gorm.G[models.Notification](tx).
 			Where("id = ?", id).
 			Select("enabled", columns...).
@@ -471,15 +455,13 @@ var TestNotificationHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	var message string
+	var req testNotificationRequest
 	if input.Body != nil {
-		message = input.Body.Message
+		req = *input.Body
 	}
-
 	message, err := testNotificationMessage(&notification, &req)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+		return nil, huma.Error400BadRequest(err.Error())
 	}
 
 	sendErr := sendTestNotification(notification.Type, notification.Config.String(), message)
@@ -505,20 +487,30 @@ var TestNotificationHandler = restapi.Handler(huma.Operation{
 	return restapi.Message("test notification sent"), nil
 })
 
-func ValidateMessageTemplateHandler(c *gin.Context) {
-	var req validateMessageTemplateRequest
-	if err := c.ShouldBindJSON(&req); err != nil || req.MessageTemplate == nil || !req.Resource.IsValid() {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request: resource and messageTemplate are required"})
-		return
+// ValidateMessageTemplateHandler checks a template without saving anything, so
+// the create wizard can report errors in the step that asks for it.
+var ValidateMessageTemplateHandler = restapi.Handler(huma.Operation{
+	OperationID: "validate-notification-message-template",
+	Method:      http.MethodPost,
+	Path:        "/notifications/validate-template",
+	Summary:     "Validate a message template",
+	Description: "Parses the template and renders it with sample data of the resource type. Nothing is saved. " +
+		requires(models.ResourceNotification, models.ActionCreate),
+	Tags:     []string{tagNotifications},
+	Security: restapi.Authenticated,
+	Errors:   []int{http.StatusBadRequest, http.StatusForbidden},
+}, func(_ context.Context, input *struct {
+	Body validateMessageTemplateRequest
+}) (*restapi.MessageOutput, error) {
+	req := input.Body
+	if !req.Resource.IsValid() {
+		return nil, huma.Error400BadRequest("invalid resource: " + string(req.Resource))
 	}
-
-	if _, err := hubnotifications.NormalizeMessageTemplate(*req.MessageTemplate, req.Resource); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	if _, err := hubnotifications.NormalizeMessageTemplate(req.MessageTemplate, req.Resource); err != nil {
+		return nil, huma.Error400BadRequest(err.Error())
 	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "message template is valid"})
-}
+	return restapi.Message("message template is valid"), nil
+})
 
 func testNotificationMessage(notification *models.Notification, req *testNotificationRequest) (string, error) {
 	if strings.TrimSpace(req.Message) != "" {
