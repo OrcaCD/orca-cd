@@ -198,6 +198,9 @@ const (
 	StreamEndReason_STREAM_END_REASON_LIMIT          StreamEndReason = 5
 	StreamEndReason_STREAM_END_REASON_ERROR          StreamEndReason = 6
 	StreamEndReason_STREAM_END_REASON_NOT_FOUND      StreamEndReason = 7
+	// Logs cannot be read for this target, e.g. the agent runs outside Docker
+	// or its logging driver does not support reading.
+	StreamEndReason_STREAM_END_REASON_UNAVAILABLE StreamEndReason = 8
 )
 
 // Enum value maps for StreamEndReason.
@@ -211,6 +214,7 @@ var (
 		5: "STREAM_END_REASON_LIMIT",
 		6: "STREAM_END_REASON_ERROR",
 		7: "STREAM_END_REASON_NOT_FOUND",
+		8: "STREAM_END_REASON_UNAVAILABLE",
 	}
 	StreamEndReason_value = map[string]int32{
 		"STREAM_END_REASON_UNSPECIFIED":    0,
@@ -221,6 +225,7 @@ var (
 		"STREAM_END_REASON_LIMIT":          5,
 		"STREAM_END_REASON_ERROR":          6,
 		"STREAM_END_REASON_NOT_FOUND":      7,
+		"STREAM_END_REASON_UNAVAILABLE":    8,
 	}
 )
 
@@ -592,6 +597,7 @@ type ServerMessage struct {
 	//	*ServerMessage_ContainerStatsRequest
 	//	*ServerMessage_StreamCancel
 	//	*ServerMessage_StreamKeepAlive
+	//	*ServerMessage_AgentLogsRequest
 	Payload       isServerMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -769,6 +775,15 @@ func (x *ServerMessage) GetStreamKeepAlive() *StreamKeepAlive {
 	return nil
 }
 
+func (x *ServerMessage) GetAgentLogsRequest() *AgentLogsRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_AgentLogsRequest); ok {
+			return x.AgentLogsRequest
+		}
+	}
+	return nil
+}
+
 type isServerMessage_Payload interface {
 	isServerMessage_Payload()
 }
@@ -833,6 +848,10 @@ type ServerMessage_StreamKeepAlive struct {
 	StreamKeepAlive *StreamKeepAlive `protobuf:"bytes,15,opt,name=stream_keep_alive,json=streamKeepAlive,proto3,oneof"`
 }
 
+type ServerMessage_AgentLogsRequest struct {
+	AgentLogsRequest *AgentLogsRequest `protobuf:"bytes,16,opt,name=agent_logs_request,json=agentLogsRequest,proto3,oneof"`
+}
+
 func (*ServerMessage_Ping) isServerMessage_Payload() {}
 
 func (*ServerMessage_KeyExchangeInit) isServerMessage_Payload() {}
@@ -862,6 +881,8 @@ func (*ServerMessage_ContainerStatsRequest) isServerMessage_Payload() {}
 func (*ServerMessage_StreamCancel) isServerMessage_Payload() {}
 
 func (*ServerMessage_StreamKeepAlive) isServerMessage_Payload() {}
+
+func (*ServerMessage_AgentLogsRequest) isServerMessage_Payload() {}
 
 type PingRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2484,7 +2505,7 @@ type AgentInfo struct {
 	Version           string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
 	DockerVersion     string                 `protobuf:"bytes,2,opt,name=docker_version,json=dockerVersion,proto3" json:"docker_version,omitempty"`
 	DockerUnreachable bool                   `protobuf:"varint,3,opt,name=docker_unreachable,json=dockerUnreachable,proto3" json:"docker_unreachable,omitempty"`
-	// Supported features, e.g. "container-monitoring".
+	// Supported features, e.g. "container-monitoring", "agent-logs".
 	Capabilities  []string `protobuf:"bytes,4,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3881,6 +3902,85 @@ func (x *ContainerLogsRequest) GetMaxBytes() int64 {
 	return 0
 }
 
+type AgentLogsRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// -1 for all lines, 0 for none.
+	Tail        int32 `protobuf:"varint,2,opt,name=tail,proto3" json:"tail,omitempty"`
+	SinceUnixMs int64 `protobuf:"varint,3,opt,name=since_unix_ms,json=sinceUnixMs,proto3" json:"since_unix_ms,omitempty"`
+	Follow      bool  `protobuf:"varint,4,opt,name=follow,proto3" json:"follow,omitempty"`
+	// Cap for non-follow reads, 0 for the agent default. It cuts off the newest
+	// lines, use tail or since to read the end of a large log.
+	MaxBytes      int64 `protobuf:"varint,5,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentLogsRequest) Reset() {
+	*x = AgentLogsRequest{}
+	mi := &file_messages_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentLogsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentLogsRequest) ProtoMessage() {}
+
+func (x *AgentLogsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_messages_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentLogsRequest.ProtoReflect.Descriptor instead.
+func (*AgentLogsRequest) Descriptor() ([]byte, []int) {
+	return file_messages_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *AgentLogsRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *AgentLogsRequest) GetTail() int32 {
+	if x != nil {
+		return x.Tail
+	}
+	return 0
+}
+
+func (x *AgentLogsRequest) GetSinceUnixMs() int64 {
+	if x != nil {
+		return x.SinceUnixMs
+	}
+	return 0
+}
+
+func (x *AgentLogsRequest) GetFollow() bool {
+	if x != nil {
+		return x.Follow
+	}
+	return false
+}
+
+func (x *AgentLogsRequest) GetMaxBytes() int64 {
+	if x != nil {
+		return x.MaxBytes
+	}
+	return 0
+}
+
 type ContainerStatsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -3892,7 +3992,7 @@ type ContainerStatsRequest struct {
 
 func (x *ContainerStatsRequest) Reset() {
 	*x = ContainerStatsRequest{}
-	mi := &file_messages_proto_msgTypes[43]
+	mi := &file_messages_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3904,7 +4004,7 @@ func (x *ContainerStatsRequest) String() string {
 func (*ContainerStatsRequest) ProtoMessage() {}
 
 func (x *ContainerStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[43]
+	mi := &file_messages_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3917,7 +4017,7 @@ func (x *ContainerStatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerStatsRequest.ProtoReflect.Descriptor instead.
 func (*ContainerStatsRequest) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{43}
+	return file_messages_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ContainerStatsRequest) GetRequestId() string {
@@ -3950,7 +4050,7 @@ type StreamStarted struct {
 
 func (x *StreamStarted) Reset() {
 	*x = StreamStarted{}
-	mi := &file_messages_proto_msgTypes[44]
+	mi := &file_messages_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3962,7 +4062,7 @@ func (x *StreamStarted) String() string {
 func (*StreamStarted) ProtoMessage() {}
 
 func (x *StreamStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[44]
+	mi := &file_messages_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3975,7 +4075,7 @@ func (x *StreamStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamStarted.ProtoReflect.Descriptor instead.
 func (*StreamStarted) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{44}
+	return file_messages_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *StreamStarted) GetRequestId() string {
@@ -3994,7 +4094,7 @@ type StreamCancel struct {
 
 func (x *StreamCancel) Reset() {
 	*x = StreamCancel{}
-	mi := &file_messages_proto_msgTypes[45]
+	mi := &file_messages_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4006,7 +4106,7 @@ func (x *StreamCancel) String() string {
 func (*StreamCancel) ProtoMessage() {}
 
 func (x *StreamCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[45]
+	mi := &file_messages_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4019,7 +4119,7 @@ func (x *StreamCancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamCancel.ProtoReflect.Descriptor instead.
 func (*StreamCancel) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{45}
+	return file_messages_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *StreamCancel) GetRequestId() string {
@@ -4038,7 +4138,7 @@ type StreamKeepAlive struct {
 
 func (x *StreamKeepAlive) Reset() {
 	*x = StreamKeepAlive{}
-	mi := &file_messages_proto_msgTypes[46]
+	mi := &file_messages_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4050,7 +4150,7 @@ func (x *StreamKeepAlive) String() string {
 func (*StreamKeepAlive) ProtoMessage() {}
 
 func (x *StreamKeepAlive) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[46]
+	mi := &file_messages_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4063,7 +4163,7 @@ func (x *StreamKeepAlive) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamKeepAlive.ProtoReflect.Descriptor instead.
 func (*StreamKeepAlive) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{46}
+	return file_messages_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *StreamKeepAlive) GetRequestId() string {
@@ -4086,7 +4186,7 @@ type LogLine struct {
 
 func (x *LogLine) Reset() {
 	*x = LogLine{}
-	mi := &file_messages_proto_msgTypes[47]
+	mi := &file_messages_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4098,7 +4198,7 @@ func (x *LogLine) String() string {
 func (*LogLine) ProtoMessage() {}
 
 func (x *LogLine) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[47]
+	mi := &file_messages_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4111,7 +4211,7 @@ func (x *LogLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogLine.ProtoReflect.Descriptor instead.
 func (*LogLine) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{47}
+	return file_messages_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *LogLine) GetTimestamp() *timestamppb.Timestamp {
@@ -4153,7 +4253,7 @@ type ContainerLogsChunk struct {
 
 func (x *ContainerLogsChunk) Reset() {
 	*x = ContainerLogsChunk{}
-	mi := &file_messages_proto_msgTypes[48]
+	mi := &file_messages_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4165,7 +4265,7 @@ func (x *ContainerLogsChunk) String() string {
 func (*ContainerLogsChunk) ProtoMessage() {}
 
 func (x *ContainerLogsChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[48]
+	mi := &file_messages_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4178,7 +4278,7 @@ func (x *ContainerLogsChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerLogsChunk.ProtoReflect.Descriptor instead.
 func (*ContainerLogsChunk) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{48}
+	return file_messages_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ContainerLogsChunk) GetRequestId() string {
@@ -4222,7 +4322,7 @@ type ContainerStatsSample struct {
 
 func (x *ContainerStatsSample) Reset() {
 	*x = ContainerStatsSample{}
-	mi := &file_messages_proto_msgTypes[49]
+	mi := &file_messages_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4234,7 +4334,7 @@ func (x *ContainerStatsSample) String() string {
 func (*ContainerStatsSample) ProtoMessage() {}
 
 func (x *ContainerStatsSample) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[49]
+	mi := &file_messages_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4247,7 +4347,7 @@ func (x *ContainerStatsSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerStatsSample.ProtoReflect.Descriptor instead.
 func (*ContainerStatsSample) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{49}
+	return file_messages_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ContainerStatsSample) GetRequestId() string {
@@ -4324,7 +4424,7 @@ type StreamEnd struct {
 
 func (x *StreamEnd) Reset() {
 	*x = StreamEnd{}
-	mi := &file_messages_proto_msgTypes[50]
+	mi := &file_messages_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4336,7 +4436,7 @@ func (x *StreamEnd) String() string {
 func (*StreamEnd) ProtoMessage() {}
 
 func (x *StreamEnd) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[50]
+	mi := &file_messages_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4349,7 +4449,7 @@ func (x *StreamEnd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamEnd.ProtoReflect.Descriptor instead.
 func (*StreamEnd) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{50}
+	return file_messages_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *StreamEnd) GetRequestId() string {
@@ -4399,7 +4499,7 @@ const file_messages_proto_rawDesc = "" +
 	"\n" +
 	"stream_end\x18\x10 \x01(\v2\x13.messages.StreamEndH\x00R\tstreamEnd\x12@\n" +
 	"\x0estream_started\x18\x11 \x01(\v2\x17.messages.StreamStartedH\x00R\rstreamStartedB\t\n" +
-	"\apayload\"\xf6\b\n" +
+	"\apayload\"\xc2\t\n" +
 	"\rServerMessage\x12+\n" +
 	"\x04ping\x18\x01 \x01(\v2\x15.messages.PingRequestH\x00R\x04ping\x12G\n" +
 	"\x11key_exchange_init\x18\x02 \x01(\v2\x19.messages.KeyExchangeInitH\x00R\x0fkeyExchangeInit\x12I\n" +
@@ -4416,7 +4516,8 @@ const file_messages_proto_rawDesc = "" +
 	"\x16container_logs_request\x18\f \x01(\v2\x1e.messages.ContainerLogsRequestH\x00R\x14containerLogsRequest\x12Y\n" +
 	"\x17container_stats_request\x18\r \x01(\v2\x1f.messages.ContainerStatsRequestH\x00R\x15containerStatsRequest\x12=\n" +
 	"\rstream_cancel\x18\x0e \x01(\v2\x16.messages.StreamCancelH\x00R\fstreamCancel\x12G\n" +
-	"\x11stream_keep_alive\x18\x0f \x01(\v2\x19.messages.StreamKeepAliveH\x00R\x0fstreamKeepAliveB\t\n" +
+	"\x11stream_keep_alive\x18\x0f \x01(\v2\x19.messages.StreamKeepAliveH\x00R\x0fstreamKeepAlive\x12J\n" +
+	"\x12agent_logs_request\x18\x10 \x01(\v2\x1a.messages.AgentLogsRequestH\x00R\x10agentLogsRequestB\t\n" +
 	"\apayload\"+\n" +
 	"\vPingRequest\x12\x1c\n" +
 	"\ttimestamp\x18\x01 \x01(\x03R\ttimestamp\",\n" +
@@ -4682,7 +4783,14 @@ const file_messages_proto_rawDesc = "" +
 	"\x04tail\x18\x04 \x01(\x05R\x04tail\x12\"\n" +
 	"\rsince_unix_ms\x18\x05 \x01(\x03R\vsinceUnixMs\x12\x16\n" +
 	"\x06follow\x18\x06 \x01(\bR\x06follow\x12\x1b\n" +
-	"\tmax_bytes\x18\a \x01(\x03R\bmaxBytes\"\x80\x01\n" +
+	"\tmax_bytes\x18\a \x01(\x03R\bmaxBytes\"\x9e\x01\n" +
+	"\x10AgentLogsRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
+	"\x04tail\x18\x02 \x01(\x05R\x04tail\x12\"\n" +
+	"\rsince_unix_ms\x18\x03 \x01(\x03R\vsinceUnixMs\x12\x16\n" +
+	"\x06follow\x18\x04 \x01(\bR\x06follow\x12\x1b\n" +
+	"\tmax_bytes\x18\x05 \x01(\x03R\bmaxBytes\"\x80\x01\n" +
 	"\x15ContainerStatsRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12%\n" +
@@ -4743,7 +4851,7 @@ const file_messages_proto_rawDesc = "" +
 	"\tLogStream\x12\x1a\n" +
 	"\x16LOG_STREAM_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11LOG_STREAM_STDOUT\x10\x01\x12\x15\n" +
-	"\x11LOG_STREAM_STDERR\x10\x02*\x9c\x02\n" +
+	"\x11LOG_STREAM_STDERR\x10\x02*\xbf\x02\n" +
 	"\x0fStreamEndReason\x12!\n" +
 	"\x1dSTREAM_END_REASON_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bSTREAM_END_REASON_COMPLETED\x10\x01\x12\x1f\n" +
@@ -4752,7 +4860,8 @@ const file_messages_proto_rawDesc = "" +
 	"\x1fSTREAM_END_REASON_LEASE_EXPIRED\x10\x04\x12\x1b\n" +
 	"\x17STREAM_END_REASON_LIMIT\x10\x05\x12\x1b\n" +
 	"\x17STREAM_END_REASON_ERROR\x10\x06\x12\x1f\n" +
-	"\x1bSTREAM_END_REASON_NOT_FOUND\x10\aB\fZ\n" +
+	"\x1bSTREAM_END_REASON_NOT_FOUND\x10\a\x12!\n" +
+	"\x1dSTREAM_END_REASON_UNAVAILABLE\x10\bB\fZ\n" +
 	"./messagesb\x06proto3"
 
 var (
@@ -4768,7 +4877,7 @@ func file_messages_proto_rawDescGZIP() []byte {
 }
 
 var file_messages_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
 var file_messages_proto_goTypes = []any{
 	(ImageUpdateStatus)(0),          // 0: messages.ImageUpdateStatus
 	(HealthStatus)(0),               // 1: messages.HealthStatus
@@ -4817,16 +4926,17 @@ var file_messages_proto_goTypes = []any{
 	(*ContainerInspectRequest)(nil), // 44: messages.ContainerInspectRequest
 	(*ContainerInspectResult)(nil),  // 45: messages.ContainerInspectResult
 	(*ContainerLogsRequest)(nil),    // 46: messages.ContainerLogsRequest
-	(*ContainerStatsRequest)(nil),   // 47: messages.ContainerStatsRequest
-	(*StreamStarted)(nil),           // 48: messages.StreamStarted
-	(*StreamCancel)(nil),            // 49: messages.StreamCancel
-	(*StreamKeepAlive)(nil),         // 50: messages.StreamKeepAlive
-	(*LogLine)(nil),                 // 51: messages.LogLine
-	(*ContainerLogsChunk)(nil),      // 52: messages.ContainerLogsChunk
-	(*ContainerStatsSample)(nil),    // 53: messages.ContainerStatsSample
-	(*StreamEnd)(nil),               // 54: messages.StreamEnd
-	nil,                             // 55: messages.ReleaseAgePolicy.ServiceMinimumSecondsEntry
-	(*timestamppb.Timestamp)(nil),   // 56: google.protobuf.Timestamp
+	(*AgentLogsRequest)(nil),        // 47: messages.AgentLogsRequest
+	(*ContainerStatsRequest)(nil),   // 48: messages.ContainerStatsRequest
+	(*StreamStarted)(nil),           // 49: messages.StreamStarted
+	(*StreamCancel)(nil),            // 50: messages.StreamCancel
+	(*StreamKeepAlive)(nil),         // 51: messages.StreamKeepAlive
+	(*LogLine)(nil),                 // 52: messages.LogLine
+	(*ContainerLogsChunk)(nil),      // 53: messages.ContainerLogsChunk
+	(*ContainerStatsSample)(nil),    // 54: messages.ContainerStatsSample
+	(*StreamEnd)(nil),               // 55: messages.StreamEnd
+	nil,                             // 56: messages.ReleaseAgePolicy.ServiceMinimumSecondsEntry
+	(*timestamppb.Timestamp)(nil),   // 57: google.protobuf.Timestamp
 }
 var file_messages_proto_depIdxs = []int32{
 	7,  // 0: messages.ClientMessage.pong:type_name -> messages.PongResponse
@@ -4842,10 +4952,10 @@ var file_messages_proto_depIdxs = []int32{
 	25, // 10: messages.ClientMessage.image_updates_report:type_name -> messages.ImageUpdatesReport
 	43, // 11: messages.ClientMessage.container_list_result:type_name -> messages.ContainerListResult
 	45, // 12: messages.ClientMessage.container_inspect_result:type_name -> messages.ContainerInspectResult
-	52, // 13: messages.ClientMessage.container_logs_chunk:type_name -> messages.ContainerLogsChunk
-	53, // 14: messages.ClientMessage.container_stats_sample:type_name -> messages.ContainerStatsSample
-	54, // 15: messages.ClientMessage.stream_end:type_name -> messages.StreamEnd
-	48, // 16: messages.ClientMessage.stream_started:type_name -> messages.StreamStarted
+	53, // 13: messages.ClientMessage.container_logs_chunk:type_name -> messages.ContainerLogsChunk
+	54, // 14: messages.ClientMessage.container_stats_sample:type_name -> messages.ContainerStatsSample
+	55, // 15: messages.ClientMessage.stream_end:type_name -> messages.StreamEnd
+	49, // 16: messages.ClientMessage.stream_started:type_name -> messages.StreamStarted
 	6,  // 17: messages.ServerMessage.ping:type_name -> messages.PingRequest
 	8,  // 18: messages.ServerMessage.key_exchange_init:type_name -> messages.KeyExchangeInit
 	10, // 19: messages.ServerMessage.encrypted_payload:type_name -> messages.EncryptedPayload
@@ -4858,45 +4968,46 @@ var file_messages_proto_depIdxs = []int32{
 	38, // 26: messages.ServerMessage.container_list_request:type_name -> messages.ContainerListRequest
 	44, // 27: messages.ServerMessage.container_inspect_request:type_name -> messages.ContainerInspectRequest
 	46, // 28: messages.ServerMessage.container_logs_request:type_name -> messages.ContainerLogsRequest
-	47, // 29: messages.ServerMessage.container_stats_request:type_name -> messages.ContainerStatsRequest
-	49, // 30: messages.ServerMessage.stream_cancel:type_name -> messages.StreamCancel
-	50, // 31: messages.ServerMessage.stream_keep_alive:type_name -> messages.StreamKeepAlive
-	13, // 32: messages.DeployRequest.pinned_images:type_name -> messages.ServiceImage
-	12, // 33: messages.DeployRequest.image_retention:type_name -> messages.ImageRetention
-	13, // 34: messages.DeployResult.images:type_name -> messages.ServiceImage
-	17, // 35: messages.DeployResult.warnings:type_name -> messages.ComposeWarning
-	19, // 36: messages.AgentSettings.image_poll_settings:type_name -> messages.ImagePollSettings
-	12, // 37: messages.ImagePollSettings.image_retention:type_name -> messages.ImageRetention
-	20, // 38: messages.ImagePollSettings.release_age:type_name -> messages.ReleaseAgePolicy
-	55, // 39: messages.ReleaseAgePolicy.service_minimum_seconds:type_name -> messages.ReleaseAgePolicy.ServiceMinimumSecondsEntry
-	12, // 40: messages.PullImagesRequest.image_retention:type_name -> messages.ImageRetention
-	20, // 41: messages.PullImagesRequest.release_age:type_name -> messages.ReleaseAgePolicy
-	13, // 42: messages.PullImagesResult.images:type_name -> messages.ServiceImage
-	23, // 43: messages.PullImagesResult.held_back_images:type_name -> messages.HeldBackImage
-	0,  // 44: messages.ImageUpdate.status:type_name -> messages.ImageUpdateStatus
-	24, // 45: messages.ImageUpdatesReport.images:type_name -> messages.ImageUpdate
-	1,  // 46: messages.ServiceStatus.health:type_name -> messages.HealthStatus
-	1,  // 47: messages.ApplicationStatus.health:type_name -> messages.HealthStatus
-	26, // 48: messages.ApplicationStatus.services:type_name -> messages.ServiceStatus
-	27, // 49: messages.ApplicationStatusReport.statuses:type_name -> messages.ApplicationStatus
-	31, // 50: messages.EnvFile.entries:type_name -> messages.EnvEntry
-	32, // 51: messages.EnvListResult.env_files:type_name -> messages.EnvFile
-	34, // 52: messages.EnvFileChanges.changes:type_name -> messages.EnvChange
-	35, // 53: messages.EnvUpdateRequest.files:type_name -> messages.EnvFileChanges
-	1,  // 54: messages.ContainerInfo.health:type_name -> messages.HealthStatus
-	39, // 55: messages.ContainerInfo.ports:type_name -> messages.PortBinding
-	40, // 56: messages.ContainerInfo.networks:type_name -> messages.NetworkInfo
-	41, // 57: messages.ContainerInfo.mounts:type_name -> messages.MountInfo
-	42, // 58: messages.ContainerListResult.containers:type_name -> messages.ContainerInfo
-	56, // 59: messages.LogLine.timestamp:type_name -> google.protobuf.Timestamp
-	2,  // 60: messages.LogLine.stream:type_name -> messages.LogStream
-	51, // 61: messages.ContainerLogsChunk.lines:type_name -> messages.LogLine
-	3,  // 62: messages.StreamEnd.reason:type_name -> messages.StreamEndReason
-	63, // [63:63] is the sub-list for method output_type
-	63, // [63:63] is the sub-list for method input_type
-	63, // [63:63] is the sub-list for extension type_name
-	63, // [63:63] is the sub-list for extension extendee
-	0,  // [0:63] is the sub-list for field type_name
+	48, // 29: messages.ServerMessage.container_stats_request:type_name -> messages.ContainerStatsRequest
+	50, // 30: messages.ServerMessage.stream_cancel:type_name -> messages.StreamCancel
+	51, // 31: messages.ServerMessage.stream_keep_alive:type_name -> messages.StreamKeepAlive
+	47, // 32: messages.ServerMessage.agent_logs_request:type_name -> messages.AgentLogsRequest
+	13, // 33: messages.DeployRequest.pinned_images:type_name -> messages.ServiceImage
+	12, // 34: messages.DeployRequest.image_retention:type_name -> messages.ImageRetention
+	13, // 35: messages.DeployResult.images:type_name -> messages.ServiceImage
+	17, // 36: messages.DeployResult.warnings:type_name -> messages.ComposeWarning
+	19, // 37: messages.AgentSettings.image_poll_settings:type_name -> messages.ImagePollSettings
+	12, // 38: messages.ImagePollSettings.image_retention:type_name -> messages.ImageRetention
+	20, // 39: messages.ImagePollSettings.release_age:type_name -> messages.ReleaseAgePolicy
+	56, // 40: messages.ReleaseAgePolicy.service_minimum_seconds:type_name -> messages.ReleaseAgePolicy.ServiceMinimumSecondsEntry
+	12, // 41: messages.PullImagesRequest.image_retention:type_name -> messages.ImageRetention
+	20, // 42: messages.PullImagesRequest.release_age:type_name -> messages.ReleaseAgePolicy
+	13, // 43: messages.PullImagesResult.images:type_name -> messages.ServiceImage
+	23, // 44: messages.PullImagesResult.held_back_images:type_name -> messages.HeldBackImage
+	0,  // 45: messages.ImageUpdate.status:type_name -> messages.ImageUpdateStatus
+	24, // 46: messages.ImageUpdatesReport.images:type_name -> messages.ImageUpdate
+	1,  // 47: messages.ServiceStatus.health:type_name -> messages.HealthStatus
+	1,  // 48: messages.ApplicationStatus.health:type_name -> messages.HealthStatus
+	26, // 49: messages.ApplicationStatus.services:type_name -> messages.ServiceStatus
+	27, // 50: messages.ApplicationStatusReport.statuses:type_name -> messages.ApplicationStatus
+	31, // 51: messages.EnvFile.entries:type_name -> messages.EnvEntry
+	32, // 52: messages.EnvListResult.env_files:type_name -> messages.EnvFile
+	34, // 53: messages.EnvFileChanges.changes:type_name -> messages.EnvChange
+	35, // 54: messages.EnvUpdateRequest.files:type_name -> messages.EnvFileChanges
+	1,  // 55: messages.ContainerInfo.health:type_name -> messages.HealthStatus
+	39, // 56: messages.ContainerInfo.ports:type_name -> messages.PortBinding
+	40, // 57: messages.ContainerInfo.networks:type_name -> messages.NetworkInfo
+	41, // 58: messages.ContainerInfo.mounts:type_name -> messages.MountInfo
+	42, // 59: messages.ContainerListResult.containers:type_name -> messages.ContainerInfo
+	57, // 60: messages.LogLine.timestamp:type_name -> google.protobuf.Timestamp
+	2,  // 61: messages.LogLine.stream:type_name -> messages.LogStream
+	52, // 62: messages.ContainerLogsChunk.lines:type_name -> messages.LogLine
+	3,  // 63: messages.StreamEnd.reason:type_name -> messages.StreamEndReason
+	64, // [64:64] is the sub-list for method output_type
+	64, // [64:64] is the sub-list for method input_type
+	64, // [64:64] is the sub-list for extension type_name
+	64, // [64:64] is the sub-list for extension extendee
+	0,  // [0:64] is the sub-list for field type_name
 }
 
 func init() { file_messages_proto_init() }
@@ -4939,6 +5050,7 @@ func file_messages_proto_init() {
 		(*ServerMessage_ContainerStatsRequest)(nil),
 		(*ServerMessage_StreamCancel)(nil),
 		(*ServerMessage_StreamKeepAlive)(nil),
+		(*ServerMessage_AgentLogsRequest)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -4946,7 +5058,7 @@ func file_messages_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_messages_proto_rawDesc), len(file_messages_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   52,
+			NumMessages:   53,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -45,6 +45,7 @@ message ServerMessage {
     ContainerStatsRequest container_stats_request = 13;
     StreamCancel stream_cancel = 14;
     StreamKeepAlive stream_keep_alive = 15;
+    AgentLogsRequest agent_logs_request = 16;
   }
 }
 
@@ -274,7 +275,7 @@ message AgentInfo {
   string version = 1;
   string docker_version = 2;
   bool docker_unreachable = 3;
-  // Supported features, e.g. "container-monitoring".
+  // Supported features, e.g. "container-monitoring", "agent-logs".
   repeated string capabilities = 4;
 }
 
@@ -427,6 +428,17 @@ message ContainerLogsRequest {
   int64 max_bytes = 7;
 }
 
+message AgentLogsRequest {
+  string request_id = 1;
+  // -1 for all lines, 0 for none.
+  int32 tail = 2;
+  int64 since_unix_ms = 3;
+  bool follow = 4;
+  // Cap for non-follow reads, 0 for the agent default. It cuts off the newest
+  // lines, use tail or since to read the end of a large log.
+  int64 max_bytes = 5;
+}
+
 message ContainerStatsRequest {
   string request_id = 1;
   string application_id = 2;
@@ -489,6 +501,9 @@ enum StreamEndReason {
   STREAM_END_REASON_LIMIT = 5;
   STREAM_END_REASON_ERROR = 6;
   STREAM_END_REASON_NOT_FOUND = 7;
+  // Logs cannot be read for this target, e.g. the agent runs outside Docker
+  // or its logging driver does not support reading.
+  STREAM_END_REASON_UNAVAILABLE = 8;
 }
 
 message StreamEnd {
