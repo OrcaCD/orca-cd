@@ -12,6 +12,7 @@ import (
 
 var (
 	ErrContainerNotFound = errors.New("container not found")
+	ErrLogsUnavailable   = errors.New("agent logs are not available")
 	ErrStreamLimit       = errors.New("too many open streams")
 	ErrStreamFailed      = errors.New("agent could not open the stream")
 	ErrSlowConsumer      = errors.New("stream consumer too slow")
@@ -106,6 +107,22 @@ func (h *Hub) OpenLogs(ctx context.Context, agentID, applicationID, containerID 
 					SinceUnixMs:   opts.SinceUnixMs,
 					Follow:        opts.Follow,
 					MaxBytes:      opts.MaxBytes,
+				},
+			},
+		}
+	})
+}
+
+func (h *Hub) OpenAgentLogs(ctx context.Context, agentID string, opts LogsOptions) (*Stream, error) {
+	return h.openStream(ctx, agentID, "", streamKindLogs, func(requestID string) *messages.ServerMessage {
+		return &messages.ServerMessage{
+			Payload: &messages.ServerMessage_AgentLogsRequest{
+				AgentLogsRequest: &messages.AgentLogsRequest{
+					RequestId:   requestID,
+					Tail:        opts.Tail,
+					SinceUnixMs: opts.SinceUnixMs,
+					Follow:      opts.Follow,
+					MaxBytes:    opts.MaxBytes,
 				},
 			},
 		}
@@ -297,6 +314,11 @@ func streamRejection(end *messages.StreamEnd) error {
 		return ErrContainerNotFound
 	case messages.StreamEndReason_STREAM_END_REASON_LIMIT:
 		return ErrStreamLimit
+	case messages.StreamEndReason_STREAM_END_REASON_UNAVAILABLE:
+		if msg := end.GetErrorMessage(); msg != "" {
+			return fmt.Errorf("%w: %s", ErrLogsUnavailable, msg)
+		}
+		return ErrLogsUnavailable
 	default:
 		if msg := end.GetErrorMessage(); msg != "" {
 			return fmt.Errorf("%w: %s", ErrStreamFailed, msg)

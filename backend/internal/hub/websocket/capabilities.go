@@ -6,6 +6,10 @@ import "slices"
 // and stream logs and stats of an application's containers.
 const CapabilityContainerMonitoring = "container-monitoring"
 
+// CapabilityAgentLogs is advertised by agents that can stream logs from their
+// own Docker container.
+const CapabilityAgentLogs = "agent-logs"
+
 const (
 	maxReportedCapabilities     = 32
 	maxReportedCapabilityLength = 64
@@ -24,6 +28,14 @@ func (c *Client) SetCapabilities(reported []string) {
 	c.capabilities.Store(&capabilities)
 }
 
+func (c *Client) Capabilities() []string {
+	capabilities := c.capabilities.Load()
+	if capabilities == nil {
+		return []string{}
+	}
+	return slices.Clone(*capabilities)
+}
+
 func (c *Client) hasCapability(capability string) bool {
 	capabilities := c.capabilities.Load()
 	return capabilities != nil && slices.Contains(*capabilities, capability)
@@ -32,4 +44,12 @@ func (c *Client) hasCapability(capability string) bool {
 func (h *Hub) HasCapability(agentID, capability string) bool {
 	c, ok := h.GetClient(agentID)
 	return ok && c.hasCapability(capability)
+}
+
+func (h *Hub) Capabilities(agentID string) []string {
+	c, ok := h.GetClient(agentID)
+	if !ok {
+		return []string{}
+	}
+	return c.Capabilities()
 }

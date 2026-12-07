@@ -3,6 +3,7 @@ package websocket
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -532,4 +533,107 @@ func TestHandleClientMessage_StreamFrames(t *testing.T) {
 		t.Fatal("expected an end frame")
 	}
 	requireClosed(t, stream)
+}
+
+func TestOpenAgentLogs_RoundTrip(t *testing.T) {
+	log := testLogger()
+	h := NewHub(&log)
+	client := registerEnvTestClient(t, h)
+
+	done := startOpen(func() (*Stream, error) {
+		return h.OpenAgentLogs(context.Background(), "agent-1", LogsOptions{
+			Tail:        200,
+			SinceUnixMs: 1_700_000_000_000,
+			Follow:      true,
+			MaxBytes:    1024,
+		})
+	})
+
+	req := receiveServerMessage(t, client).GetAgentLogsRequest()
+	if req == nil {
+		t.Fatal("expected AgentLogsRequest")
+	}
+	if req.Tail != 200 || req.SinceUnixMs != 1_700_000_000_000 || !req.Follow || req.MaxBytes != 1024 {
+		t.Errorf("unexpected request fields: %+v", req)
+	}
+
+	if !h.ResolveStreamStarted(client, &messages.StreamStarted{RequestId: req.RequestId}) {
+		t.Fatal("expected started ack to succeed")
+	}
+	outcome := waitOpen(t, done)
+	if outcome.err != nil {
+		t.Fatalf("OpenAgentLogs: %v", outcome.err)
+	}
+
+	chunk := &messages.ContainerLogsChunk{
+		RequestId: req.RequestId,
+		Lines:     []*messages.LogLine{{Text: "agent log line"}},
+	}
+	if !h.DeliverLogs(client, chunk) {
+		t.Fatal("DeliverLogs rejected agent log chunk")
+	}
+	if got := receiveFrame(t, outcome.stream).Logs; got == nil || got.Lines[0].Text != "agent log line" {
+		t.Fatalf("unexpected frame: %+v", got)
+	}
+
+	outcome.stream.Close()
+	cancel := receiveServerMessage(t, client).GetStreamCancel()
+	if cancel == nil || cancel.RequestId != req.RequestId {
+		t.Fatalf("expected StreamCancel for %q, got %+v", req.RequestId, cancel)
+	}
+	requireClosed(t, outcome.stream)
+	if streamCount(h) != 0 {
+		t.Errorf("streamCount = %d, want 0", streamCount(h))
+	}
+}
+
+func TestOpenAgentLogs_UnavailableRejection(t *testing.T) {
+	log := testLogger()
+	h := NewHub(&log)
+	client := registerEnvTestClient(t, h)
+
+	done := startOpen(func() (*Stream, error) {
+		return h.OpenAgentLogs(context.Background(), "agent-1", LogsOptions{Tail: 100, Follow: true})
+	})
+	req := receiveServerMessage(t, client).GetAgentLogsRequest()
+	if req == nil {
+		t.Fatal("expected AgentLogsRequest")
+	}
+
+	h.DeliverStreamEnd(client, &messages.StreamEnd{
+		RequestId:    req.RequestId,
+		Reason:       messages.StreamEndReason_STREAM_END_REASON_UNAVAILABLE,
+		ErrorMessage: "agent is not running in a Docker container",
+	})
+
+	outcome := waitOpen(t, done)
+	if !errors.Is(outcome.err, ErrLogsUnavailable) {
+		t.Fatalf("err = %v, want ErrLogsUnavailable", outcome.err)
+	}
+	if !strings.Contains(outcome.err.Error(), "not running in a Docker container") {
+		t.Errorf("err = %v", outcome.err)
+	}
+	if streamCount(h) != 0 {
+		t.Errorf("streamCount = %d, want 0", streamCount(h))
+	}
+}
+
+func TestOpenAgentLogs_AbortedOnDisconnect(t *testing.T) {
+	log := testLogger()
+	h := NewHub(&log)
+	client := registerEnvTestClient(t, h)
+
+	done := startOpen(func() (*Stream, error) {
+		return h.OpenAgentLogs(context.Background(), "agent-1", LogsOptions{Follow: true})
+	})
+	req := receiveServerMessage(t, client).GetAgentLogsRequest()
+	h.ResolveStreamStarted(client, &messages.StreamStarted{RequestId: req.RequestId})
+	stream := waitOpen(t, done).stream
+
+	h.BeginDisconnect(client)
+	h.FinishDisconnect(client)
+	requireClosed(t, stream)
+	if !errors.Is(stream.Err(), ErrAgentOffline) {
+		t.Errorf("stream.Err() = %v, want ErrAgentOffline", stream.Err())
+	}
 }
