@@ -19,6 +19,7 @@ import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
 import { Route as AuthenticatedAdminApiTokensRouteImport } from './routes/_authenticated/admin/api-tokens'
 import { Route as AuthenticatedAdminAuditLogRouteImport } from './routes/_authenticated/admin/audit-log'
+import { Route as AuthenticatedAdminDiagnosticsRouteImport } from './routes/_authenticated/admin/diagnostics'
 import { Route as AuthenticatedAdminOidcProvidersRouteImport } from './routes/_authenticated/admin/oidc-providers'
 import { Route as AuthenticatedAdminReleaseAgeRouteImport } from './routes/_authenticated/admin/release-age'
 import { Route as AuthenticatedAdminRolesRouteImport } from './routes/_authenticated/admin/roles'
@@ -101,6 +102,12 @@ const AuthenticatedAdminAuditLogRoute =
   AuthenticatedAdminAuditLogRouteImport.update({
     id: '/audit-log',
     path: '/audit-log',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminDiagnosticsRoute =
+  AuthenticatedAdminDiagnosticsRouteImport.update({
+    id: '/diagnostics',
+    path: '/diagnostics',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedAdminOidcProvidersRoute =
@@ -302,6 +309,7 @@ export interface FileRoutesByFullPath {
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/admin/api-tokens': typeof AuthenticatedAdminApiTokensRoute
   '/admin/audit-log': typeof AuthenticatedAdminAuditLogRoute
+  '/admin/diagnostics': typeof AuthenticatedAdminDiagnosticsRoute
   '/admin/oidc-providers': typeof AuthenticatedAdminOidcProvidersRoute
   '/admin/release-age': typeof AuthenticatedAdminReleaseAgeRoute
   '/admin/roles': typeof AuthenticatedAdminRolesRoute
@@ -343,6 +351,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/admin/api-tokens': typeof AuthenticatedAdminApiTokensRoute
   '/admin/audit-log': typeof AuthenticatedAdminAuditLogRoute
+  '/admin/diagnostics': typeof AuthenticatedAdminDiagnosticsRoute
   '/admin/oidc-providers': typeof AuthenticatedAdminOidcProvidersRoute
   '/admin/release-age': typeof AuthenticatedAdminReleaseAgeRoute
   '/admin/roles': typeof AuthenticatedAdminRolesRoute
@@ -386,6 +395,7 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/admin/api-tokens': typeof AuthenticatedAdminApiTokensRoute
   '/_authenticated/admin/audit-log': typeof AuthenticatedAdminAuditLogRoute
+  '/_authenticated/admin/diagnostics': typeof AuthenticatedAdminDiagnosticsRoute
   '/_authenticated/admin/oidc-providers': typeof AuthenticatedAdminOidcProvidersRoute
   '/_authenticated/admin/release-age': typeof AuthenticatedAdminReleaseAgeRoute
   '/_authenticated/admin/roles': typeof AuthenticatedAdminRolesRoute
@@ -431,6 +441,7 @@ export interface FileRouteTypes {
     | '/oauth/authorize'
     | '/admin/api-tokens'
     | '/admin/audit-log'
+    | '/admin/diagnostics'
     | '/admin/oidc-providers'
     | '/admin/release-age'
     | '/admin/roles'
@@ -472,6 +483,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin/api-tokens'
     | '/admin/audit-log'
+    | '/admin/diagnostics'
     | '/admin/oidc-providers'
     | '/admin/release-age'
     | '/admin/roles'
@@ -514,6 +526,7 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/_authenticated/admin/api-tokens'
     | '/_authenticated/admin/audit-log'
+    | '/_authenticated/admin/diagnostics'
     | '/_authenticated/admin/oidc-providers'
     | '/_authenticated/admin/release-age'
     | '/_authenticated/admin/roles'
@@ -626,6 +639,13 @@ declare module '@tanstack/react-router' {
       path: '/audit-log'
       fullPath: '/admin/audit-log'
       preLoaderRoute: typeof AuthenticatedAdminAuditLogRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/diagnostics': {
+      id: '/_authenticated/admin/diagnostics'
+      path: '/diagnostics'
+      fullPath: '/admin/diagnostics'
+      preLoaderRoute: typeof AuthenticatedAdminDiagnosticsRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/oidc-providers': {
@@ -858,6 +878,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminApiTokensRoute: typeof AuthenticatedAdminApiTokensRoute
   AuthenticatedAdminAuditLogRoute: typeof AuthenticatedAdminAuditLogRoute
+  AuthenticatedAdminDiagnosticsRoute: typeof AuthenticatedAdminDiagnosticsRoute
   AuthenticatedAdminOidcProvidersRoute: typeof AuthenticatedAdminOidcProvidersRoute
   AuthenticatedAdminReleaseAgeRoute: typeof AuthenticatedAdminReleaseAgeRoute
   AuthenticatedAdminRolesRoute: typeof AuthenticatedAdminRolesRoute
@@ -869,6 +890,7 @@ interface AuthenticatedAdminRouteChildren {
 const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminApiTokensRoute: AuthenticatedAdminApiTokensRoute,
   AuthenticatedAdminAuditLogRoute: AuthenticatedAdminAuditLogRoute,
+  AuthenticatedAdminDiagnosticsRoute: AuthenticatedAdminDiagnosticsRoute,
   AuthenticatedAdminOidcProvidersRoute: AuthenticatedAdminOidcProvidersRoute,
   AuthenticatedAdminReleaseAgeRoute: AuthenticatedAdminReleaseAgeRoute,
   AuthenticatedAdminRolesRoute: AuthenticatedAdminRolesRoute,
