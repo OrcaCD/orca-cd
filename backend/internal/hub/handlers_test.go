@@ -105,6 +105,7 @@ func TestRegisterRoutes_ContainerEndpointsRequireAuth(t *testing.T) {
 		"/api/v1/applications/app-1/containers/0123456789ab/logs/stream",
 		"/api/v1/applications/app-1/containers/0123456789ab/logs/download",
 		"/api/v1/applications/app-1/containers/0123456789ab/stats/stream",
+		"/api/v1/agents/agent-1/logs/stream",
 	} {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
