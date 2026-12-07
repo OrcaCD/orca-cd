@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 )
 
@@ -26,6 +27,18 @@ func TestNormalizeMessageTemplate(t *testing.T) {
 		{name: "range in if", raw: "{{if .Error}}{{range 10}}x{{end}}{{end}}", wantErr: true},
 		{name: "define", raw: `{{define "x"}}a{{end}}{{.Message}}`, wantErr: true},
 		{name: "renders empty", raw: "{{if false}}x{{end}}", wantErr: true},
+		{name: "else if and with", raw: `{{if eq .Event "agent.offline"}}down{{else if .Error}}{{with .Error}}{{.}}{{end}}{{else}}{{.Message}}{{end}}`, want: new(`{{if eq .Event "agent.offline"}}down{{else if .Error}}{{with .Error}}{{.}}{{end}}{{else}}{{.Message}}{{end}}`)},
+		{name: "allowed functions", raw: `{{if and (ne .Error "") (not (eq .Event "x"))}}<!here> {{end}}{{.Message}}`, want: new(`{{if and (ne .Error "") (not (eq .Event "x"))}}<!here> {{end}}{{.Message}}`)},
+		{name: "printf", raw: `{{printf "%999999d" 1}}`, wantErr: true},
+		{name: "memory blowup through variables", raw: `{{$a := printf "%999999d" 1}}{{$b := printf "%s%s%s%s%s%s%s%s%s%s" $a $a $a $a $a $a $a $a $a $a}}{{$c := printf "%s%s%s%s%s%s%s%s%s%s" $b $b $b $b $b $b $b $b $b $b}}{{.Message}}`, wantErr: true},
+		{name: "variable", raw: `{{$m := .Message}}{{.Message}}`, wantErr: true},
+		{name: "root variable", raw: `{{$.Message}}`, wantErr: true},
+		{name: "len", raw: `{{len .Message}}`, wantErr: true},
+		{name: "function in a pipeline", raw: `{{.Message | print}}`, wantErr: true},
+		{name: "function in a condition", raw: `{{if index .Message 0}}x{{end}}{{.Message}}`, wantErr: true},
+		{name: "function in a nested pipeline", raw: "{{if and .Error (printf \"x\")}}x{{end}}{{.Message}}", wantErr: true},
+		{name: "method chain on a pipeline", raw: "{{(.Message).Foo}}", wantErr: true},
+		{name: "nil", raw: "{{if eq .Error nil}}x{{end}}{{.Message}}", wantErr: true},
 		{name: "too long", raw: strings.Repeat("a", MaxMessageTemplateLength+1), wantErr: true},
 		{name: "max length", raw: strings.Repeat("ä", MaxMessageTemplateLength), want: new(strings.Repeat("ä", MaxMessageTemplateLength))},
 	}
@@ -99,19 +112,26 @@ func TestTruncateDetail(t *testing.T) {
 
 func TestMessageTemplateSelectsResource(t *testing.T) {
 	notification := &models.Notification{
-		ApplicationMessageTemplate: new("app"),
-		AgentMessageTemplate:       new("agent"),
+		ApplicationMessageTemplate: new(crypto.EncryptedString("app")),
+		AgentMessageTemplate:       new(crypto.EncryptedString("agent")),
 	}
 
-	tests := map[Resource]*string{
-		ResourceApplications: notification.ApplicationMessageTemplate,
-		ResourceAgents:       notification.AgentMessageTemplate,
-		ResourceRepositories: nil,
-		Resource("users"):    nil,
+	tests := map[Resource]string{
+		ResourceApplications: "app",
+		ResourceAgents:       "agent",
+		ResourceRepositories: "",
+		Resource("users"):    "",
 	}
 	for resource, want := range tests {
-		if got := MessageTemplate(notification, resource); got != want {
-			t.Errorf("%s: expected %v, got %v", resource, want, got)
+		got := MessageTemplate(notification, resource)
+		if want == "" {
+			if got != nil {
+				t.Errorf("%s: expected no template, got %q", resource, *got)
+			}
+			continue
+		}
+		if got == nil || *got != want {
+			t.Errorf("%s: expected %q, got %v", resource, want, got)
 		}
 	}
 }
@@ -125,5 +145,18 @@ func TestSampleMessageDataMatchesResource(t *testing.T) {
 	}
 	if data := SampleMessageData(ResourceApplications); data.Application == "" || data.Agent != "" || data.Event != models.NotificationEventDeploymentFailed {
 		t.Errorf("unexpected application sample data %+v", data)
+	}
+}
+
+func TestResourceIsValid(t *testing.T) {
+	for _, resource := range Resources {
+		if !resource.IsValid() {
+			t.Errorf("expected %q to be valid", resource)
+		}
+	}
+	for _, resource := range []Resource{"", "users", "application"} {
+		if resource.IsValid() {
+			t.Errorf("expected %q to be invalid", resource)
+		}
 	}
 }

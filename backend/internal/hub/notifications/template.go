@@ -10,6 +10,7 @@ import (
 	"text/template/parse"
 	"unicode/utf8"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 )
 
@@ -68,15 +69,20 @@ func (r Resource) IsValid() bool {
 }
 
 func MessageTemplate(notification *models.Notification, resource Resource) *string {
+	var stored *crypto.EncryptedString
 	switch resource {
 	case ResourceApplications:
-		return notification.ApplicationMessageTemplate
+		stored = notification.ApplicationMessageTemplate
 	case ResourceAgents:
-		return notification.AgentMessageTemplate
+		stored = notification.AgentMessageTemplate
 	case ResourceRepositories:
-		return notification.RepositoryMessageTemplate
+		stored = notification.RepositoryMessageTemplate
 	}
-	return nil
+	if stored == nil {
+		return nil
+	}
+	messageTemplate := stored.String()
+	return &messageTemplate
 }
 
 func SampleMessageData(resource Resource) MessageData {
@@ -146,6 +152,14 @@ func RenderMessageTemplate(text string, data MessageData) (string, error) {
 	return out.String(), nil
 }
 
+// allowedTemplateFuncs are the only functions a template may call. Others, such
+// as printf or slice, could build large strings in variables that never reach
+// the output and its size limit.
+var allowedTemplateFuncs = map[string]bool{"eq": true, "ne": true, "and": true, "or": true, "not": true}
+
+// checkTemplateNodes only lets through text, fields, constants, if/else/with and
+// the allowed functions. Everything else, including variables and loops, is
+// rejected, so rendering stays cheap.
 func checkTemplateNodes(tmpl *template.Template) error {
 	if len(tmpl.Templates()) > 1 {
 		return errors.New("define and block are not supported")
@@ -167,23 +181,54 @@ func walkTemplateNode(node parse.Node) error {
 				return err
 			}
 		}
-	case *parse.RangeNode:
-		return errors.New("range is not supported")
-	case *parse.TemplateNode:
-		return errors.New("template is not supported")
+	case *parse.TextNode, *parse.CommentNode:
+	case *parse.ActionNode:
+		return checkTemplatePipe(n.Pipe)
 	case *parse.IfNode:
 		return walkBranch(&n.BranchNode)
 	case *parse.WithNode:
 		return walkBranch(&n.BranchNode)
+	default:
+		return fmt.Errorf("%s is not supported", node)
 	}
 	return nil
 }
 
 func walkBranch(branch *parse.BranchNode) error {
+	if err := checkTemplatePipe(branch.Pipe); err != nil {
+		return err
+	}
 	if err := walkTemplateNode(branch.List); err != nil {
 		return err
 	}
 	return walkTemplateNode(branch.ElseList)
+}
+
+func checkTemplatePipe(pipe *parse.PipeNode) error {
+	if pipe == nil {
+		return nil
+	}
+	if len(pipe.Decl) > 0 {
+		return errors.New("variables are not supported")
+	}
+	for _, cmd := range pipe.Cmds {
+		for _, arg := range cmd.Args {
+			switch a := arg.(type) {
+			case *parse.FieldNode, *parse.StringNode, *parse.BoolNode, *parse.NumberNode, *parse.DotNode:
+			case *parse.IdentifierNode:
+				if !allowedTemplateFuncs[a.Ident] {
+					return fmt.Errorf("function %q is not supported", a.Ident)
+				}
+			case *parse.PipeNode:
+				if err := checkTemplatePipe(a); err != nil {
+					return err
+				}
+			default:
+				return fmt.Errorf("%s is not supported", arg)
+			}
+		}
+	}
+	return nil
 }
 
 type limitedBuilder struct {
