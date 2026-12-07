@@ -289,3 +289,27 @@ func TestTopicAPITokensOf(t *testing.T) {
 		t.Error("expected the list of all tokens to be admin only")
 	}
 }
+
+func TestBrokerStats_CountsConnectionsAndDroppedEvents(t *testing.T) {
+	var nilBroker *Broker
+	if got := nilBroker.Stats(); got.ActiveConnections != 0 || got.DroppedEvents != 0 {
+		t.Fatalf("unexpected nil broker stats: %+v", got)
+	}
+
+	b := NewBroker(newTestLogger())
+	connID, _ := b.Subscribe()
+	defer b.Unsubscribe(connID)
+
+	// Buffer capacity is 16; publishing 18 events drops 2.
+	for range 18 {
+		b.Publish(Event{Type: EventTypeUpdate, Topics: []Topic{TopicRepositories}})
+	}
+
+	stats := b.Stats()
+	if stats.ActiveConnections != 1 {
+		t.Errorf("ActiveConnections = %d, want 1", stats.ActiveConnections)
+	}
+	if stats.DroppedEvents != 2 {
+		t.Errorf("DroppedEvents = %d, want 2", stats.DroppedEvents)
+	}
+}
