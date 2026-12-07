@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { API_BASE } from "@/lib/api";
 import {
 	lineKey,
 	MAX_LOG_LINES,
@@ -7,11 +6,15 @@ import {
 	type LogLine,
 	type LogsEvent,
 } from "@/lib/container-logs";
-import { connectEventStream, type StreamStatus } from "@/lib/event-stream";
+import {
+	connectEventStream,
+	type StreamHttpErrorHandler,
+	type StreamStatus,
+} from "@/lib/event-stream";
 
 const INITIAL_TAIL = 1_000;
 const FLUSH_MS = 100;
-const FINAL_REASONS = new Set(["container_gone", "completed", "not_found"]);
+const FINAL_REASONS = new Set(["container_gone", "completed", "not_found", "unavailable"]);
 
 interface LogBuffer {
 	key: string;
@@ -32,39 +35,45 @@ function streamUrl(baseUrl: string, last: LogLine | undefined) {
 }
 
 export function useLogStream({
-	applicationId,
-	containerId,
-	runId,
+	streamKey,
+	baseUrl,
+	runId = "",
+	onHttpError,
 }: {
-	applicationId: string;
-	containerId: string;
-	runId: string;
+	streamKey: string;
+	baseUrl: string;
+	runId?: string;
+	onHttpError?: StreamHttpErrorHandler;
 }) {
-	const key = `${applicationId}/${containerId}`;
-	const buffer = useRef<LogBuffer>({ key, lines: [], dropped: 0, nextId: 0 });
+	const buffer = useRef<LogBuffer>({ key: streamKey, lines: [], dropped: 0, nextId: 0 });
+	const onHttpErrorRef = useRef(onHttpError);
+	useEffect(() => {
+		onHttpErrorRef.current = onHttpError;
+	}, [onHttpError]);
+
 	const [view, setView] = useState<{ key: string; lines: LogLine[]; dropped: number }>({
-		key,
+		key: streamKey,
 		lines: [],
 		dropped: 0,
 	});
 	const [connection, setConnection] = useState<{
 		status: StreamStatus;
 		endReason: string | null;
-	}>({ status: "connecting", endReason: null });
+		endError: string | null;
+	}>({ status: "connecting", endReason: null, endError: null });
 
 	useEffect(() => {
-		if (buffer.current.key !== key) {
-			buffer.current = { key, lines: [], dropped: 0, nextId: 0 };
+		if (buffer.current.key !== streamKey) {
+			buffer.current = { key: streamKey, lines: [], dropped: 0, nextId: 0 };
 		}
 		const store = buffer.current;
-		const baseUrl = `${API_BASE}/applications/${applicationId}/containers/${containerId}/logs/stream`;
 
 		let flushTimer: ReturnType<typeof setTimeout> | undefined;
 		let repeated = new Set<string>();
 
 		const flush = () => {
 			flushTimer = undefined;
-			setView({ key, lines: store.lines, dropped: store.dropped });
+			setView({ key: streamKey, lines: store.lines, dropped: store.dropped });
 		};
 
 		const append = (event: LogsEvent) => {
@@ -87,20 +96,23 @@ export function useLogStream({
 			eventName: "log",
 			finalReasons: FINAL_REASONS,
 			onData: append,
-			onStatus: (status, endReason) => setConnection({ status, endReason }),
+			onStatus: (status, endReason, endError = null) =>
+				setConnection({ status, endReason, endError }),
+			onHttpError: (status, message) => onHttpErrorRef.current?.(status, message) ?? null,
 		});
 
 		return () => {
 			clearTimeout(flushTimer);
 			disconnect();
-			setConnection({ status: "connecting", endReason: null });
+			setConnection({ status: "connecting", endReason: null, endError: null });
 		};
-	}, [applicationId, containerId, key, runId]);
+	}, [baseUrl, streamKey, runId]);
 
 	return {
-		lines: view.key === key ? view.lines : [],
-		dropped: view.key === key ? view.dropped : 0,
+		lines: view.key === streamKey ? view.lines : [],
+		dropped: view.key === streamKey ? view.dropped : 0,
 		status: connection.status,
 		endReason: connection.endReason,
+		endError: connection.endError,
 	};
 }

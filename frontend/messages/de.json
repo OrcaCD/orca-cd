@@ -983,6 +983,7 @@
 	"permissionRepositoryDeleteDescription": "Benötigt auch die Berechtigung, ihre Anwendungen zu löschen",
 	"permissionAgentUpdateDescription": "Den Agent umbenennen, seine erlaubten IPs ändern und sein Token rotieren",
 	"permissionAgentDeleteDescription": "Benötigt auch die Berechtigung, seine Anwendungen zu löschen",
+	"permissionAgentInspectDescription": "Logs des eigenen Agent-Containers ansehen",
 	"permissionNotificationUpdateDescription": "Ändern, aktivieren, deaktivieren und testen",
 	"apiTokens": "API-Tokens",
 	"ownApiTokens": "Eigene API-Tokens",
@@ -1244,5 +1245,19 @@
 	"monitoringLogsFiltered": "{shown} von {total} Zeilen",
 	"monitoringLogsFilterHint": "Der Filter durchsucht nur die hier geladenen Zeilen. Lade das Log herunter, um es vollständig zu durchsuchen.",
 	"monitoringInspectFailed": "Inspect-Daten konnten nicht geladen werden",
-	"monitoringInspectDownload": "Inspect-Daten herunterladen"
+	"monitoringInspectDownload": "Inspect-Daten herunterladen",
+	"agentDetailsLoadFailed": "Agent konnte nicht geladen werden",
+	"agentNotFoundTitle": "Agent nicht gefunden",
+	"agentNotFoundDescription": "Dieser Agent existiert nicht oder du hast keine Berechtigung, ihn zu sehen.",
+	"agentBackToAgents": "Zurück zu den Agents",
+	"agentLogsNoPermission": "Du hast keine Berechtigung, die Logs dieses Agents zu sehen. Frag einen Administrator nach der Inspect-Berechtigung.",
+	"agentLogsOfflineTitle": "Agent ist offline",
+	"agentLogsOfflineDescription": "Logs können nur gestreamt werden, solange der Agent verbunden ist. Prüfe die Logs des Agent-Containers direkt auf dem Docker-Host (zum Beispiel mit docker logs).",
+	"agentLogsUnsupportedTitle": "Agent-Update erforderlich",
+	"agentLogsUnsupportedDescription": "Dieser Agent unterstützt das Streamen seiner eigenen Logs noch nicht. Aktualisiere den Agent auf die neueste Version, um seine Logs hier zu sehen.",
+	"agentLogsUnavailableTitle": "Agent-Logs nicht verfügbar",
+	"agentLogsUnavailableDescription": "Der Agent kann die Logs seines eigenen Containers nicht lesen. Prüfe die Logs des Agent-Containers direkt auf dem Docker-Host.",
+	"agentLogsDockerUnreachableDescription": "Der Agent kann seinen Docker-Daemon nicht erreichen und deshalb die Logs seines eigenen Containers nicht lesen. Prüfe die Logs des Agent-Containers direkt auf dem Docker-Host.",
+	"agentLogsEmpty": "Dieser Agent hat keine Logs.",
+	"agentLogsFilterHint": "Der Filter durchsucht nur die hier geladenen Zeilen."
 }

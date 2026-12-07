@@ -983,6 +983,7 @@
 	"permissionRepositoryDeleteDescription": "Also needs permission to delete its applications",
 	"permissionAgentUpdateDescription": "Rename the agent, change its allowed IPs and rotate its token",
 	"permissionAgentDeleteDescription": "Also needs permission to delete its applications",
+	"permissionAgentInspectDescription": "View logs of the agent's own container",
 	"permissionNotificationUpdateDescription": "Change, enable, disable and test",
 	"apiTokens": "API Tokens",
 	"ownApiTokens": "Own API tokens",
@@ -1244,5 +1245,19 @@
 	"monitoringLogsFiltered": "{shown} of {total} lines",
 	"monitoringLogsFilterHint": "The filter only covers the lines loaded here. Download the log to search all of it.",
 	"monitoringInspectFailed": "Failed to load the inspect data",
-	"monitoringInspectDownload": "Download inspect data"
+	"monitoringInspectDownload": "Download inspect data",
+	"agentDetailsLoadFailed": "Failed to load the agent",
+	"agentNotFoundTitle": "Agent not found",
+	"agentNotFoundDescription": "This agent does not exist or you don't have permission to view it.",
+	"agentBackToAgents": "Back to agents",
+	"agentLogsNoPermission": "You don't have permission to view the logs of this agent. Ask an administrator for the inspect permission.",
+	"agentLogsOfflineTitle": "Agent is offline",
+	"agentLogsOfflineDescription": "Logs can only be streamed while the agent is connected. Check the agent container logs directly on the Docker host (for example with docker logs).",
+	"agentLogsUnsupportedTitle": "Agent update required",
+	"agentLogsUnsupportedDescription": "This agent does not support streaming its own logs. Update the agent to the latest version to view its logs here.",
+	"agentLogsUnavailableTitle": "Agent logs unavailable",
+	"agentLogsUnavailableDescription": "The agent cannot read logs from its own container. Check the agent container logs directly on the Docker host.",
+	"agentLogsDockerUnreachableDescription": "The agent cannot reach its Docker daemon, so it cannot read logs from its own container. Check the agent container logs directly on the Docker host.",
+	"agentLogsEmpty": "This agent has no logs.",
+	"agentLogsFilterHint": "The filter only covers the lines loaded here."
 }
