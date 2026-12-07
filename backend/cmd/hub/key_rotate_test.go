@@ -399,7 +399,7 @@ func TestEncryptedModelSchemaDiscoversEncryptedColumns(t *testing.T) {
 				schema, err := encryptedModelSchemaFor[models.Notification](db.DB)
 				return schema.encryptedColumns, err
 			},
-			want: []string{"config", "name"},
+			want: []string{"agent_message_template", "application_message_template", "config", "name", "repository_message_template"},
 		},
 		{
 			name: "oidc providers",

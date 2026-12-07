@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/gin-gonic/gin"
@@ -42,16 +43,16 @@ func storedNotification(t *testing.T, id string) models.Notification {
 	return stored
 }
 
-func assertTemplate(t *testing.T, name string, got *string, want string) {
+func assertTemplate(t *testing.T, name string, got *crypto.EncryptedString, want string) {
 	t.Helper()
 
 	if want == "" {
 		if got != nil {
-			t.Fatalf("expected no %s template, got %q", name, *got)
+			t.Fatalf("expected no %s template, got %q", name, got.String())
 		}
 		return
 	}
-	if got == nil || *got != want {
+	if got == nil || got.String() != want {
 		t.Fatalf("expected %s template %q, got %v", name, want, got)
 	}
 }
@@ -104,6 +105,15 @@ func TestCreateNotificationHandler_MessageTemplates(t *testing.T) {
 	assertTemplate(t, "application", stored.ApplicationMessageTemplate, want.Applications)
 	assertTemplate(t, "agent", stored.AgentMessageTemplate, want.Agents)
 	assertTemplate(t, "repository", stored.RepositoryMessageTemplate, "")
+
+	// Templates are stored encrypted, like the name and the config.
+	var raw string
+	if err := db.DB.Raw("SELECT agent_message_template FROM notifications WHERE id = ?", body.Id).Scan(&raw).Error; err != nil {
+		t.Fatalf("failed to read the raw template: %v", err)
+	}
+	if raw == "" || strings.Contains(raw, "{{.Agent}}") {
+		t.Fatalf("expected the template to be stored encrypted, got %q", raw)
+	}
 }
 
 func TestCreateNotificationHandler_RejectsInvalidMessageTemplate(t *testing.T) {
@@ -192,8 +202,8 @@ func TestTestNotificationHandler_RendersMessageTemplate(t *testing.T) {
 	setupTestDBWithNotifications(t)
 	notification := createNotificationRecord(t, nil)
 	if _, err := gorm.G[models.Notification](db.DB).Where("id = ?", notification.Id).Updates(t.Context(), models.Notification{
-		ApplicationMessageTemplate: new("app: {{.Application}}"),
-		AgentMessageTemplate:       new("agent: {{.Agent}} {{.Event}}"),
+		ApplicationMessageTemplate: new(crypto.EncryptedString("app: {{.Application}}")),
+		AgentMessageTemplate:       new(crypto.EncryptedString("agent: {{.Agent}} {{.Event}}")),
 	}); err != nil {
 		t.Fatalf("failed to store templates: %v", err)
 	}

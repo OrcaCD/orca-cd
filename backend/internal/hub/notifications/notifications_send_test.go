@@ -464,7 +464,7 @@ func setNotificationMessageTemplate(t *testing.T, notificationId, column, messag
 
 	if _, err := gorm.G[models.Notification](db.DB).
 		Where("id = ?", notificationId).
-		Update(t.Context(), column, messageTemplate); err != nil {
+		Update(t.Context(), column, crypto.EncryptedString(messageTemplate)); err != nil {
 		t.Fatalf("failed to update notification message template: %v", err)
 	}
 }

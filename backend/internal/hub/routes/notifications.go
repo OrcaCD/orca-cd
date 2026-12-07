@@ -611,11 +611,11 @@ func toNotificationResponse(perms *rbac.Permissions, notification *models.Notifi
 	return response
 }
 
-func valueOrEmpty(value *string) string {
+func valueOrEmpty(value *crypto.EncryptedString) string {
 	if value == nil {
 		return ""
 	}
-	return *value
+	return value.String()
 }
 
 func applyMessageTemplates(req *messageTemplatesRequest, notification *models.Notification) ([]any, error) {
@@ -626,7 +626,7 @@ func applyMessageTemplates(req *messageTemplatesRequest, notification *models.No
 	entries := []struct {
 		resource hubnotifications.Resource
 		raw      *string
-		target   **string
+		target   **crypto.EncryptedString
 		column   string
 	}{
 		{hubnotifications.ResourceApplications, req.Applications, &notification.ApplicationMessageTemplate, "application_message_template"},
@@ -643,7 +643,10 @@ func applyMessageTemplates(req *messageTemplatesRequest, notification *models.No
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", entry.resource, err)
 		}
-		*entry.target = normalized
+		*entry.target = nil
+		if normalized != nil {
+			*entry.target = new(crypto.EncryptedString(*normalized))
+		}
 		columns = append(columns, entry.column)
 	}
 	return columns, nil
