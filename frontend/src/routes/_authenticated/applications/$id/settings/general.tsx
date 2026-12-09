@@ -2,6 +2,8 @@ import {
 	AdditionalFilesField,
 	additionalFileDestination,
 } from "@/components/applications/additional-files-field";
+import { ComposeFileField } from "@/components/applications/compose-file-field";
+import type { RepositoryTreeEntry } from "@/components/applications/repository-file-browser";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +15,7 @@ import {
 	type Application,
 } from "@/lib/applications";
 import { ManagedSettingHint } from "@/components/applications/managed-setting-hint";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "@/components/ui/toast";
 import { useForm, useStore } from "@tanstack/react-form";
 import {
@@ -39,7 +41,6 @@ import {
 } from "@/components/ui/select";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
-import { cn } from "@/lib/utils";
 import { Separator } from "@/components/ui/separator";
 import {
 	Card,
@@ -51,23 +52,10 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import LucideIconPicker, { type LucideIconName } from "@/components/lucide-icon-picker";
-import {
-	applicationSchema,
-	buildFileTree,
-	TreeNodeList,
-	type RepositoryTreeEntry,
-} from "@/components/dialogs/upsert-application";
+import { applicationSchema } from "@/components/dialogs/upsert-application";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-	AppWindow,
-	FileCode,
-	GitBranch,
-	Rocket,
-	Trash2,
-	TriangleAlert,
-	type LucideIcon,
-} from "lucide-react";
+import { AppWindow, GitBranch, Rocket, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/applications/$id/settings/general")({
 	component: GeneralSettingsPage,
@@ -190,7 +178,11 @@ function GeneralSettingsPage() {
 		canReadRepository ? `/repositories/${repositoryId}/branches` : null,
 	);
 
-	const { data: fileTreeEntries, isLoading: isFileTreeLoading } = useFetch<RepositoryTreeEntry[]>(
+	const {
+		data: fileTreeEntries,
+		isLoading: isFileTreeLoading,
+		error: fileTreeError,
+	} = useFetch<RepositoryTreeEntry[]>(
 		branch && canChangeSource && canReadRepository
 			? `/repositories/${repositoryId}/tree?branch=${encodeURIComponent(branch)}`
 			: null,
@@ -205,9 +197,13 @@ function GeneralSettingsPage() {
 	);
 	const branchOptions = branches ?? (branch ? [branch] : []);
 
-	const fileTree = useMemo(() => {
-		return buildFileTree(fileTreeEntries ?? []);
-	}, [fileTreeEntries]);
+	const fileSource = {
+		repositoryId,
+		branch,
+		entries: fileTreeEntries,
+		isLoading: isFileTreeLoading,
+		loadFailed: Boolean(fileTreeError && !fileTreeEntries),
+	};
 
 	async function deleteApp() {
 		try {
@@ -435,63 +431,19 @@ function GeneralSettingsPage() {
 								{(field) => {
 									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
 									return (
-										<Field data-invalid={isInvalid}>
-											<FieldLabel id="compose-file-label">{m.composeFile()}</FieldLabel>
-											<div
-												role="group"
-												aria-labelledby="compose-file-label"
-												aria-invalid={isInvalid}
-												className="overflow-hidden rounded-lg border border-input aria-invalid:border-destructive"
-											>
-												<div
-													className={cn(
-														"flex min-w-0 items-center gap-2 bg-muted/50 px-3 py-2 font-mono text-xs",
-														canChangeSource && "border-b",
-													)}
-												>
-													<FileCode className="size-3.5 shrink-0 text-muted-foreground" />
-													{field.state.value ? (
-														<span className="truncate" title={field.state.value}>
-															{field.state.value}
-														</span>
-													) : (
-														<span className="truncate text-muted-foreground">
-															{m.noComposeFileSelected()}
-														</span>
-													)}
-												</div>
-												{canChangeSource && (
-													<div className="max-h-72 overflow-auto p-1">
-														{!repositoryId ? (
-															<TreePlaceholder>{m.selectRepositoryFirst()}</TreePlaceholder>
-														) : !branch ? (
-															<TreePlaceholder>{m.selectBranchFirst()}</TreePlaceholder>
-														) : isFileTreeLoading ? (
-															<TreePlaceholder>{m.loadingRepositoryTreeDots()}</TreePlaceholder>
-														) : fileTree.length === 0 ? (
-															<TreePlaceholder>{m.noFilesFoundInBranch()}</TreePlaceholder>
-														) : (
-															<div className="flex flex-col gap-0.5">
-																<TreeNodeList
-																	nodes={fileTree}
-																	depth={0}
-																	selectedPath={field.state.value}
-																	onSelectPath={(path) => {
-																		field.handleChange(path);
-																		form.setFieldValue("additionalFilePaths", (files) =>
-																			files.filter(
-																				(file) => additionalFileDestination(path, file) !== null,
-																			),
-																		);
-																	}}
-																/>
-															</div>
-														)}
-													</div>
-												)}
-											</div>
-											{isInvalid && <FieldError errors={field.state.meta.errors} />}
-										</Field>
+										<ComposeFileField
+											source={fileSource}
+											value={field.state.value}
+											invalid={isInvalid}
+											errors={field.state.meta.errors}
+											readOnly={!canChangeSource || !canReadRepository}
+											onChange={(path) => {
+												field.handleChange(path);
+												form.setFieldValue("additionalFilePaths", (files) =>
+													files.filter((file) => additionalFileDestination(path, file) !== null),
+												);
+											}}
+										/>
 									);
 								}}
 							</form.Field>
@@ -499,7 +451,7 @@ function GeneralSettingsPage() {
 								{(field) => (
 									<AdditionalFilesField
 										composePath={composePath}
-										entries={fileTreeEntries ?? []}
+										source={fileSource}
 										value={field.state.value}
 										onChange={field.handleChange}
 										readOnly={!canChangeSource || !canReadRepository}
@@ -621,10 +573,6 @@ function FormSection({
 			<FieldGroup className="max-w-2xl">{children}</FieldGroup>
 		</section>
 	);
-}
-
-function TreePlaceholder({ children }: { children: React.ReactNode }) {
-	return <div className="p-2 text-sm text-muted-foreground">{children}</div>;
 }
 
 function optionsWithCurrent(

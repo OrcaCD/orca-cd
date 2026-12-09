@@ -277,10 +277,14 @@ async function fillApplicationWizard(
 
 	await selectOption(page, dialog.locator("#repository-select"), repositoryName);
 	await selectOption(page, dialog.locator("#branch-select"), "main");
+	const composeField = dialog.getByRole("group", { name: "Compose File", exact: true });
 	for (const segment of COMPOSE_PATH.split("/")) {
-		await dialog.getByRole("button", { name: segment, exact: true }).click();
+		await composeField.getByRole("button", { name: segment, exact: true }).click();
 	}
-	await expect(dialog.locator("#path")).toHaveValue(COMPOSE_PATH);
+	await expect(composeField.getByText(COMPOSE_PATH, { exact: true })).toBeVisible();
+	await expect(
+		composeField.getByRole("button", { name: "Browse files for Compose" }),
+	).toHaveAttribute("aria-expanded", "false");
 	await selectFiles?.(dialog);
 	await dialog.getByRole("button", { name: "Next" }).click();
 	return dialog;
@@ -407,19 +411,30 @@ test("syncs selected additional files and restores them on rollback", async ({ p
 		const dialog = await fillApplicationWizard(page, name, {
 			repositoryName: repoName,
 			selectFiles: async (dialog) => {
-				await dialog.getByRole("button", { name: "Browse files" }).click();
-				const search = dialog.getByRole("searchbox", { name: "Search files" });
+				const composeField = dialog.getByRole("group", { name: "Compose File", exact: true });
+				const additionalFiles = dialog.getByRole("group", {
+					name: "Additional files",
+					exact: true,
+				});
+				await composeField.getByRole("button", { name: "Browse files for Compose" }).click();
+				await additionalFiles.getByRole("button", { name: "Browse files to add" }).click();
+				const composeSearch = composeField.getByRole("searchbox", {
+					name: "Search files for Compose",
+				});
+				await composeSearch.fill("CONFIG/SITE");
+				await expect(composeField.getByText("No results.")).toBeVisible();
+				await composeSearch.fill(COMPOSE_PATH.toUpperCase());
+				await composeField.getByRole("button", { name: COMPOSE_PATH, exact: true }).click();
+
+				const search = additionalFiles.getByRole("searchbox", { name: "Search files to add" });
 				await search.fill("CONFIG/SITE");
 				await expect(
-					dialog.getByRole("button", { name: "config/site.txt", exact: true }),
+					additionalFiles.getByRole("button", { name: "config/site.txt", exact: true }),
 				).toBeVisible();
 				await search.clear();
-				await dialog
-					.getByRole("group", { name: "Additional files" })
-					.getByRole("button", { name: "config", exact: true })
-					.click();
-				await dialog.getByRole("button", { name: "site.txt", exact: true }).click();
-				await expect(dialog.getByText("./config/site.txt", { exact: true })).toBeVisible();
+				await additionalFiles.getByRole("button", { name: "config", exact: true }).click();
+				await additionalFiles.getByRole("button", { name: "site.txt", exact: true }).click();
+				await expect(additionalFiles.getByText("./config/site.txt", { exact: true })).toBeVisible();
 			},
 		});
 		await dialog.getByRole("button", { name: "Add Application" }).click();
@@ -465,6 +480,13 @@ test("syncs selected additional files and restores them on rollback", async ({ p
 
 		await commit(repoName, { files: { [COMPOSE_PATH]: policyComposeFile("") } });
 		await gotoApp(page, `/applications/${applicationId}/settings/general`);
+		const composeField = page.getByRole("group", { name: "Compose File", exact: true });
+		const browseCompose = composeField.getByRole("button", { name: "Browse files for Compose" });
+		await browseCompose.click();
+		await expect(
+			composeField.getByRole("button", { name: "compose.yaml", exact: true }),
+		).toHaveAttribute("aria-pressed", "true");
+		await browseCompose.click();
 		await page.getByRole("button", { name: `Remove ${selectedPath}` }).click();
 		await page.getByRole("button", { name: "Save Changes" }).click();
 		await expect(page.getByText(DEPLOY_PROMPT)).toBeVisible();
