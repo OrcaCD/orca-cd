@@ -1,9 +1,9 @@
 // oxlint-disable react/no-children-prop
-import { ChevronRightIcon, FileText, FolderIcon, Pencil, Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { Button } from "../ui/button";
 import z from "zod";
 import { createApplication, updateApplication, type Application } from "@/lib/applications";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useState } from "react";
 import type { SharedDialogProps } from "@/hooks/use-shared-dialog";
 import { toast } from "@/components/ui/toast";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -25,8 +25,6 @@ import type { Agent } from "@/lib/agents";
 import { type Repository } from "@/lib/repositories";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { m } from "@/lib/paraglide/messages";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/collapsible";
-import { cn } from "@/lib/utils";
 import { Switch } from "../ui/switch";
 import { Checkbox } from "../ui/checkbox";
 import { Separator } from "../ui/separator";
@@ -35,6 +33,8 @@ import {
 	additionalFileDestination,
 	maxAdditionalFiles,
 } from "@/components/applications/additional-files-field";
+import { ComposeFileField, isComposeFile } from "@/components/applications/compose-file-field";
+import type { RepositoryTreeEntry } from "@/components/applications/repository-file-browser";
 import LucideIconPicker, { type LucideIconName } from "../lucide-icon-picker";
 
 export const applicationSchema = z.object({
@@ -56,7 +56,7 @@ export const applicationSchema = z.object({
 		.trim()
 		.min(1, m.validationPathRequired())
 		.max(512, m.validationPathMaxLength())
-		.refine((val) => val.endsWith(".yml") || val.endsWith(".yaml"), {
+		.refine(isComposeFile, {
 			message: m.validationPathMustBeYAML(),
 		}),
 	additionalFilePaths: z.array(z.string()).max(maxAdditionalFiles),
@@ -79,149 +79,6 @@ const applicationStepFields = {
 	source: ["repositoryId", "branch", "path", "additionalFilePaths", "composeSettingsEnabled"],
 	imagePolling: ["imagePollEnabled", "imagePollIntervalSeconds"],
 } satisfies Record<ApplicationStepId, (keyof ApplicationFormValues)[]>;
-
-type FileTreeNode = {
-	name: string;
-	path: string;
-	type: "file" | "dir";
-	children: FileTreeNode[];
-};
-
-export interface RepositoryTreeEntry {
-	path: string;
-	type: "file" | "dir";
-}
-
-function sortTreeNodes(nodes: FileTreeNode[]): void {
-	nodes.sort((a, b) => {
-		if (a.type !== b.type) {
-			return a.type === "dir" ? -1 : 1;
-		}
-		return a.name.localeCompare(b.name);
-	});
-
-	for (const node of nodes) {
-		sortTreeNodes(node.children);
-	}
-}
-
-export function buildFileTree(entries: RepositoryTreeEntry[]): FileTreeNode[] {
-	const root: FileTreeNode = {
-		name: "",
-		path: "",
-		type: "dir",
-		children: [],
-	};
-
-	const nodeMap = new Map<string, FileTreeNode>([["", root]]);
-
-	for (const entry of entries) {
-		const cleanPath = entry.path.trim().replace(/^\/+/, "");
-		if (!cleanPath) {
-			continue;
-		}
-
-		const segments = cleanPath.split("/");
-		for (let index = 0; index < segments.length; index += 1) {
-			const segment = segments[index];
-			const currentPath = segments.slice(0, index + 1).join("/");
-			const parentPath = segments.slice(0, index).join("/");
-			const isLeaf = index === segments.length - 1;
-
-			const parent = nodeMap.get(parentPath);
-			if (!parent) {
-				continue;
-			}
-
-			let node = nodeMap.get(currentPath);
-			if (!node) {
-				node = {
-					name: segment,
-					path: currentPath,
-					type: isLeaf ? entry.type : "dir",
-					children: [],
-				};
-				nodeMap.set(currentPath, node);
-				parent.children.push(node);
-			} else if (!isLeaf || entry.type === "dir") {
-				node.type = "dir";
-			}
-		}
-	}
-
-	sortTreeNodes(root.children);
-	return root.children;
-}
-
-export function TreeNodeList({
-	nodes,
-	depth,
-	selectedPath,
-	onSelectPath,
-}: {
-	nodes: FileTreeNode[];
-	depth: number;
-	selectedPath: string;
-	onSelectPath: (path: string) => void;
-}) {
-	return (
-		<>
-			{nodes.map((node) => {
-				if (node.type === "dir") {
-					return (
-						<Collapsible key={node.path} defaultOpen={selectedPath.startsWith(`${node.path}/`)}>
-							<CollapsibleTrigger
-								render={
-									<Button
-										type="button"
-										variant="ghost"
-										size="sm"
-										className="group w-full justify-start transition-none aria-expanded:not-hover:bg-transparent hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50"
-									>
-										<ChevronRightIcon className="transition-transform group-data-panel-open:rotate-90" />
-										<FolderIcon />
-										{node.name}
-									</Button>
-								}
-							></CollapsibleTrigger>
-							<CollapsibleContent className="mt-1 ml-5 style-lyra:ml-4">
-								<div className="flex flex-col gap-1">
-									<TreeNodeList
-										nodes={node.children}
-										depth={depth + 1}
-										selectedPath={selectedPath}
-										onSelectPath={onSelectPath}
-									/>
-								</div>
-							</CollapsibleContent>
-						</Collapsible>
-					);
-				}
-
-				const isSelected = node.path === selectedPath;
-				return (
-					<Button
-						key={node.path}
-						type="button"
-						variant="ghost"
-						size="sm"
-						aria-pressed={isSelected}
-						onClick={() => onSelectPath(node.path)}
-						className={cn(
-							"w-full justify-start pl-7 transition-none hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-							isSelected &&
-								"bg-primary/10 font-medium text-primary hover:bg-primary/15 hover:text-primary dark:hover:bg-primary/15",
-						)}
-						disabled={!node.name.endsWith(".yml") && !node.name.endsWith(".yaml")}
-					>
-						<FileText className="h-4 w-4" />
-						<span className="truncate">{node.name}</span>
-					</Button>
-				);
-			})}
-		</>
-	);
-}
 
 const StepperTriggerWrapper = ({
 	displayNumber,
@@ -398,13 +255,23 @@ export default function UpsertApplicationDialog({
 		repositoryId ? `/repositories/${repositoryId}/branches` : null,
 	);
 
-	const { data: fileTreeEntries, isLoading: isFileTreeLoading } = useFetch<RepositoryTreeEntry[]>(
-		branch ? `/repositories/${repositoryId}/tree?branch=${encodeURIComponent(branch)}` : null,
+	const {
+		data: fileTreeEntries,
+		isLoading: isFileTreeLoading,
+		error: fileTreeError,
+	} = useFetch<RepositoryTreeEntry[]>(
+		repositoryId && branch
+			? `/repositories/${repositoryId}/tree?branch=${encodeURIComponent(branch)}`
+			: null,
 	);
 
-	const fileTree = useMemo(() => {
-		return buildFileTree(fileTreeEntries ?? []);
-	}, [fileTreeEntries]);
+	const fileSource = {
+		repositoryId,
+		branch,
+		entries: fileTreeEntries,
+		isLoading: isFileTreeLoading,
+		loadFailed: Boolean(fileTreeError && !fileTreeEntries),
+	};
 
 	const handleClose = () => {
 		setOpen(false);
@@ -762,53 +629,20 @@ export default function UpsertApplicationDialog({
 																const isInvalid =
 																	field.state.meta.isTouched && !field.state.meta.isValid;
 																return (
-																	<Field data-invalid={isInvalid}>
-																		<FieldLabel htmlFor={field.name}>{m.composeFile()}</FieldLabel>
-																		<div className="max-h-64 overflow-auto rounded-md border p-1">
-																			{!repositoryId ? (
-																				<div className="p-2 text-sm text-muted-foreground">
-																					{m.selectRepositoryFirst()}
-																				</div>
-																			) : !branch ? (
-																				<div className="p-2 text-sm text-muted-foreground">
-																					{m.selectBranchFirst()}
-																				</div>
-																			) : isFileTreeLoading ? (
-																				<div className="p-2 text-sm text-muted-foreground">
-																					{m.loadingRepositoryTreeDots()}
-																				</div>
-																			) : fileTree.length === 0 ? (
-																				<div className="p-2 text-sm text-muted-foreground">
-																					{m.noFilesFoundInBranch()}
-																				</div>
-																			) : (
-																				<div className="flex flex-col gap-1">
-																					<TreeNodeList
-																						nodes={fileTree}
-																						depth={0}
-																						selectedPath={field.state.value}
-																						onSelectPath={(path) => {
-																							field.handleChange(path);
-																							form.setFieldValue("additionalFilePaths", (files) =>
-																								files.filter(
-																									(file) =>
-																										additionalFileDestination(path, file) !== null,
-																								),
-																							);
-																						}}
-																					/>
-																				</div>
-																			)}
-																		</div>
-																		<Input
-																			id={field.name}
-																			value={field.state.value}
-																			readOnly
-																			className="mt-2"
-																			placeholder={m.selectedFilePath()}
-																		/>
-																		{isInvalid && <FieldError errors={field.state.meta.errors} />}
-																	</Field>
+																	<ComposeFileField
+																		source={fileSource}
+																		value={field.state.value}
+																		invalid={isInvalid}
+																		errors={field.state.meta.errors}
+																		onChange={(path) => {
+																			field.handleChange(path);
+																			form.setFieldValue("additionalFilePaths", (files) =>
+																				files.filter(
+																					(file) => additionalFileDestination(path, file) !== null,
+																				),
+																			);
+																		}}
+																	/>
 																);
 															}}
 														/>
@@ -817,7 +651,7 @@ export default function UpsertApplicationDialog({
 															children={(field) => (
 																<AdditionalFilesField
 																	composePath={composePath}
-																	entries={fileTreeEntries ?? []}
+																	source={fileSource}
 																	value={field.state.value}
 																	onChange={field.handleChange}
 																/>
