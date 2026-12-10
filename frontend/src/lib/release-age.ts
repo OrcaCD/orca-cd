@@ -7,6 +7,18 @@ export const hourInSeconds = 60 * 60;
 export const dayInSeconds = 24 * hourInSeconds;
 export const maxReleaseAgeSeconds = 365 * dayInSeconds;
 
+export type ReleaseAgeUnit = "hours" | "days";
+
+export const unitSeconds: Record<ReleaseAgeUnit, number> = {
+	hours: hourInSeconds,
+	days: dayInSeconds,
+};
+
+// Whole days are shown as days, anything else as hours.
+export function unitFor(seconds: number): ReleaseAgeUnit {
+	return seconds % dayInSeconds === 0 ? "days" : "hours";
+}
+
 export interface GlobalReleaseAgeSettings {
 	minimumSeconds: number;
 	allowedRegistries: string[];
@@ -18,6 +30,8 @@ export enum ImageUpdateStatus {
 	Blocked = "blocked",
 	Updated = "updated",
 	Failed = "failed",
+	// A new image found by a check that doesn't pull, which the next image pull updates to.
+	Available = "available",
 }
 
 // Where the minimum age of a service comes from, from strongest to weakest.
@@ -44,6 +58,10 @@ export interface ImageUpdate {
 
 export interface ImageUpdates {
 	checkedAt: string | null;
+	// No check succeeded yet, so the hub asked the agent for one.
+	checkRequested: boolean;
+	// Why the last check failed, empty after a success.
+	checkError: string;
 	images: ImageUpdate[];
 }
 
@@ -91,6 +109,33 @@ export function formatReleaseAge(seconds: number): string {
 }
 
 // shortDigest shortens "sha256:abc…" to its first 12 hex characters, like docker does.
-export function shortDigest(digest: string): string {
+function shortDigest(digest: string): string {
 	return digest.replace(/^sha256:/, "").slice(0, 12);
+}
+
+// imageTag returns the tag of an image reference like "ghcr.io/org/app:1.2", which
+// docker defaults to "latest". A reference pinned by digest alone has none.
+export function imageTag(image: string): string {
+	const [name, digest] = image.split("@");
+	const lastPart = name.slice(name.lastIndexOf("/") + 1);
+	const colon = lastPart.indexOf(":");
+	if (colon !== -1) {
+		return lastPart.slice(colon + 1);
+	}
+	return digest ? "" : "latest";
+}
+
+// imageVersionLabel names the version of an image. Many images have no version
+// label, so they fall back to their tag and short digest, which tells two
+// versions of a tag like "latest" apart.
+export function imageVersionLabel(image: string, version: string, digest: string): string {
+	if (version) {
+		return version;
+	}
+	const tag = imageTag(image);
+	const short = shortDigest(digest);
+	if (!short) {
+		return tag || "–";
+	}
+	return tag ? `${tag} (${short})` : short;
 }
