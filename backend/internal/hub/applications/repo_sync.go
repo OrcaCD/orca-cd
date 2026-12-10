@@ -198,8 +198,10 @@ func markRepositorySuccess(ctx context.Context, repo *models.Repository, now *ti
 	sse.PublishUpdate(sse.TopicRepositories.For(repo.Id))
 
 	if recovered {
-		sendForRepository(repo.Id, models.NotificationEventRepositorySyncRecovered,
-			"Success: sync recovered for repository "+repo.Name, log)
+		sendForRepository(repo.Id, models.NotificationEventRepositorySyncRecovered, notifications.MessageData{
+			Message:    "Success: sync recovered for repository " + repo.Name,
+			Repository: repo.Name,
+		}, log)
 	}
 }
 
@@ -217,8 +219,11 @@ func markRepositoryFailed(ctx context.Context, repo *models.Repository, errMsg s
 	sse.PublishUpdate(sse.TopicRepositories.For(repo.Id))
 
 	if failed {
-		sendForRepository(repo.Id, models.NotificationEventRepositorySyncFailed,
-			"Error: sync failed for repository "+repo.Name+": "+truncateNotificationDetail(errMsg), log)
+		sendForRepository(repo.Id, models.NotificationEventRepositorySyncFailed, notifications.MessageData{
+			Message:    "Error: sync failed for repository " + repo.Name + ": " + notifications.TruncateDetail(errMsg),
+			Repository: repo.Name,
+			Error:      errMsg,
+		}, log)
 	}
 }
 
@@ -242,14 +247,4 @@ func updateRepositorySyncResult(id, transition string, update func(gorm.ChainInt
 
 	_, err = update(gorm.G[models.Repository](db.DB).Where("id = ?", id))
 	return false, err
-}
-
-const maxNotificationDetailLength = 500
-
-func truncateNotificationDetail(detail string) string {
-	runes := []rune(detail)
-	if len(runes) <= maxNotificationDetailLength {
-		return detail
-	}
-	return string(runes[:maxNotificationDetailLength]) + "…"
 }

@@ -109,11 +109,15 @@ export function NotificationSubscriptionFields({
 	onChange,
 	errors,
 	modal,
+	resource,
+	onResourceChange,
 }: {
 	value: NotificationSubscription;
 	onChange: (value: NotificationSubscription) => void;
 	errors?: Array<{ message?: string } | undefined>;
 	modal?: boolean;
+	resource: NotificationResource;
+	onResourceChange: (resource: NotificationResource) => void;
 }) {
 	const isInvalid = (errors?.length ?? 0) > 0;
 
@@ -139,7 +143,10 @@ export function NotificationSubscriptionFields({
 		<Field data-invalid={isInvalid}>
 			<Label>{m.notificationEvents()}</Label>
 			<FieldDescription>{m.notificationEventsDescription()}</FieldDescription>
-			<Tabs defaultValue="applications">
+			<Tabs
+				value={resource}
+				onValueChange={(next) => onResourceChange(next as NotificationResource)}
+			>
 				<TabsList className="w-full">
 					{notificationResources.map((resource) => {
 						const selected = getNotificationResourceEvents(resource).filter((event) =>

@@ -30,12 +30,17 @@ import {
 	createNotification,
 	getNotificationTypeIconPath,
 	isHttpUrl,
+	type MessageTemplates,
+	type NotificationResource,
 	normalizeNotificationSubscription,
+	notificationResources,
 	notificationEvents,
 	type NotificationSubscription,
 	type NotificationType,
 	notificationTypes,
+	validateMessageTemplate,
 } from "@/lib/notifications";
+import { ApiError } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
 import ErrorAlert from "../alerts/error-alert";
@@ -95,8 +100,15 @@ import {
 } from "./custom-notification-builder";
 import {
 	NotificationSubscriptionFields,
+	resourceConfigs,
 	notificationSubscriptionSchema,
 } from "./notification-subscription-fields";
+import {
+	emptyMessageTemplates,
+	messageTemplatesSchema,
+	NotificationMessageTemplateFields,
+	trimMessageTemplates,
+} from "./notification-message-template-fields";
 
 type StepStatus = "previous" | "active" | "upcoming";
 
@@ -138,6 +150,7 @@ const notificationBaseSchema = z.object({
 	customShoutrrrUrl: z.string().trim(),
 	enabled: z.boolean(),
 	subscription: notificationSubscriptionSchema,
+	messageTemplates: messageTemplatesSchema,
 });
 
 const defaultSubscription: NotificationSubscription = {
@@ -482,6 +495,7 @@ function useNotificationForm() {
 			customShoutrrrUrl: "",
 			enabled: true,
 			subscription: defaultSubscription,
+			messageTemplates: emptyMessageTemplates,
 		},
 		validators: { onSubmit: notificationSchema },
 		// oxlint-disable-next-line no-empty-function
@@ -623,20 +637,64 @@ function NotificationConfigStepContent({ form }: { form: NotificationFormApi }) 
 	);
 }
 
+async function checkMessageTemplates(templates: MessageTemplates) {
+	const results = await Promise.all(
+		notificationResources.map(async (resource) => {
+			const template = templates[resource].trim();
+			if (!template) {
+				return undefined;
+			}
+			try {
+				await validateMessageTemplate(resource, template);
+			} catch (err) {
+				if (err instanceof ApiError && err.status === 400) {
+					return { message: `${resourceConfigs[resource].title()}: ${err.message}` };
+				}
+			}
+			return undefined;
+		}),
+	);
+	return results.find((result) => result !== undefined);
+}
+
 function NotificationEventsStepContent({ form }: { form: NotificationFormApi }) {
+	const [resource, setResource] = useState<NotificationResource>("applications");
+
 	return (
-		<form.Field
-			name="subscription"
-			validators={{ onSubmit: notificationBaseSchema.shape.subscription }}
-		>
-			{(field) => (
-				<NotificationSubscriptionFields
-					value={field.state.value}
-					onChange={field.handleChange}
-					errors={field.state.meta.errors}
-				/>
-			)}
-		</form.Field>
+		<>
+			<form.Field
+				name="subscription"
+				validators={{ onSubmit: notificationBaseSchema.shape.subscription }}
+			>
+				{(field) => (
+					<NotificationSubscriptionFields
+						value={field.state.value}
+						onChange={field.handleChange}
+						errors={field.state.meta.errors}
+						resource={resource}
+						onResourceChange={setResource}
+					/>
+				)}
+			</form.Field>
+			<form.Field
+				name="messageTemplates"
+				validators={{
+					onSubmit: notificationBaseSchema.shape.messageTemplates,
+					onSubmitAsync: ({ value }) => checkMessageTemplates(value),
+				}}
+			>
+				{(field) => (
+					<NotificationMessageTemplateFields
+						value={field.state.value}
+						onChange={field.handleChange}
+						onBlur={field.handleBlur}
+						errors={field.state.meta.errors}
+						resource={resource}
+						onResourceChange={setResource}
+					/>
+				)}
+			</form.Field>
+		</>
 	);
 }
 
@@ -905,6 +963,7 @@ export default function CreateNotificationDialog({
 			customShoutrrrUrl: "",
 			enabled: true,
 			subscription: defaultSubscription,
+			messageTemplates: emptyMessageTemplates,
 		},
 		validators: {
 			onSubmit: notificationSchema,
@@ -919,6 +978,7 @@ export default function CreateNotificationDialog({
 					config: buildNotificationConfig(value),
 					enabled: value.enabled,
 					...normalizeNotificationSubscription(value.subscription),
+					messageTemplates: trimMessageTemplates(value.messageTemplates),
 				};
 
 				await createNotification(payload);
@@ -949,6 +1009,12 @@ export default function CreateNotificationDialog({
 		const field = stepFields[stepId];
 		if (field) {
 			const errors = await form.validateField(field, "submit");
+			if (errors.length) {
+				return;
+			}
+		}
+		if (stepId === "events") {
+			const errors = await form.validateField("messageTemplates", "submit");
 			if (errors.length) {
 				return;
 			}

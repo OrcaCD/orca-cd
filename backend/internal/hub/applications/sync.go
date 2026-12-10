@@ -14,6 +14,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/notifications"
 	"github.com/OrcaCD/orca-cd/internal/hub/repositories"
 	"github.com/OrcaCD/orca-cd/internal/hub/sse"
+	"github.com/OrcaCD/orca-cd/internal/hub/utils"
 	hubws "github.com/OrcaCD/orca-cd/internal/hub/websocket"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -336,12 +337,22 @@ func failSyncJobWithError(application models.Application, message string, log *z
 		SyncStatus:    models.OutOfSync,
 		LastSyncError: &message,
 	}, log)
-	notifications.SendForApplication(application.Id, models.NotificationEventSyncFailed, "Error: sync failed for "+application.Name.String()+": "+message, log)
+	notifications.SendForApplication(application.Id, models.NotificationEventSyncFailed, notifications.MessageData{
+		Message:     "Error: sync failed for " + application.Name.String() + ": " + message,
+		Application: application.Name.String(),
+		Commit:      utils.ShortCommit(application.Commit),
+		Error:       message,
+	}, log)
 }
 
 func failSyncJob(application models.Application, log *zerolog.Logger) {
 	_ = updateApplicationStatus(context.Background(), application.Id, models.Application{
 		SyncStatus: models.OutOfSync,
 	}, log)
-	notifications.SendForApplication(application.Id, models.NotificationEventSyncFailed, "Error: sync failed for "+application.Name.String(), log)
+	notifications.SendForApplication(application.Id, models.NotificationEventSyncFailed, notifications.MessageData{
+		Message:     "Error: sync failed for " + application.Name.String(),
+		Application: application.Name.String(),
+		Commit:      utils.ShortCommit(application.Commit),
+		Error:       "sync failed",
+	}, log)
 }
