@@ -2,6 +2,7 @@ package applications
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
@@ -24,10 +25,23 @@ const jobTimeout = 3 * time.Minute
 // application, so overlapping triggers cannot run docker compose concurrently
 // against the same project.
 
+type QueueStats struct {
+	Queued            int
+	Capacity          int
+	Workers           int
+	ActiveWorkers     int
+	Processed         int64
+	Dropped           int64
+	JobTimeoutSeconds int64
+}
+
 type Queue struct {
-	jobs    chan syncJob
-	log     *zerolog.Logger
-	workers int
+	jobs      chan syncJob
+	log       *zerolog.Logger
+	workers   int
+	active    atomic.Int64
+	processed atomic.Int64
+	dropped   atomic.Int64
 }
 
 var DefaultQueue *Queue
@@ -44,11 +58,33 @@ func (q *Queue) Start() {
 	for range q.workers {
 		go func() {
 			for job := range q.jobs {
+				q.active.Add(1)
 				ctx, cancel := context.WithTimeout(context.Background(), jobTimeout)
 				processSyncJob(ctx, job, q.log)
 				cancel()
+				q.active.Add(-1)
+				q.processed.Add(1)
 			}
 		}()
+	}
+}
+
+func (q *Queue) Stats() QueueStats {
+	if q == nil {
+		return QueueStats{
+			Capacity:          maxQueueSize,
+			Workers:           defaultWorkerCount,
+			JobTimeoutSeconds: int64(jobTimeout / time.Second),
+		}
+	}
+	return QueueStats{
+		Queued:            len(q.jobs),
+		Capacity:          cap(q.jobs),
+		Workers:           q.workers,
+		ActiveWorkers:     int(q.active.Load()),
+		Processed:         q.processed.Load(),
+		Dropped:           q.dropped.Load(),
+		JobTimeoutSeconds: int64(jobTimeout / time.Second),
 	}
 }
 
@@ -66,6 +102,7 @@ func (q *Queue) Enqueue(repo *models.Repository, provider repositories.Provider,
 		select {
 		case q.jobs <- job:
 		default:
+			q.dropped.Add(1)
 			q.log.Warn().Str("applicationId", app.Id).Msg("sync queue full, dropping job")
 			recordSyncFailure(context.Background(), &app, origin, commit, commitMessage, "sync queue full, job dropped", q.log)
 		}
