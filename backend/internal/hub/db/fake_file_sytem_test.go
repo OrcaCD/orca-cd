@@ -3,6 +3,7 @@ package db
 import (
 	"io"
 	"os"
+	"testing"
 )
 
 type fakeFS struct {
@@ -15,8 +16,13 @@ type fakeFS struct {
 	CopyErr     error
 }
 
-func newFakeFS() *fakeFS {
-	return &fakeFS{files: make(map[string][]byte)}
+func useFakeFS(t *testing.T) *fakeFS {
+	t.Helper()
+	originalFS := fs
+	fake := &fakeFS{files: make(map[string][]byte)}
+	fs = fake
+	t.Cleanup(func() { fs = originalFS })
+	return fake
 }
 
 func (f *fakeFS) MkdirAll(_ string, _ os.FileMode) error { return f.MkdirAllErr }

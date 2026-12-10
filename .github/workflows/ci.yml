@@ -165,7 +165,9 @@ jobs:
 
       - name: Verify dependencies
         working-directory: ./backend
-        run: go mod verify
+        run: |
+          go mod tidy -diff
+          go mod verify
 
       - name: Build
         working-directory: ./backend
@@ -173,7 +175,7 @@ jobs:
 
       - name: Run Tests
         working-directory: ./backend
-        run: gotestsum -- -tags=nomsgpack -failfast -race -coverprofile=coverage.txt -covermode=atomic ./...
+        run: gotestsum -- -tags=nomsgpack -failfast -race -shuffle=on -coverprofile=coverage.txt -covermode=atomic ./...
 
       - name: Upload coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -189,3 +191,34 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+  govulncheck:
+    name: Govulncheck
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ./backend
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+
+      - name: Scan the Hub and Agent
+        run: govulncheck -tags=nomsgpack ./cmd/hub ./cmd/agent
