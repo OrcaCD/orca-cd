@@ -184,6 +184,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			protected.GET("/agents", routes.ListAgentsHandler)
 			protected.POST("/agents", agent(models.ActionCreate), routes.CreateAgentHandler)
 			protected.GET("/agents/:id", agent(models.ActionRead), routes.GetAgentHandler)
+			session.GET("/agents/:id/logs/stream", agent(models.ActionInspect), containerRateLimit, routes.AgentLogsStreamHandler)
 			protected.PUT("/agents/:id", agent(models.ActionUpdate), routes.UpdateAgentHandler)
 			protected.POST("/agents/:id/rotate-token", agent(models.ActionUpdate), routes.RotateAgentTokenHandler)
 			protected.DELETE("/agents/:id", agent(models.ActionDelete), routes.DeleteAgentHandler)

@@ -14,6 +14,7 @@ var streamingRoutePaths = []string{
 	"/api/v1/applications/:id/containers/:containerId/logs/stream",
 	"/api/v1/applications/:id/containers/:containerId/logs/download",
 	"/api/v1/applications/:id/containers/:containerId/stats/stream",
+	"/api/v1/agents/:id/logs/stream",
 }
 
 func StreamingRoutePaths() []string {
