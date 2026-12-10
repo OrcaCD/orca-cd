@@ -3,6 +3,7 @@ import { useState } from "react";
 import z from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { m } from "@/lib/paraglide/messages";
@@ -47,23 +48,25 @@ export function RegistryListInput({
 			{value.length > 0 && (
 				<div className="flex flex-wrap gap-2">
 					{value.map((registry) => (
-						<Badge key={registry} variant="secondary" className="gap-1 font-mono">
+						<Badge key={registry} variant="secondary" className="gap-1 pr-0.5 font-mono">
 							{registry}
 							{!disabled && (
-								<button
+								<Button
 									type="button"
-									className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+									variant="ghost"
+									size="icon-xs"
+									className="size-4 rounded-sm"
 									aria-label={m.releaseAgeRemoveRegistry({ registry })}
 									onClick={() => onChange(value.filter((r) => r !== registry))}
 								>
-									<X className="h-3 w-3" />
-								</button>
+									<X />
+								</Button>
 							)}
 						</Badge>
 					))}
 				</div>
 			)}
-			<div className="flex gap-2">
+			<ButtonGroup className="w-full">
 				<Input
 					id={id}
 					placeholder="registry.example.com:5000"
@@ -84,7 +87,7 @@ export function RegistryListInput({
 				<Button type="button" variant="outline" onClick={addRegistry} disabled={disabled}>
 					{m.releaseAgeAddRegistry()}
 				</Button>
-			</div>
+			</ButtonGroup>
 			{error && <FieldError errors={[{ message: error }]} />}
 		</div>
 	);
