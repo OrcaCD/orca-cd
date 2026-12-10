@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
@@ -13,6 +14,7 @@ import (
 )
 
 const triggerRetention = 24 * time.Hour
+const triggerPruneInterval = time.Hour
 
 // Allow queued syncs to start, even when every worker ahead of them reaches
 // its job deadline. Once an operation is recorded, its own lifecycle applies.
@@ -181,16 +183,76 @@ func applicationStatus(trigger *models.GitHubActionsTrigger, events []EventResul
 	}
 }
 
+type PrunerStatus struct {
+	IntervalSeconds  int64
+	RetentionSeconds int64
+	StartedAt        *time.Time
+	LastRunAt        *time.Time
+	LastPrunedRows   int64
+	LastError        string
+}
+
+var prunerTracker struct {
+	mu             sync.RWMutex
+	startedAt      *time.Time
+	lastRunAt      *time.Time
+	lastPrunedRows int64
+	lastError      string
+}
+
+// PrunerStats returns the last observed state of the periodic GitHub Actions trigger pruner.
+func PrunerStats() PrunerStatus {
+	prunerTracker.mu.RLock()
+	defer prunerTracker.mu.RUnlock()
+
+	var startedAt, lastRunAt *time.Time
+	if prunerTracker.startedAt != nil {
+		t := *prunerTracker.startedAt
+		startedAt = &t
+	}
+	if prunerTracker.lastRunAt != nil {
+		t := *prunerTracker.lastRunAt
+		lastRunAt = &t
+	}
+	return PrunerStatus{
+		IntervalSeconds:  int64(triggerPruneInterval / time.Second),
+		RetentionSeconds: int64(triggerRetention / time.Second),
+		StartedAt:        startedAt,
+		LastRunAt:        lastRunAt,
+		LastPrunedRows:   prunerTracker.lastPrunedRows,
+		LastError:        prunerTracker.lastError,
+	}
+}
+
 func StartPruner(log *zerolog.Logger) func() {
+	started := time.Now().UTC()
+	prunerTracker.mu.Lock()
+	prunerTracker.startedAt = &started
+	prunerTracker.mu.Unlock()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(time.Hour)
+		ticker := time.NewTicker(triggerPruneInterval)
 		defer ticker.Stop()
 		for {
-			if err := prune(ctx, time.Now()); err != nil && ctx.Err() == nil {
-				log.Error().Err(err).Msg("failed to prune expired GitHub Actions triggers")
+			deleted, err := prune(ctx, time.Now())
+			finished := time.Now().UTC()
+			if err != nil {
+				if ctx.Err() == nil {
+					prunerTracker.mu.Lock()
+					prunerTracker.lastRunAt = &finished
+					prunerTracker.lastError = err.Error()
+					prunerTracker.mu.Unlock()
+					log.Error().Err(err).Msg("failed to prune expired GitHub Actions triggers")
+				}
+			} else {
+				prunerTracker.mu.Lock()
+				prunerTracker.lastRunAt = &finished
+				prunerTracker.lastPrunedRows = int64(deleted)
+				prunerTracker.lastError = ""
+				prunerTracker.mu.Unlock()
 			}
 			select {
 			case <-ctx.Done():
@@ -205,8 +267,7 @@ func StartPruner(log *zerolog.Logger) func() {
 	}
 }
 
-func prune(ctx context.Context, now time.Time) error {
-	_, err := gorm.G[models.GitHubActionsTrigger](db.DB).
+func prune(ctx context.Context, now time.Time) (int, error) {
+	return gorm.G[models.GitHubActionsTrigger](db.DB).
 		Where("created_at <= ?", now.Add(-triggerRetention)).Delete(ctx)
-	return err
 }

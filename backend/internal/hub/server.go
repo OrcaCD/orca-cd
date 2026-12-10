@@ -54,6 +54,7 @@ type Config struct {
 	SkipAgentVersionCheck  bool
 	AllowDowngrade         bool
 	CACertFile             string
+	StartedAt              time.Time
 }
 
 func DefaultConfig() (Config, error) {
@@ -129,6 +130,9 @@ const maxRequestBodyBytes = 10 << 20 // 10 MiB
 var Log = logger.New("hub", false)
 
 func Run(cfg Config) error {
+	if cfg.StartedAt.IsZero() {
+		cfg.StartedAt = time.Now().UTC()
+	}
 	gin.SetMode(gin.ReleaseMode)
 	Log = logger.New("hub", cfg.LogJSON).Level(cfg.LogLevel)
 	applications.Log = Log
