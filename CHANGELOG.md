@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.7.0](https://github.com/OrcaCD/orca-cd/compare/v0.6.0...v0.7.0) (2026-12-10)
+
+
+### Features
+
+* Add container list and inspect to the agent ([#585](https://github.com/OrcaCD/orca-cd/issues/585)) ([8ed8b6d](https://github.com/OrcaCD/orca-cd/commit/8ed8b6d2bd68ab84f296a676b1636231d56a23ef))
+* Add container list, inspect and streams to the hub ws layer ([#588](https://github.com/OrcaCD/orca-cd/issues/588)) ([416b1c6](https://github.com/OrcaCD/orca-cd/commit/416b1c696d54ab9e51859fa4841e9e19f6511075))
+* Add container log and stats streams to the agent ([#587](https://github.com/OrcaCD/orca-cd/issues/587)) ([3f3f862](https://github.com/OrcaCD/orca-cd/commit/3f3f8628e924f181f182935e62a43f2bd087c46c))
+* Add container logs and inspect to UI ([#619](https://github.com/OrcaCD/orca-cd/issues/619)) ([2bf8802](https://github.com/OrcaCD/orca-cd/commit/2bf88027718be33b283f13d04b2a4f0463881845))
+* Add container monitoring page ([#596](https://github.com/OrcaCD/orca-cd/issues/596)) ([b42920a](https://github.com/OrcaCD/orca-cd/commit/b42920a52edcd5ece493e405e6a15fdefd55ce37))
+* add ML-DSA signatures to the ws handshake (Breaking Change) ([#644](https://github.com/OrcaCD/orca-cd/issues/644)) ([a0b5ddd](https://github.com/OrcaCD/orca-cd/commit/a0b5ddde27a4db78c2b67c5237f751aae5d21e02))
+* Add proto messages for monitoring ([#584](https://github.com/OrcaCD/orca-cd/issues/584)) ([43679ee](https://github.com/OrcaCD/orca-cd/commit/43679eefefbed67477c5fb7422671851fa46e139))
+* Add routes to list and inspect containers ([#590](https://github.com/OrcaCD/orca-cd/issues/590)) ([db32964](https://github.com/OrcaCD/orca-cd/commit/db32964d66aa6e7b2bac2874feba017d1fd64660))
+* Add routes to stream container logs and stats ([#591](https://github.com/OrcaCD/orca-cd/issues/591)) ([dfc110b](https://github.com/OrcaCD/orca-cd/commit/dfc110b4e643b2217da7fc5077b769bd08bf3c5a))
+* **hub:** apply x-orcacd settings from the compose file (1/3) ([#613](https://github.com/OrcaCD/orca-cd/issues/613)) ([496d621](https://github.com/OrcaCD/orca-cd/commit/496d621a2fd79e2321d8f6c10fee706388bc6c00))
+* **mcp:** accept Client ID Metadata Documents ([#628](https://github.com/OrcaCD/orca-cd/issues/628)) ([0c0af44](https://github.com/OrcaCD/orca-cd/commit/0c0af44958a7606eb46591617be67069c85ae6bc))
+* **mcp:** add an MCP endpoint to the hub ([#573](https://github.com/OrcaCD/orca-cd/issues/573)) ([3d68030](https://github.com/OrcaCD/orca-cd/commit/3d680304912eed44d544a6b374602e4fe3047f6f))
+* **mcp:** add an OAuth server for MCP clients ([#574](https://github.com/OrcaCD/orca-cd/issues/574)) ([dea5c8d](https://github.com/OrcaCD/orca-cd/commit/dea5c8d21087138dbf590044602c0fe80b3931ed))
+* **mcp:** add the consent page for MCP clients ([#603](https://github.com/OrcaCD/orca-cd/issues/603)) ([9f7a15a](https://github.com/OrcaCD/orca-cd/commit/9f7a15ae724f6bbb1ef38bae65a7c1c676bf64d3))
+* remove floating image tag compose warning ([#652](https://github.com/OrcaCD/orca-cd/issues/652)) ([e7fd656](https://github.com/OrcaCD/orca-cd/commit/e7fd65663a1a80dcb64d1d01090e91576134ff64))
+* replace EdDSA JWT signing with HMAC-SHA512 (Breaking Change) ([#653](https://github.com/OrcaCD/orca-cd/issues/653)) ([1ebe10d](https://github.com/OrcaCD/orca-cd/commit/1ebe10db9eae65f84c0de12a7adf49708755f962))
+* replace the orca-cd.minimum-release-age label with x-orcacd (3/3) ([#630](https://github.com/OrcaCD/orca-cd/issues/630)) ([2dc7e29](https://github.com/OrcaCD/orca-cd/commit/2dc7e294230a0f92f15af9c88c9fec91d6b65d6a))
+* suggest GitHub Actions workflows in settings ([#633](https://github.com/OrcaCD/orca-cd/issues/633)) ([59221fa](https://github.com/OrcaCD/orca-cd/commit/59221fa308176469e1e0646f7527a00cc327fe59))
+* Support monitoring in demo mode ([#620](https://github.com/OrcaCD/orca-cd/issues/620)) ([88f64e1](https://github.com/OrcaCD/orca-cd/commit/88f64e1619db74a48be0abfc4b349164472b5336))
+* **ui:** show compose warnings banner on all application pages ([#651](https://github.com/OrcaCD/orca-cd/issues/651)) ([37a28c5](https://github.com/OrcaCD/orca-cd/commit/37a28c5fa7e9b2e7a4c4842ca313e4b0a173a936))
+* **ui:** show settings from x-orcacd as read-only (2/3) ([#614](https://github.com/OrcaCD/orca-cd/issues/614)) ([e83ccfa](https://github.com/OrcaCD/orca-cd/commit/e83ccfa4377527d825acacbe6681e7b22324fbbe))
+
+
+### Bug Fixes
+
+* **frontend:** use the configured Hub port for the dev proxy ([#654](https://github.com/OrcaCD/orca-cd/issues/654)) ([329ff79](https://github.com/OrcaCD/orca-cd/commit/329ff79c0e8e098407be5c0e4d71ff5b724f1853))
+* Improve error message for missing frontend ([#627](https://github.com/OrcaCD/orca-cd/issues/627)) ([cf2b2d1](https://github.com/OrcaCD/orca-cd/commit/cf2b2d18b9dc9406c8c7d0f9cb157a00551b26a8))
+* prevent replay of the agent handshake response (Breaking Change) ([#643](https://github.com/OrcaCD/orca-cd/issues/643)) ([a38aa5b](https://github.com/OrcaCD/orca-cd/commit/a38aa5bdf65fc3892030d9b77ad3354d47f09cd8))
+
 ## [0.6.0](https://github.com/OrcaCD/orca-cd/compare/v0.5.0...v0.6.0) (2026-11-25)
 
 
