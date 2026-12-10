@@ -308,7 +308,7 @@ func TestRunMigrations_RolesKeepExistingAccess(t *testing.T) {
 		}
 		for _, action := range actions {
 			// Added with roles in place, so the user role has to opt in.
-			if resource != models.ResourceApplication || action != models.ActionInspect {
+			if action != models.ActionInspect {
 				want++
 			}
 		}

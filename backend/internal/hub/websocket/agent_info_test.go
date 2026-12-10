@@ -1,6 +1,7 @@
 package websocket
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -134,11 +135,17 @@ func TestHandleAgentInfo_StoresCapabilities(t *testing.T) {
 
 	handleAgentInfo(t.Context(), client, &messages.AgentInfo{
 		Version:      "v0.5.0",
-		Capabilities: []string{CapabilityContainerMonitoring},
+		Capabilities: []string{CapabilityContainerMonitoring, CapabilityAgentLogs},
 	}, &nop)
 
 	if !h.HasCapability("agent-1", CapabilityContainerMonitoring) {
-		t.Error("expected the advertised capability")
+		t.Error("expected container-monitoring capability")
+	}
+	if !h.HasCapability("agent-1", CapabilityAgentLogs) {
+		t.Error("expected agent-logs capability")
+	}
+	if got := h.Capabilities("agent-1"); !slices.Equal(got, []string{CapabilityContainerMonitoring, CapabilityAgentLogs}) {
+		t.Errorf("Capabilities = %v", got)
 	}
 	if h.HasCapability("agent-1", "something-else") {
 		t.Error("unadvertised capability reported")
@@ -146,10 +153,13 @@ func TestHandleAgentInfo_StoresCapabilities(t *testing.T) {
 	if h.HasCapability("missing", CapabilityContainerMonitoring) {
 		t.Error("capability reported for an unknown agent")
 	}
+	if got := h.Capabilities("missing"); len(got) != 0 {
+		t.Errorf("Capabilities(missing) = %v, want empty", got)
+	}
 
 	handleAgentInfo(t.Context(), client, &messages.AgentInfo{Version: "v0.5.0"}, &nop)
-	if h.HasCapability("agent-1", CapabilityContainerMonitoring) {
-		t.Error("capability must be dropped when no longer advertised")
+	if h.HasCapability("agent-1", CapabilityContainerMonitoring) || h.HasCapability("agent-1", CapabilityAgentLogs) {
+		t.Error("capabilities must be dropped when no longer advertised")
 	}
 }
 
