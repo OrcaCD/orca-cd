@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/sidebar";
 import { SidebarLayout, sidebarMenuButtonClass } from "@/components/sidebar-layout";
 import { createFileRoute, Link, Outlet, redirect, useRouterState } from "@tanstack/react-router";
-import { Hourglass, IdCard, Info, KeyRound, Logs, ShieldUser, Users } from "lucide-react";
+import { Activity, Hourglass, IdCard, Info, KeyRound, Logs, ShieldUser, Users } from "lucide-react";
 import { m } from "@/lib/paraglide/messages";
 import { BreadcrumbItem, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 
@@ -27,6 +27,11 @@ const adminPages = [
 		title: () => m.adminSystemInfo(),
 		icon: Info,
 		path: "/admin/system-info",
+	},
+	{
+		title: () => m.diagnostics(),
+		icon: Activity,
+		path: "/admin/diagnostics",
 	},
 	{
 		title: () => m.adminOidcProviders(),
