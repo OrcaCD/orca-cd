@@ -214,9 +214,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          # Match the Go release series used in the production Dockerfiles.
-          go-version: "1.27.x"
-          check-latest: true
+          go-version: stable
           cache: false
 
       - name: Install govulncheck
