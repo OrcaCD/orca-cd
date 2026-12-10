@@ -53,6 +53,7 @@ type containerManager interface {
 type pollerHandler interface {
 	ApplySettings(apps []docker.AppPollConfig)
 	TriggerNow(appID, appName, requestID string, deleteOld bool, policy docker.ReleaseAgePolicy)
+	CheckNow(appID, appName string, policy docker.ReleaseAgePolicy)
 }
 
 type serviceImageReporter interface {
@@ -275,6 +276,8 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 	case *messages.ServerMessage_PullImagesRequest:
 		setImageRetention(deployer, p.PullImagesRequest.ApplicationId, p.PullImagesRequest.ImageRetention)
 		go executePullImages(poller, p.PullImagesRequest)
+	case *messages.ServerMessage_ImageCheckRequest:
+		go executeImageCheck(poller, p.ImageCheckRequest)
 	case *messages.ServerMessage_EnvListRequest:
 		go executeEnvList(ctx, sender, deployer, p.EnvListRequest)
 	case *messages.ServerMessage_EnvUpdateRequest:
@@ -300,7 +303,7 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 // daemon is reachable to the hub so it can display them and warn about
 // outdated or broken agents.
 func sendAgentInfo(sender outboundSender, dockerState dockerStateProvider) {
-	info := &messages.AgentInfo{Version: version.Version, Capabilities: []string{capabilityContainerMonitoring}}
+	info := &messages.AgentInfo{Version: version.Version, Capabilities: []string{capabilityContainerMonitoring, capabilityImageCheck}}
 	if dockerState != nil {
 		info.DockerVersion = dockerState.ServerVersion()
 		info.DockerUnreachable = !dockerState.Ready()
@@ -364,6 +367,16 @@ func executePullImages(poller pollerHandler, req *messages.PullImagesRequest) {
 	}
 	poller.TriggerNow(req.ApplicationId, req.ApplicationName, req.RequestId, req.DeleteOldImages,
 		docker.ReleaseAgePolicyFromProto(req.ReleaseAge, req.WebhookImages))
+}
+
+// capabilityImageCheck tells the hub that the agent handles ImageCheckRequest.
+const capabilityImageCheck = "image-check"
+
+func executeImageCheck(poller pollerHandler, req *messages.ImageCheckRequest) {
+	if poller == nil {
+		return
+	}
+	poller.CheckNow(req.ApplicationId, req.ApplicationName, docker.ReleaseAgePolicyFromProto(req.ReleaseAge, nil))
 }
 
 // appExecLocks serializes Deploy/Remove calls per application ID. The hub has

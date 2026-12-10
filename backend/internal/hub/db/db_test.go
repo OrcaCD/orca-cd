@@ -1119,6 +1119,7 @@ func TestSeedDemoData_SeedsNewerEntities(t *testing.T) {
 		"audit logs":         {&models.AuditLog{}, 9},
 		"api tokens":         {&models.APIToken{}, 4},
 		"image updates":      {&models.ApplicationImageUpdate{}, 3},
+		"image checks":       {&models.ApplicationImageCheck{}, 2},
 		"settings":           {&models.Settings{}, 1},
 	}
 	for name, c := range counts {

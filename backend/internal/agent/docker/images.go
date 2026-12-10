@@ -128,49 +128,57 @@ var tagImage = func(ctx context.Context, cli client.APIClient, source, target st
 	return err
 }
 
-// CheckAndPullImages checks whether any service image in the deployed compose
-// project for appName is stale compared to its registry. If any are stale, it
-// pulls them and redeploys. Returns true if at least one image was updated,
-// and the update state of every service image.
-func (c *Client) CheckAndPullImages(ctx context.Context, appID, appName string, deleteOldImages bool, policy ReleaseAgePolicy) (bool, []*messages.ImageUpdate, error) {
+// imageCheck is the outcome of comparing the images of a deployed compose
+// project with their registries.
+type imageCheck struct {
+	project *composetypes.Project
+	units   []*imageUnit
+	// updates is the update state of every service image, sorted by service.
+	updates []*messages.ImageUpdate
+	// digestErr joins the errors of the images that could not be checked.
+	digestErr error
+}
 
+// checkImages loads the deployed compose project for appName and compares
+// each of its images with its registry, deciding which ones are updated.
+func (c *Client) checkImages(ctx context.Context, appID, appName string, policy ReleaseAgePolicy) (*imageCheck, error) {
 	projectName, err := utils.NormalizeProjectName(appName)
 	if err != nil {
-		return false, nil, fmt.Errorf("invalid application name: %w", err)
+		return nil, fmt.Errorf("invalid application name: %w", err)
 	}
 
 	if err := c.ensureProjectManaged(ctx, projectName); err != nil {
-		return false, nil, err
+		return nil, err
 	}
 
 	composePath := filepath.Join(c.deploymentsDir, projectName, composeFileName)
 	if _, err := os.Stat(composePath); errors.Is(err, os.ErrNotExist) {
-		return false, nil, fmt.Errorf("compose file not found at expected path %s: %w", composePath, err)
+		return nil, fmt.Errorf("compose file not found at expected path %s: %w", composePath, err)
 	}
 
 	if err := c.resolveHostDeploymentsDir(ctx); err != nil {
-		return false, nil, fmt.Errorf("resolve host deployments directory: %w", err)
+		return nil, fmt.Errorf("resolve host deployments directory: %w", err)
 	}
 
 	composeFile, ok := readDeploymentFile(filepath.Dir(composePath), filepath.Base(composePath))
 	if !ok {
-		return false, nil, fmt.Errorf("failed to safely read compose file at expected path %s", composePath)
+		return nil, fmt.Errorf("failed to safely read compose file at expected path %s", composePath)
 	}
 	if err := validateComposeFeatures(string(composeFile)); err != nil {
-		return false, nil, err
+		return nil, err
 	}
 
 	project, err := loadProject(ctx, c.compose, composeProjectLoadOptions(projectName, composePath, filepath.Dir(composePath)))
 	if err != nil {
-		return false, nil, fmt.Errorf("load compose project: %w", err)
+		return nil, fmt.Errorf("load compose project: %w", err)
 	}
 	// The compose file on disk is writable by containers that mount their
 	// deployment directory, so it is checked again before every redeploy.
 	if err := c.enforceDeployPolicy(appID, project, filepath.Dir(composePath)); err != nil {
-		return false, nil, err
+		return nil, err
 	}
 	if err := translateBindMountSources(project, c.deploymentsDir, c.hostDeploymentsBase()); err != nil {
-		return false, nil, fmt.Errorf("translate bind mount sources: %w", err)
+		return nil, fmt.Errorf("translate bind mount sources: %w", err)
 	}
 
 	dockerCLI := c.cli.Client()
@@ -188,8 +196,36 @@ func (c *Client) CheckAndPullImages(ctx context.Context, appID, appName string, 
 			}
 		}
 	}
-	digestErr := errors.Join(digestErrs...)
 	slices.SortFunc(updates, func(a, b *messages.ImageUpdate) int { return strings.Compare(a.Service, b.Service) })
+	return &imageCheck{project: project, units: units, updates: updates, digestErr: errors.Join(digestErrs...)}, nil
+}
+
+// CheckImages compares the images of the application with their registries
+// without pulling them. Updates a pull would apply are reported as available.
+func (c *Client) CheckImages(ctx context.Context, appID, appName string, policy ReleaseAgePolicy) ([]*messages.ImageUpdate, error) {
+	check, err := c.checkImages(ctx, appID, appName, policy)
+	if err != nil {
+		return nil, err
+	}
+	for _, update := range check.updates {
+		if update.Status == messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED {
+			update.Status = messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE
+		}
+	}
+	return check.updates, check.digestErr
+}
+
+// CheckAndPullImages checks whether any service image in the deployed compose
+// project for appName is stale compared to its registry. If any are stale, it
+// pulls them and redeploys. Returns true if at least one image was updated,
+// and the update state of every service image.
+func (c *Client) CheckAndPullImages(ctx context.Context, appID, appName string, deleteOldImages bool, policy ReleaseAgePolicy) (bool, []*messages.ImageUpdate, error) {
+	check, err := c.checkImages(ctx, appID, appName, policy)
+	if err != nil {
+		return false, nil, err
+	}
+	project, units, updates, digestErr := check.project, check.units, check.updates, check.digestErr
+	dockerCLI := c.cli.Client()
 
 	var stale []*messages.ImageUpdate
 	var updatedUnits []*imageUnit

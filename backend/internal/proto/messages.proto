@@ -45,6 +45,7 @@ message ServerMessage {
     ContainerStatsRequest container_stats_request = 13;
     StreamCancel stream_cancel = 14;
     StreamKeepAlive stream_keep_alive = 15;
+    ImageCheckRequest image_check_request = 16;
   }
 }
 
@@ -178,6 +179,14 @@ message PullImagesRequest {
   repeated string webhook_images = 7;
 }
 
+// ImageCheckRequest compares the images of an application with their
+// registries without pulling them. The agent answers with an ImageUpdatesReport.
+message ImageCheckRequest {
+  string application_id = 1;
+  string application_name = 2;
+  ReleaseAgePolicy release_age = 3;
+}
+
 message PullImagesResult {
   string request_id = 1;
   string application_id = 2;
@@ -209,6 +218,8 @@ enum ImageUpdateStatus {
   // Not checked by this run, e.g. not announced by an image pull webhook.
   IMAGE_UPDATE_STATUS_SKIPPED = 5;
   IMAGE_UPDATE_STATUS_FAILED = 6;
+  // A new image an image pull would update to, found by an ImageCheckRequest.
+  IMAGE_UPDATE_STATUS_AVAILABLE = 7;
 }
 
 // ImageUpdate is the update state of the image of one compose service.
@@ -240,6 +251,9 @@ message ImageUpdatesReport {
   string application_id = 1;
   int64 checked_at = 2;
   repeated ImageUpdate images = 3;
+  // The check failed before it saw any image. images is empty then and the
+  // hub keeps the state of the previous check.
+  string error_message = 4;
 }
 
 enum HealthStatus {
