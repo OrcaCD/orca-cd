@@ -1,6 +1,7 @@
 import { RelativeTime } from "@/components/relative-time";
+import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import { ArrowRight, MoreHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenuGroup,
@@ -29,19 +30,24 @@ export const columns: ColumnDef<typeof dataTableFeatures, Agent>[] = [
 			return <DataTableColumnHeader column={column} title={m.columnName()} />;
 		},
 		cell: ({ row }) => {
-			const name = row.original.name;
-			const icon = row.original.icon;
+			const { id, name, icon } = row.original;
 
 			return (
-				<div className="flex flex-row gap-3 items-center">
-					<div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+				<Link
+					to="/agents/$id"
+					params={{ id }}
+					className="group flex flex-row items-center gap-3 outline-none focus-visible:underline"
+				>
+					<div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
 						<StaticLucideIcon name={icon} className="h-5 w-5 text-primary" />
 					</div>
 
 					<div>
-						<p className="font-medium">{name}</p>
+						<p className="font-medium underline-offset-2 group-hover:text-primary group-hover:underline">
+							{name}
+						</p>
 					</div>
-				</div>
+				</Link>
 			);
 		},
 	},
@@ -131,8 +137,19 @@ function AgentActions({ agent }: { agent: Agent }) {
 	const canDelete =
 		can("agent", "delete", agent.id) && canOnApplicationsOf(agent.id, "delete", agent.appsCount);
 
+	const detailsLink = (
+		<Link
+			to="/agents/$id"
+			params={{ id: agent.id }}
+			className="flex items-center font-medium hover:text-primary underline underline-offset-2"
+		>
+			<ArrowRight className="mr-1.5 h-4 w-4" />
+			{m.details()}
+		</Link>
+	);
+
 	if (!canUpdate && !canDelete) {
-		return null;
+		return <div className="flex justify-end">{detailsLink}</div>;
 	}
 
 	async function handleDelete() {
@@ -149,7 +166,8 @@ function AgentActions({ agent }: { agent: Agent }) {
 	}
 
 	return (
-		<div className="flex justify-end">
+		<div className="flex items-center justify-end gap-2">
+			{detailsLink}
 			<DialogDropdownMenu>
 				<DropdownMenuTrigger
 					render={

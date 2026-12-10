@@ -53,7 +53,7 @@ function ConnectionStatus({ agent }: { agent: Agent }) {
 				<InfoTooltip>
 					<InfoTooltipTrigger
 						render={<span />}
-						className="cursor-help truncate text-amber-700 dark:text-amber-400"
+						className="relative z-10 cursor-help truncate text-amber-700 dark:text-amber-400"
 					>
 						· {m.applicationsAgentsDockerUnreachable()}
 					</InfoTooltipTrigger>
@@ -107,7 +107,7 @@ function ApplicationList({
 						<Link
 							to="/applications/$id"
 							params={{ id: app.id }}
-							className="flex items-center gap-2.5 rounded-md px-2 py-1.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+							className="relative z-10 flex items-center gap-2.5 rounded-md px-2 py-1.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
 						>
 							<StaticLucideIcon name={app.icon} className="size-4 shrink-0 text-muted-foreground" />
 							<span className="min-w-0 flex-1 truncate">{app.name}</span>
@@ -124,7 +124,7 @@ function ApplicationList({
 					<Link
 						to="/applications"
 						search={{ agent: agentId }}
-						className="block px-2 pt-1 text-xs text-muted-foreground hover:text-foreground"
+						className="relative z-10 block px-2 pt-1 text-xs text-muted-foreground hover:text-foreground"
 					>
 						{m.applicationsAttentionMore({ count: apps.length - maxListedApplications })}
 					</Link>
@@ -144,29 +144,40 @@ export function AgentCard({
 	action?: ReactNode;
 }) {
 	return (
-		<ResourceCard
-			icon={<StaticLucideIcon name={agent.icon} className="size-5 text-primary" />}
-			title={agent.name}
-			subtitle={<ConnectionStatus agent={agent} />}
-			action={action}
-			footer={
-				<>
-					<span className="flex min-w-0 items-center gap-1.5">
-						<Container className="size-3.5 shrink-0" />
-						<span className="truncate">
-							Docker{" "}
-							<span className="font-mono">{agent.dockerVersion ?? m.notAvailableShort()}</span>
+		// The link overlays the card instead of wrapping it, so nested application links, tooltips
+		// and the actions menu remain valid interactive controls.
+		<div className="group/agent relative h-full">
+			<Link
+				to="/agents/$id"
+				params={{ id: agent.id }}
+				aria-label={agent.name}
+				className="absolute inset-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+			/>
+			<ResourceCard
+				className="group-hover/agent:ring-primary/40"
+				icon={<StaticLucideIcon name={agent.icon} className="size-5 text-primary" />}
+				title={agent.name}
+				subtitle={<ConnectionStatus agent={agent} />}
+				action={action ? <div className="relative z-10">{action}</div> : undefined}
+				footer={
+					<>
+						<span className="flex min-w-0 items-center gap-1.5">
+							<Container className="size-3.5 shrink-0" />
+							<span className="truncate">
+								Docker{" "}
+								<span className="font-mono">{agent.dockerVersion ?? m.notAvailableShort()}</span>
+							</span>
 						</span>
-					</span>
-					<AgentVersionBadge version={agent.version} status={agent.versionStatus} />
-				</>
-			}
-		>
-			<div className="mb-1.5 flex items-baseline justify-between text-[0.6875rem] font-medium tracking-wider text-muted-foreground uppercase">
-				<span>{m.navApplications()}</span>
-				{apps ? <span className="tabular-nums">{apps.length}</span> : null}
-			</div>
-			<ApplicationList agentId={agent.id} apps={apps} />
-		</ResourceCard>
+						<AgentVersionBadge version={agent.version} status={agent.versionStatus} />
+					</>
+				}
+			>
+				<div className="mb-1.5 flex items-baseline justify-between text-[0.6875rem] font-medium tracking-wider text-muted-foreground uppercase">
+					<span>{m.navApplications()}</span>
+					{apps ? <span className="tabular-nums">{apps.length}</span> : null}
+				</div>
+				<ApplicationList agentId={agent.id} apps={apps} />
+			</ResourceCard>
+		</div>
 	);
 }
