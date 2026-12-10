@@ -460,7 +460,7 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	omit := slices.DeleteFunc([]string{"SyncStatus", "HealthStatus", "LastSyncedAt", "LastSyncError", "LastSyncSource",
 		"CurrentDeploymentId", "RolledBackAt", "RolledBackCommit", "RolledBackReason", "AutoSyncPaused",
 		"RollbackEnabled", "RollbackOnDeployFailure", "RollbackOnUnhealthy", "RollbackHealthTimeoutSeconds", "RollbackPauseAutoSync",
-		"MinimumReleaseAgeSeconds", "ReleaseAgeAllowedRegistries", "ReleaseAgeServiceOverrides"},
+		"MinimumReleaseAgeSeconds", "ReleaseAgeAllowedRegistries", "ReleaseAgeServiceOverrides", "ReleaseAgeExemptServices"},
 		func(column string) bool { return slices.Contains(settingColumns, column) })
 	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", id).
 		Select("*").

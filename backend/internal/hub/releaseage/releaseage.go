@@ -14,6 +14,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// ServiceSettingPrefix names the release age of a service in the managed
+// settings of an application, followed by the service name.
+const ServiceSettingPrefix = "releaseAge.serviceOverrides."
+
 const (
 	maxAllowedRegistries = 50
 	maxRegistryLength    = 253
@@ -73,8 +77,23 @@ func AllowedRegistries(app *models.Application, global models.Settings) []string
 	return registries
 }
 
+// ExemptServices returns the services whose override the global minimum
+// doesn't raise. Once x-orcacd sets the age of a service, it no longer is the
+// one an admin allowed.
+func ExemptServices(app *models.Application) []string {
+	var services []string
+	for _, service := range app.ReleaseAgeExemptServices {
+		_, overridden := app.ReleaseAgeServiceOverrides[service]
+		if overridden && !slices.Contains(app.ManagedSettings, ServiceSettingPrefix+service) {
+			services = append(services, service)
+		}
+	}
+	return services
+}
+
 // Policy returns the release age policy of the application for its agent. The
-// agent raises service overrides and labels below the global minimum to it.
+// agent raises service overrides and labels below the global minimum to it,
+// except for the exempt services.
 func Policy(app *models.Application, global models.Settings) *messages.ReleaseAgePolicy {
 	seconds, _ := MinimumSeconds(app, global)
 	return &messages.ReleaseAgePolicy{
@@ -83,5 +102,6 @@ func Policy(app *models.Application, global models.Settings) *messages.ReleaseAg
 		ServiceMinimumSeconds:    app.ReleaseAgeServiceOverrides,
 		EnforcedMinimumSeconds:   global.MinimumReleaseAgeSeconds,
 		EnforcedExemptRegistries: global.ReleaseAgeAllowedRegistries,
+		EnforcedExemptServices:   ExemptServices(app),
 	}
 }
