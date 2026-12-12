@@ -46,7 +46,7 @@ var PermissionResources = []PermissionResource{
 var PermissionActions = map[PermissionResource][]PermissionAction{
 	ResourceApplication:  {ActionRead, ActionCreate, ActionUpdate, ActionDelete, ActionDeploy, ActionPullImages, ActionRollback, ActionInspect},
 	ResourceRepository:   {ActionRead, ActionCreate, ActionUpdate, ActionDelete, ActionSync},
-	ResourceAgent:        {ActionRead, ActionCreate, ActionUpdate, ActionDelete},
+	ResourceAgent:        {ActionRead, ActionCreate, ActionUpdate, ActionDelete, ActionInspect},
 	ResourceNotification: {ActionRead, ActionCreate, ActionUpdate, ActionDelete},
 	ResourceAPIToken:     {ActionCreate},
 }
