@@ -339,8 +339,13 @@
 	"loadingBranchesDots": "Loading branches...",
 	"composeFile": "Compose File",
 	"loadingRepositoryTreeDots": "Loading repository tree...",
-	"noFilesFoundInBranch": "No files found in this branch.",
-	"selectedFilePath": "Selected file path",
+	"failedToLoadRepositoryFiles": "Failed to load repository files.",
+	"noComposeFilesFoundInBranch": "No Compose files found in this branch.",
+	"browseRepositoryFiles": "Browse files",
+	"searchRepositoryFiles": "Search files",
+	"repositoryFileParentFolder": "Up one folder",
+	"browseComposeFiles": "Browse files for Compose",
+	"searchComposeFiles": "Search files for Compose",
 	"applicationUpdated": "Application updated",
 	"applicationUpdatedDeployPrompt": "These changes affect the deployment. Deploy now to apply them.",
 	"applicationCreated": "Application created",
@@ -1244,5 +1249,11 @@
 	"monitoringLogsFiltered": "{shown} of {total} lines",
 	"monitoringLogsFilterHint": "The filter only covers the lines loaded here. Download the log to search all of it.",
 	"monitoringInspectFailed": "Failed to load the inspect data",
-	"monitoringInspectDownload": "Download inspect data"
+	"monitoringInspectDownload": "Download inspect data",
+	"additionalFiles": "Additional files",
+	"additionalFilesDescription": "Selected files are synced from Git and placed at these paths relative to the Compose file.",
+	"browseAdditionalFiles": "Browse files to add",
+	"searchAdditionalFiles": "Search files to add",
+	"noAdditionalFilesAvailable": "No additional files available.",
+	"removeAdditionalFile": "Remove {path}"
 }

@@ -339,8 +339,13 @@
 	"loadingBranchesDots": "Branches werden geladen...",
 	"composeFile": "Compose-Datei",
 	"loadingRepositoryTreeDots": "Repository-Baum wird geladen...",
-	"noFilesFoundInBranch": "In diesem Branch wurden keine Dateien gefunden.",
-	"selectedFilePath": "Ausgewählter Dateipfad",
+	"failedToLoadRepositoryFiles": "Repository-Dateien konnten nicht geladen werden.",
+	"noComposeFilesFoundInBranch": "In diesem Branch wurden keine Compose-Dateien gefunden.",
+	"browseRepositoryFiles": "Dateien durchsuchen",
+	"searchRepositoryFiles": "Dateien suchen",
+	"repositoryFileParentFolder": "Übergeordneter Ordner",
+	"browseComposeFiles": "Dateien durchsuchen (Compose)",
+	"searchComposeFiles": "Dateien suchen (Compose)",
 	"applicationUpdated": "Anwendung aktualisiert",
 	"applicationUpdatedDeployPrompt": "Diese Änderungen betreffen das Deployment. Jetzt deployen, um sie anzuwenden.",
 	"applicationCreated": "Anwendung erstellt",
@@ -1244,5 +1249,11 @@
 	"monitoringLogsFiltered": "{shown} von {total} Zeilen",
 	"monitoringLogsFilterHint": "Der Filter durchsucht nur die hier geladenen Zeilen. Lade das Log herunter, um es vollständig zu durchsuchen.",
 	"monitoringInspectFailed": "Inspect-Daten konnten nicht geladen werden",
-	"monitoringInspectDownload": "Inspect-Daten herunterladen"
+	"monitoringInspectDownload": "Inspect-Daten herunterladen",
+	"additionalFiles": "Zusätzliche Dateien",
+	"additionalFilesDescription": "Ausgewählte Dateien werden aus Git synchronisiert und unter diesen Pfaden relativ zur Compose-Datei abgelegt.",
+	"browseAdditionalFiles": "Dateien durchsuchen (zusätzliche Dateien)",
+	"searchAdditionalFiles": "Dateien suchen (zusätzliche Dateien)",
+	"noAdditionalFilesAvailable": "Keine zusätzlichen Dateien verfügbar.",
+	"removeAdditionalFile": "{path} entfernen"
 }
