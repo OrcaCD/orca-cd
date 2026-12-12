@@ -775,3 +775,48 @@ func TestDeleteAgentHandler_NotFound(t *testing.T) {
 		t.Fatalf("expected 404, got %d: %s", w.Code, w.Body.String())
 	}
 }
+
+func TestGetAgentHandler_ReportsCapabilities(t *testing.T) {
+	setupTestDBWithAgents(t)
+
+	online := createTestAgentRecord(t, "Online Agent", "online-cap-key", models.AgentStatusOnline, nil)
+	offline := createTestAgentRecord(t, "Offline Agent", "offline-cap-key", models.AgentStatusOffline, nil)
+
+	nop := zerolog.Nop()
+	hub := websocket.NewHub(&nop)
+	previousHub := websocket.DefaultHub
+	websocket.DefaultHub = hub
+	t.Cleanup(func() { websocket.DefaultHub = previousHub })
+
+	client, err := hub.Register(online.Id, nil)
+	if err != nil {
+		t.Fatalf("register client: %v", err)
+	}
+	t.Cleanup(client.Close)
+	client.SetCapabilities([]string{websocket.CapabilityContainerMonitoring, websocket.CapabilityAgentLogs})
+
+	router := newAdminRouter()
+	router.GET("/api/v1/agents/:id", GetAgentHandler)
+
+	get := func(id string) agentResponse {
+		t.Helper()
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/agents/"+id, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+		}
+		var body agentResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("invalid JSON: %v", err)
+		}
+		return body
+	}
+
+	want := []string{websocket.CapabilityContainerMonitoring, websocket.CapabilityAgentLogs}
+	if got := get(online.Id).Capabilities; !slices.Equal(got, want) {
+		t.Errorf("online capabilities = %v, want %v", got, want)
+	}
+	if got := get(offline.Id).Capabilities; len(got) != 0 {
+		t.Errorf("offline capabilities = %v, want empty", got)
+	}
+}

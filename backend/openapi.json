@@ -211,6 +211,16 @@
             "format": "int64",
             "type": "integer"
           },
+          "capabilities": {
+            "description": "Features reported by the connected agent, empty while offline",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -275,6 +285,7 @@
           "version",
           "dockerVersion",
           "versionStatus",
+          "capabilities",
           "allowedIps",
           "lastIp",
           "createdAt",
