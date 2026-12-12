@@ -69,7 +69,10 @@ type Application struct {
 	AdditionalFiles     crypto.EncryptedString  `gorm:"type:text;not null"`
 	// PendingFilesRevision records an edit that still needs a deployment,
 	// even if sync sees the same commit as the last settings update.
-	PendingFilesRevision     string                  `gorm:"type:text;not null"`
+	PendingFilesRevision string `gorm:"type:text;not null"`
+	// A dispatched deployment failure blocks polling retries for this commit and file revision.
+	FailedFilesCommit        string                  `gorm:"type:text;not null"`
+	FailedFilesRevision      string                  `gorm:"type:text;not null"`
 	Warnings                 string                  `gorm:"type:text;not null;default:'[]'"`
 	PreviousComposeFile      crypto.EncryptedString  `gorm:"type:text;not null"`
 	ImagePollEnabled         bool                    `gorm:"not null;default:false"`

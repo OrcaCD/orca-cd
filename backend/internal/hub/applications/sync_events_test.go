@@ -8,6 +8,7 @@ import (
 
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	application_deployer "github.com/OrcaCD/orca-cd/internal/hub/deployer"
+	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/repositories"
 	"github.com/rs/zerolog"
@@ -387,6 +388,7 @@ var _ repositories.Provider = (*mockProvider)(nil)
 type fileSyncProvider struct {
 	mockProvider
 	contentByPath map[string]string
+	missingErr    error
 	refs          []string
 }
 
@@ -394,6 +396,9 @@ func (p *fileSyncProvider) GetFileContent(_ context.Context, _ *models.Repositor
 	p.refs = append(p.refs, ref)
 	content, ok := p.contentByPath[path]
 	if !ok {
+		if p.missingErr != nil {
+			return "", p.missingErr
+		}
 		return "", errors.New("file not found")
 	}
 	return content, nil
@@ -418,6 +423,14 @@ func TestProcessSyncJobAdditionalFiles(t *testing.T) {
 	t.Cleanup(func() { application_deployer.DefaultApplicationDeployer = oldDeployer })
 
 	provider := &fileSyncProvider{contentByPath: map[string]string{app.Path: compose, "conf/site.txt": "new"}}
+	previousNotifier := sendApplicationSyncNotification
+	var syncFailures int
+	sendApplicationSyncNotification = func(id string, event models.NotificationEvent, _ string, _ *zerolog.Logger) {
+		if id == app.Id && event == models.NotificationEventSyncFailed {
+			syncFailures++
+		}
+	}
+	t.Cleanup(func() { sendApplicationSyncNotification = previousNotifier })
 	nop := zerolog.Nop()
 	job := syncJob{
 		Application: app, Repository: repo, RepositoryProvider: provider,
@@ -450,13 +463,23 @@ func TestProcessSyncJobAdditionalFiles(t *testing.T) {
 		afterFailure.LastSyncError == nil || !strings.Contains(*afterFailure.LastSyncError, "conf/site.txt") {
 		t.Fatalf("missing file changed the bundle or failed to name the path: %+v", afterFailure)
 	}
+	processSyncJob(t.Context(), job, &nop)
+	if syncFailures != 1 {
+		t.Fatalf("polls with the same missing file sent %d notifications, want 1", syncFailures)
+	}
+	provider.missingErr = errors.New("repository unavailable")
+	processSyncJob(t.Context(), job, &nop)
+	if syncFailures != 2 {
+		t.Fatalf("changed file fetch error sent %d total notifications, want 2", syncFailures)
+	}
 	// A missing file from the old selection must not mark a newer selection
-	// as failed if the user changes the selection while a sync is running.
+	// as failed if the user changes the selection while the job is queued.
 	cleared := ""
 	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
-		Select("PendingFilesRevision", "SyncStatus", "LastSyncError").
+		Select("AdditionalFilePaths", "PendingFilesRevision", "SyncStatus", "LastSyncError").
 		Updates(t.Context(), models.Application{
-			PendingFilesRevision: "new-selection", SyncStatus: models.Synced, LastSyncError: &cleared,
+			AdditionalFilePaths: []string{"conf/new.txt"}, PendingFilesRevision: "new-selection",
+			SyncStatus: models.Synced, LastSyncError: &cleared,
 		}); err != nil {
 		t.Fatal(err)
 	}
@@ -465,7 +488,63 @@ func TestProcessSyncJobAdditionalFiles(t *testing.T) {
 	if err != nil || current.SyncStatus != models.Synced || current.LastSyncError == nil || *current.LastSyncError != "" {
 		t.Fatalf("stale sync changed current status: %s, %v", current.SyncStatus, err)
 	}
+	if syncFailures != 2 {
+		t.Fatalf("stale sync notified for a replaced file selection")
+	}
+}
 
+func TestQueuedAndConcurrentSyncsOfSameCommit(t *testing.T) {
+	setupTestDB(t)
+	repo := seedRepo(t)
+	agent := seedAgent(t)
+	const compose = "services: {}\n"
+	app := seedApp(t, repo.Id, agent.Id, compose)
+	job := syncJob{
+		Application: app, Repository: repo, RepositoryProvider: &mockProvider{fileContent: compose},
+		Commit: "target", Origin: SyncOrigin{Source: models.ApplicationEventSourceRepositoryWebhook},
+	}
+	nop := zerolog.Nop()
+
+	// Complete an overlapping job while the first job is fetching its files.
+	overlapping := job
+	overlapping.RepositoryProvider = &mockProvider{fileContent: compose, onGetFileContent: func() {
+		processSyncJob(t.Context(), job, &nop)
+	}}
+	processSyncJob(t.Context(), overlapping, &nop)
+
+	// A second job that was queued before either job ran also sees the
+	// recorded commit and completes without treating it as a settings change.
+	processSyncJob(t.Context(), job, &nop)
+
+	// If another sync advanced the app, a queued version of an old branch
+	// head cannot overwrite it. A job that still targets the head can proceed.
+	stale := job
+	stale.Commit = "old-target"
+	stale.RepositoryProvider = &mockProvider{
+		latestCommit: repositories.CommitInfo{Hash: job.Commit},
+		onGetFileContent: func() {
+			t.Fatal("fetched a superseded commit")
+		},
+	}
+	processSyncJob(t.Context(), stale, &nop)
+	newer := job
+	newer.Commit = "new-target"
+	newer.RepositoryProvider = &mockProvider{latestCommit: repositories.CommitInfo{Hash: newer.Commit}, fileContent: compose}
+	processSyncJob(t.Context(), newer, &nop)
+
+	events := loadAppEvents(t, app.Id)
+	if len(events) != 4 {
+		t.Fatalf("expected four sync events, got %d", len(events))
+	}
+	for _, event := range events {
+		if event.Status != models.ApplicationEventNoChange {
+			t.Errorf("same-commit sync recorded status %q, want no change", event.Status)
+		}
+	}
+	current, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil || current.Commit != newer.Commit {
+		t.Fatalf("sync did not record the current branch head: %s, %v", current.Commit, err)
+	}
 }
 
 func TestProcessSyncJobDeploysPendingFileSelectionAtSameCommit(t *testing.T) {
@@ -507,9 +586,12 @@ func TestPollRetriesFileRevisionAfterPendingDeploymentIsDiscarded(t *testing.T) 
 	deployment := models.ApplicationDeployment{
 		ApplicationId: app.Id,
 		Status:        models.DeploymentPending,
+		Commit:        app.Commit,
 		FilesRevision: app.PendingFilesRevision,
 		Images:        []models.DeployedImage{},
 	}
+	requestID := "undispatched"
+	deployment.RequestId = &requestID
 	if err := gorm.G[models.ApplicationDeployment](db.DB).Create(t.Context(), &deployment); err != nil {
 		t.Fatal(err)
 	}
@@ -527,11 +609,44 @@ func TestPollRetriesFileRevisionAfterPendingDeploymentIsDiscarded(t *testing.T) 
 	if stub.called {
 		t.Fatal("poll replaced an in-flight deployment")
 	}
-	if _, err := gorm.G[models.ApplicationDeployment](db.DB).Where("id = ?", deployment.Id).Delete(t.Context()); err != nil {
+	if _, err := deployments.Discard(t.Context(), app.Id, requestID); err != nil {
 		t.Fatal(err)
 	}
 	processSyncJob(t.Context(), job, &nop)
 	if !stub.called {
 		t.Fatal("poll did not retry the pending file revision")
+	}
+
+	failed, err := deployments.Start(t.Context(), &app, compose, "failed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	discarded, err := deployments.Fail(t.Context(), app.Id, "failed", agent.Id)
+	if err != nil || discarded == nil || discarded.Id != failed.Id {
+		t.Fatalf("record failed deployment: %v, %v", discarded, err)
+	}
+	stub.called = false
+	events := len(loadAppEvents(t, app.Id))
+	processSyncJob(t.Context(), job, &nop)
+	if stub.called || len(loadAppEvents(t, app.Id)) != events {
+		t.Fatal("poll retried a revision that the agent failed to deploy")
+	}
+	updated, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil || updated.PendingFilesRevision != app.PendingFilesRevision ||
+		updated.FailedFilesRevision != app.PendingFilesRevision || updated.FailedFilesCommit != app.Commit {
+		t.Fatalf("failed deployment lost the pending revision: %+v, %v", updated, err)
+	}
+
+	job.Origin.Source = models.ApplicationEventSourceManual
+	processSyncJob(t.Context(), job, &nop)
+	if !stub.called {
+		t.Fatal("manual sync could not retry the failed file revision")
+	}
+	stub.called = false
+	job.Origin.Source = models.ApplicationEventSourceRepositoryPolling
+	job.Commit = "new-commit"
+	processSyncJob(t.Context(), job, &nop)
+	if !stub.called {
+		t.Fatal("poll did not deploy the pending files at a new commit")
 	}
 }

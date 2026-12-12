@@ -355,9 +355,19 @@ func Get(ctx context.Context, applicationID string, deploymentID *string) (*mode
 	return &deployment, nil
 }
 
-// Discard drops the pending deployment of a request that failed and returns
+// Discard drops the pending deployment of a request that could not be dispatched and returns
 // it, or nil when none was recorded.
 func Discard(ctx context.Context, applicationID, requestID string) (*models.ApplicationDeployment, error) {
+	return discard(ctx, applicationID, requestID, "")
+}
+
+// Fail drops a deployment rejected by the agent and remembers the file revision
+// so polling the same commit doesn't dispatch it again.
+func Fail(ctx context.Context, applicationID, requestID, agentID string) (*models.ApplicationDeployment, error) {
+	return discard(ctx, applicationID, requestID, agentID)
+}
+
+func discard(ctx context.Context, applicationID, requestID, failedAgentID string) (*models.ApplicationDeployment, error) {
 	if requestID == "" {
 		return nil, nil
 	}
@@ -373,6 +383,13 @@ func Discard(ctx context.Context, applicationID, requestID string) (*models.Appl
 	var deleted int
 	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		deleted, err = deleteDeployments(ctx, tx, idsWhere(tx, "id = ? AND status = ?", pending.Id, models.DeploymentPending))
+		if err == nil && deleted != 0 && failedAgentID != "" && pending.FilesRevision != "" {
+			_, err = gorm.G[models.Application](tx).
+				Where("id = ? AND agent_id = ? AND \"commit\" = ? AND pending_files_revision = ?",
+					applicationID, failedAgentID, pending.Commit, pending.FilesRevision).
+				Select("FailedFilesCommit", "FailedFilesRevision").
+				Updates(ctx, models.Application{FailedFilesCommit: pending.Commit, FailedFilesRevision: pending.FilesRevision})
+		}
 		return err
 	})
 	if err != nil || deleted == 0 {

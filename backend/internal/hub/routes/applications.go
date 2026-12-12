@@ -462,7 +462,8 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	application.Commit = latestCommit.Hash
 	application.CommitMessage = latestCommit.Message
 	application.Path = req.Path
-	if filesSelectionChanged || application.AdditionalFiles != bundle.files {
+	if filesSelectionChanged || application.AdditionalFiles != bundle.files ||
+		(application.PendingFilesRevision != "" && (repositoryId != "" || agentId != "")) {
 		application.PendingFilesRevision = uuid.NewString()
 	}
 	application.AdditionalFilePaths = append([]string{}, filePaths...)
@@ -480,7 +481,7 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 
 	// The other settings have their own endpoints, so they are only saved
 	// when x-orcacd changed them.
-	omit := slices.DeleteFunc([]string{"SyncStatus", "HealthStatus", "LastSyncedAt", "LastSyncError", "LastSyncSource",
+	omit := slices.DeleteFunc([]string{"SyncStatus", "HealthStatus", "LastSyncedAt", "LastSyncError", "LastSyncSource", "FailedFilesCommit", "FailedFilesRevision",
 		"CurrentDeploymentId", "RolledBackAt", "RolledBackCommit", "RolledBackReason", "AutoSyncPaused",
 		"RollbackEnabled", "RollbackOnDeployFailure", "RollbackOnUnhealthy", "RollbackHealthTimeoutSeconds", "RollbackPauseAutoSync",
 		"MinimumReleaseAgeSeconds", "ReleaseAgeAllowedRegistries", "ReleaseAgeServiceOverrides"},
