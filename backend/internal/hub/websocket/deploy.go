@@ -93,7 +93,7 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 	if errMsg == "" {
 		errMsg = "deployment failed"
 	}
-	discarded, err := deployments.Discard(ctx, result.ApplicationId, result.RequestId)
+	discarded, err := deployments.Fail(ctx, result.ApplicationId, result.RequestId, agentID)
 	if err != nil {
 		log.Error().Err(err).Str("applicationId", result.ApplicationId).Msg("failed to discard failed deployment")
 	}

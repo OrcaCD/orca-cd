@@ -89,6 +89,10 @@ func TestGitHubActionsRecordsRolledBackOperationSkips(t *testing.T) {
 	now := time.Now()
 	app.RolledBackAt = &now
 	app.AutoSyncPaused = true
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Select("RolledBackAt", "AutoSyncPaused").Updates(t.Context(), app); err != nil {
+		t.Fatal(err)
+	}
 	triggerID := "workflow-trigger"
 	origin := SyncOrigin{Source: models.ApplicationEventSourceGitHubActions, TriggerID: &triggerID}
 	nop := zerolog.Nop()

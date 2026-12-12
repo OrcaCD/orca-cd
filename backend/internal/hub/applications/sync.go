@@ -2,6 +2,8 @@ package applications
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -49,11 +51,57 @@ func GetAllApplicationsForRepo(ctx context.Context, repository *models.Repositor
 	return gorm.G[models.Application](db.DB).Where("repository_id = ?", repository.Id).Find(ctx)
 }
 
+var errSettingsChangedDuringSync = errors.New("application changed during sync; sync again to deploy the current settings")
+
+var sendApplicationSyncNotification = notifications.SendForApplication
+
 func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
+	polling := job.Origin.Source == models.ApplicationEventSourceRepositoryPolling
+	queued := job.Application
+	// The repository sync can omit commit verification for polls that
+	// already had nothing to deploy when they were queued.
+	if polling && pollAlreadyProcessed(&queued, job.Commit) {
+		return
+	}
+
+	// Jobs can wait behind another sync of the same application. Use the
+	// current deployment state while ensuring they still target the same source.
+	current, err := syncSource(queued).
+		Select("id", "name", "repository_id", "branch", "path", "agent_id", "commit", "additional_file_paths",
+			"pending_files_revision", "failed_files_commit", "failed_files_revision", "rolled_back_at",
+			"auto_sync_paused", "compose_settings_disabled").
+		First(ctx)
+	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && !slices.Equal(current.AdditionalFilePaths, queued.AdditionalFilePaths)) {
+		recordSyncFailure(ctx, &queued, job.Origin, job.Commit, job.CommitMessage, errSettingsChangedDuringSync.Error(), log)
+		return
+	}
+	if err != nil {
+		log.Error().Err(err).Str("applicationId", queued.Id).Msg("failed to load application for sync")
+		recordSyncFailure(ctx, &queued, job.Origin, job.Commit, job.CommitMessage, "failed to load the application: "+err.Error(), log)
+		return
+	}
+	current.Agent = queued.Agent
+	current.Repository = queued.Repository
+	job.Application = current
+
 	// Scheduled polls are edge-triggered by commit. Reprocessing an already-recorded
 	// commit could incorrectly clear a prior deployment failure without redeploying.
-	if job.Origin.Source == models.ApplicationEventSourceRepositoryPolling && job.Commit == job.Application.Commit {
+	// If another sync advanced the app while this poll was queued, the next
+	// poll will resolve the branch head again.
+	if polling && (current.Commit != queued.Commit || pollAlreadyProcessed(&current, job.Commit)) {
 		return
+	}
+	if polling && current.PendingFilesRevision != "" {
+		pending, err := gorm.G[models.ApplicationDeployment](db.DB).
+			Where("application_id = ? AND status = ? AND files_revision = ?",
+				job.Application.Id, models.DeploymentPending, job.Application.PendingFilesRevision).Count(ctx, "*")
+		if err != nil {
+			log.Error().Err(err).Str("applicationId", job.Application.Id).Msg("failed to check pending file deployment")
+			return
+		}
+		if pending != 0 {
+			return
+		}
 	}
 	if skipAutoSyncAfterRollback(job) {
 		log.Info().Str("applicationId", job.Application.Id).Str("commit", job.Commit).
@@ -61,8 +109,22 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		recordTriggerSkip(ctx, job.Origin.TriggerID, job.Application.Id, models.ApplicationEventCommitSync, "automatic sync was skipped after rollback", log)
 		return
 	}
-	if job.Origin.Source == models.ApplicationEventSourceRepositoryPolling && rejectedConfigs.has(job.Application.Id, job.Commit) {
+	if polling && rejectedConfigs.has(job.Application.Id, job.Commit) {
 		return
+	}
+
+	// If another job recorded a different commit while this job was queued,
+	// confirm that this job still targets the branch head before writing it.
+	if current.Commit != queued.Commit && current.Commit != job.Commit {
+		latest, err := job.RepositoryProvider.GetLatestCommit(ctx, &job.Repository, current.Branch)
+		if err != nil {
+			recordSyncFailure(ctx, &queued, job.Origin, job.Commit, job.CommitMessage, "failed to recheck the branch head: "+err.Error(), log)
+			return
+		}
+		if latest.Hash != job.Commit {
+			recordTriggerSkip(ctx, job.Origin.TriggerID, current.Id, models.ApplicationEventCommitSync, "another sync superseded the queued commit", log)
+			return
+		}
 	}
 
 	requestID := uuid.NewString()
@@ -70,6 +132,9 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		log.Error().Err(err).Str("applicationId", job.Application.Id).Msg("failed to record commit sync event")
 	}
 
+	source := syncSource(current).
+		Where("\"commit\" = ? AND pending_files_revision = ? AND failed_files_commit = ? AND failed_files_revision = ?",
+			current.Commit, current.PendingFilesRevision, current.FailedFilesCommit, current.FailedFilesRevision)
 	content, err := job.RepositoryProvider.GetFileContent(ctx, &job.Repository, job.Commit, job.Application.Path)
 	if err != nil {
 		log.Error().Err(err).Str("applicationId", job.Application.Id).
@@ -79,9 +144,30 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		return
 	}
 
-	// The settings are applied to their values now, not when the job was
-	// queued, so changes made through the API meanwhile are kept.
-	current, err := gorm.G[models.Application](db.DB).Where("id = ?", job.Application.Id).First(ctx)
+	files, err := FetchAdditionalFiles(ctx, job.RepositoryProvider, &job.Repository, job.Commit, job.Application.Path, job.Application.AdditionalFilePaths)
+	if err != nil {
+		message := err.Error()
+		log.Error().Err(err).Str("applicationId", job.Application.Id).Msg("failed to fetch additional files during sync")
+		rows, updateErr := source.
+			Where("(sync_status <> ? OR last_sync_error IS NULL OR last_sync_error <> ?)", models.OutOfSync, message).
+			Updates(context.Background(), models.Application{SyncStatus: models.OutOfSync, LastSyncError: &message})
+		if updateErr != nil {
+			log.Error().Err(updateErr).Str("applicationId", job.Application.Id).Msg("failed to update application status")
+		} else if rows != 0 {
+			sse.PublishUpdate(sse.TopicApplications.For(job.Application.Id))
+			sendApplicationSyncNotification(job.Application.Id, models.NotificationEventSyncFailed, "Error: sync failed for "+job.Application.Name.String(), log)
+		}
+		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, message, log)
+		return
+	}
+
+	// Apply the Compose settings to the current application so edits made
+	// while the job was queued are kept.
+	current, err = source.First(ctx)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		completeSupersededSync(ctx, job, requestID, content, files, log)
+		return
+	}
 	if err != nil {
 		log.Error().Err(err).Str("applicationId", job.Application.Id).Msg("failed to load application during sync")
 		failSyncJob(job.Application, log)
@@ -99,48 +185,51 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	}
 	rejectedConfigs.set(job.Application.Id, "")
 
-	composeconfig.CopySettings(&job.Application, &current)
-	// Another job may have deployed meanwhile, so the deployed state is also
-	// taken from the stored application.
-	job.Application.SyncStatus = current.SyncStatus
-	job.Application.ComposeFile = current.ComposeFile
-	job.Application.RolledBackAt = current.RolledBackAt
-	settingColumns := cfg.Apply(&job.Application)
+	source = source.Where("compose_settings_disabled = ?", current.ComposeSettingsDisabled)
+	current.Agent = job.Application.Agent
+	current.Repository = job.Application.Repository
+	app := &current
+	settingColumns := cfg.Apply(app)
 
-	// A rolled back application runs an earlier compose file, so a new commit
-	// is deployed even when it doesn't change the compose file. Changes of
-	// x-orcacd alone are applied without deploying, unless the last deployment
-	// didn't succeed.
-	previousCompose := job.Application.ComposeFile.String()
-	onlySettingsChanged := job.Application.SyncStatus == models.Synced && composeconfig.SameWithoutConfig(content, previousCompose)
-	if (content == previousCompose || onlySettingsChanged) && job.Application.RolledBackAt == nil {
+	// Changes to x-orcacd alone can be applied without deploying when the
+	// current deployment succeeded and the additional files are up to date.
+	previousCompose := app.ComposeFile.String()
+	composeChanged := content != previousCompose
+	fileContentsChanged := files != app.AdditionalFiles
+	canSkipDeploy := !fileContentsChanged && app.PendingFilesRevision == "" && app.RolledBackAt == nil &&
+		(!composeChanged || (app.SyncStatus == models.Synced && composeconfig.SameWithoutConfig(content, previousCompose)))
+	if canSkipDeploy {
 		now := time.Now()
 		// Non-nil pointer to "" clears any previous error (GORM skips only nil pointers).
 		cleared := ""
-		source := job.Origin.Source
-		job.Application.SyncStatus = models.Synced
-		job.Application.Commit = job.Commit
-		job.Application.CommitMessage = job.CommitMessage
-		job.Application.LastSyncedAt = &now
-		job.Application.LastSyncError = &cleared
-		job.Application.LastSyncSource = &source
+		origin := job.Origin.Source
+		app.SyncStatus = models.Synced
+		app.Commit = job.Commit
+		app.CommitMessage = job.CommitMessage
+		app.LastSyncedAt = &now
+		app.LastSyncError = &cleared
+		app.LastSyncSource = &origin
 		columns := []string{"SyncStatus", "Commit", "CommitMessage", "LastSyncedAt", "LastSyncError", "LastSyncSource"}
-		if content != previousCompose {
-			job.Application.PreviousComposeFile = job.Application.ComposeFile
-			job.Application.ComposeFile = crypto.EncryptedString(content)
+		if composeChanged {
+			app.PreviousComposeFile = app.ComposeFile
+			app.ComposeFile = crypto.EncryptedString(content)
 			columns = append(columns, "ComposeFile", "PreviousComposeFile")
 		}
-		if err := saveApplication(ctx, &job.Application, append(columns, settingColumns...), log); err != nil {
-			completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, "failed to persist application sync status: "+err.Error(), log)
+		if err := saveApplication(ctx, source, app, append(columns, settingColumns...), log); err != nil {
+			if errors.Is(err, errSettingsChangedDuringSync) {
+				completeSupersededSync(ctx, job, requestID, content, files, log)
+				return
+			}
+			completeSyncEvent(ctx, requestID, app.Id, models.ApplicationEventFailed, "failed to persist application sync status: "+err.Error(), log)
 			return
 		}
 		if len(settingColumns) > 0 {
-			hubws.SendAgentSettings(ctx, job.Application.AgentId, log)
+			hubws.SendAgentSettings(ctx, app.AgentId, log)
 		}
 		if composeconfig.ReleaseAgeChanged(settingColumns) {
-			RecheckWaitingImages(ctx, job.Application.Id)
+			RecheckWaitingImages(ctx, app.Id)
 		}
-		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventNoChange, "", log)
+		completeSyncEvent(ctx, requestID, app.Id, models.ApplicationEventNoChange, "", log)
 		return
 	}
 
@@ -152,29 +241,66 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		return
 	}
 
-	job.Application.PreviousComposeFile = job.Application.ComposeFile
-	job.Application.ComposeFile = crypto.EncryptedString(content)
-	job.Application.Warnings = "[]"
-	job.Application.Commit = job.Commit
-	job.Application.CommitMessage = job.CommitMessage
-	// The settings are saved before the deployment, which uses them, e.g. for
-	// the automatic rollback.
-	columns := append([]string{"ComposeFile", "Warnings", "PreviousComposeFile", "Commit", "CommitMessage"}, settingColumns...)
-	if err := saveApplication(ctx, &job.Application, columns, log); err != nil {
-		failSyncJob(job.Application, log)
-		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, "failed to persist compose file: "+err.Error(), log)
+	app.Commit = job.Commit
+	app.CommitMessage = job.CommitMessage
+	app.AdditionalFiles = files
+	columns := []string{"Commit", "CommitMessage", "AdditionalFiles"}
+	if fileContentsChanged {
+		app.PendingFilesRevision = uuid.NewString()
+		columns = append(columns, "PendingFilesRevision")
+	}
+	if composeChanged {
+		app.PreviousComposeFile = app.ComposeFile
+		app.ComposeFile = crypto.EncryptedString(content)
+		app.Warnings = "[]"
+		columns = append(columns, "ComposeFile", "PreviousComposeFile", "Warnings")
+	}
+	// Save the bundle and the settings it supplies before deploying.
+	if err := saveApplication(ctx, source, app, append(columns, settingColumns...), log); err != nil {
+		if errors.Is(err, errSettingsChangedDuringSync) {
+			completeSupersededSync(ctx, job, requestID, content, files, log)
+			return
+		}
+		failSyncJob(*app, log)
+		completeSyncEvent(ctx, requestID, app.Id, models.ApplicationEventFailed, "failed to persist application files: "+err.Error(), log)
 		return
 	}
 	if len(settingColumns) > 0 {
-		hubws.SendAgentSettings(ctx, job.Application.AgentId, log)
+		hubws.SendAgentSettings(ctx, app.AgentId, log)
 	}
 
 	// The deployer completes the event on dispatch failure; the Agent's deploy
 	// result completes it otherwise, so this path does not write a final status.
-	if err := deployer.TriggerApplicationDeploy(context.Background(), &job.Application, content, requestID); err != nil {
-		log.Error().Err(err).Str("applicationId", job.Application.Id).Msg("failed to trigger application deploy")
-		failSyncJob(job.Application, log)
+	if err := deployer.TriggerApplicationDeploy(context.Background(), app, content, requestID); err != nil {
+		log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to trigger application deploy")
+		failSyncJob(*app, log)
 	}
+}
+
+func syncSource(app models.Application) gorm.ChainInterface[models.Application] {
+	return gorm.G[models.Application](db.DB).
+		Where("id = ? AND repository_id = ? AND branch = ? AND path = ? AND agent_id = ?",
+			app.Id, app.RepositoryId, app.Branch, app.Path, app.AgentId)
+}
+
+// A recorded commit is only reconsidered by a poll while it has a pending
+// file revision that the agent has not already failed to deploy.
+func pollAlreadyProcessed(app *models.Application, commit string) bool {
+	return app.Commit == commit && (app.PendingFilesRevision == "" ||
+		(app.FailedFilesCommit == commit && app.FailedFilesRevision == app.PendingFilesRevision))
+}
+
+// A competing sync may already have saved the same files at this commit.
+// In that case the losing job has nothing to deploy or mark as failed.
+func completeSupersededSync(ctx context.Context, job syncJob, requestID, compose string, files crypto.EncryptedString, log *zerolog.Logger) {
+	current, err := syncSource(job.Application).Where("\"commit\" = ?", job.Commit).First(ctx)
+	if err == nil && slices.Equal(current.AdditionalFilePaths, job.Application.AdditionalFilePaths) &&
+		current.ComposeSettingsDisabled == job.Application.ComposeSettingsDisabled &&
+		current.ComposeFile.String() == compose && current.AdditionalFiles == files {
+		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventNoChange, "", log)
+		return
+	}
+	completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, errSettingsChangedDuringSync.Error(), log)
 }
 
 // skipAutoSyncAfterRollback reports whether an automatic sync must not deploy
@@ -229,7 +355,7 @@ func completeSyncEvent(ctx context.Context, requestID, applicationID string, sta
 func recordSyncFailure(ctx context.Context, application *models.Application, origin SyncOrigin, commit, commitMessage, errorMessage string, log *zerolog.Logger) {
 	// Mirror the processSyncJob skip: a scheduled poll for the already-recorded
 	// commit would have been dropped silently, so its queue failure is not recorded.
-	if origin.Source == models.ApplicationEventSourceRepositoryPolling && commit != "" && commit == application.Commit {
+	if origin.Source == models.ApplicationEventSourceRepositoryPolling && commit != "" && pollAlreadyProcessed(application, commit) {
 		return
 	}
 	params := applicationevents.Params{
@@ -284,17 +410,20 @@ func updateApplicationStatus(ctx context.Context, applicationID string, updates 
 
 // saveApplication saves the columns of the application, which always
 // include the settings that come from x-orcacd.
-func saveApplication(ctx context.Context, application *models.Application, columns []string, log *zerolog.Logger) error {
+func saveApplication(ctx context.Context, source gorm.ChainInterface[models.Application], application *models.Application, columns []string, log *zerolog.Logger) error {
 	columns = append(columns, "ManagedSettings")
-	_, err := gorm.G[models.Application](db.DB).
-		Where("id = ?", application.Id).
+	rows, err := source.
 		Select(columns[0], toAny(columns[1:])...).
 		Updates(context.WithoutCancel(ctx), *application)
 	if err != nil {
 		log.Error().Err(err).Str("applicationId", application.Id).Msg("failed to save application")
+		return err
+	}
+	if rows == 0 {
+		return errSettingsChangedDuringSync
 	}
 	sse.PublishUpdate(sse.TopicApplications.For(application.Id))
-	return err
+	return nil
 }
 
 func toAny(values []string) []any {
