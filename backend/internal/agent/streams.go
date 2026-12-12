@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -10,7 +11,10 @@ import (
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 )
 
-const capabilityContainerMonitoring = "container-monitoring"
+const (
+	capabilityContainerMonitoring = "container-monitoring"
+	capabilityAgentLogs           = "agent-logs"
+)
 
 const (
 	maxStreams         = 16
@@ -41,6 +45,10 @@ var (
 type containerStreamer interface {
 	StreamLogs(ctx context.Context, req docker.LogsRequest, started func(), emit func(*messages.LogLine) error) error
 	StreamStats(ctx context.Context, appID, containerID string, started func(), emit func(*messages.ContainerStatsSample) error) error
+}
+
+type agentLogStreamer interface {
+	StreamAgentLogs(ctx context.Context, req docker.LogsRequest, started func(), emit func(*messages.LogLine) error) error
 }
 
 type stream struct {
@@ -95,30 +103,53 @@ func (m *streamManager) StartLogs(ctx context.Context, sender outboundSender, de
 		return
 	}
 
-	logs := docker.LogsRequest{
-		ApplicationID: req.ApplicationId,
-		ContainerID:   req.ContainerId,
-		Tail:          max(req.Tail, -1),
-		Follow:        req.Follow,
+	logs, onEnd, maxBytes := prepareLogsOptions(req.Tail, req.SinceUnixMs, req.Follow, req.MaxBytes)
+	logs.ApplicationID = req.ApplicationId
+	logs.ContainerID = req.ContainerId
+
+	m.start(ctx, sender, req.RequestId, onEnd, !req.Follow, func(ctx context.Context, started func()) error {
+		return m.streamLogs(ctx, sender, req.RequestId, logs.Follow, maxBytes, started, func(ctx context.Context, started func(), emit func(*messages.LogLine) error) error {
+			return streamer.StreamLogs(ctx, logs, started, emit)
+		})
+	})
+}
+
+func (m *streamManager) StartAgentLogs(ctx context.Context, sender outboundSender, deployer deployExecutor, req *messages.AgentLogsRequest) {
+	streamer, ok := deployer.(agentLogStreamer)
+	if !ok {
+		go sendStreamEnd(sender, req.RequestId, messages.StreamEndReason_STREAM_END_REASON_ERROR, errContainersUnsupported)
+		return
 	}
-	if req.SinceUnixMs > 0 {
-		logs.Since = time.UnixMilli(req.SinceUnixMs)
+
+	logs, onEnd, maxBytes := prepareLogsOptions(req.Tail, req.SinceUnixMs, req.Follow, req.MaxBytes)
+
+	m.start(ctx, sender, req.RequestId, onEnd, !req.Follow, func(ctx context.Context, started func()) error {
+		return m.streamLogs(ctx, sender, req.RequestId, logs.Follow, maxBytes, started, func(ctx context.Context, started func(), emit func(*messages.LogLine) error) error {
+			return streamer.StreamAgentLogs(ctx, logs, started, emit)
+		})
+	})
+}
+
+func prepareLogsOptions(tail int32, sinceUnixMs int64, follow bool, reqMaxBytes int64) (docker.LogsRequest, messages.StreamEndReason, int64) {
+	logs := docker.LogsRequest{
+		Tail:   max(tail, -1),
+		Follow: follow,
+	}
+	if sinceUnixMs > 0 {
+		logs.Since = time.UnixMilli(sinceUnixMs)
 	}
 
 	onEnd := messages.StreamEndReason_STREAM_END_REASON_COMPLETED
 	var maxBytes int64
-	if req.Follow {
+	if follow {
 		onEnd = messages.StreamEndReason_STREAM_END_REASON_CONTAINER_GONE
 		if logs.Tail < 0 || logs.Tail > maxFollowTail {
 			logs.Tail = maxFollowTail
 		}
-	} else if maxBytes = req.MaxBytes; maxBytes <= 0 || maxBytes > maxDownloadBytes {
+	} else if maxBytes = reqMaxBytes; maxBytes <= 0 || maxBytes > maxDownloadBytes {
 		maxBytes = maxDownloadBytes
 	}
-
-	m.start(ctx, sender, req.RequestId, onEnd, !req.Follow, func(ctx context.Context, started func()) error {
-		return m.streamLogs(ctx, sender, streamer, req.RequestId, logs, maxBytes, started)
-	})
+	return logs, onEnd, maxBytes
 }
 
 func (m *streamManager) StartStats(ctx context.Context, sender outboundSender, deployer deployExecutor, req *messages.ContainerStatsRequest) {
@@ -235,9 +266,17 @@ func (m *streamManager) start(parent context.Context, sender outboundSender, req
 	}()
 }
 
-func (m *streamManager) streamLogs(ctx context.Context, sender outboundSender, streamer containerStreamer, requestID string, req docker.LogsRequest, maxBytes int64, started func()) error {
+func (m *streamManager) streamLogs(
+	ctx context.Context,
+	sender outboundSender,
+	requestID string,
+	follow bool,
+	maxBytes int64,
+	started func(),
+	read func(ctx context.Context, started func(), emit func(*messages.LogLine) error) error,
+) error {
 	batcher := &logBatcher{sender: sender, requestID: requestID}
-	if req.Follow {
+	if follow {
 		batcher.budget = newByteBudget(m.logBytesPerSecond, m.logBurstBytes)
 		batcher.total = m.totalBudget
 		batcher.now = m.now
@@ -262,7 +301,7 @@ func (m *streamManager) streamLogs(ctx context.Context, sender outboundSender, s
 	}()
 
 	var total int64
-	err := streamer.StreamLogs(ctx, req, started, func(line *messages.LogLine) error {
+	err := read(ctx, started, func(line *messages.LogLine) error {
 		if maxBytes > 0 {
 			total += int64(len(line.Text)) + 1
 			if total > maxBytes {
@@ -300,10 +339,16 @@ func streamEndReason(ctx context.Context, err error, onEnd messages.StreamEndRea
 		return messages.StreamEndReason_STREAM_END_REASON_LIMIT, "", true
 	case errors.Is(err, docker.ErrContainerNotFound):
 		return messages.StreamEndReason_STREAM_END_REASON_NOT_FOUND, "", true
+	case errors.Is(err, docker.ErrLogsUnavailable):
+		return messages.StreamEndReason_STREAM_END_REASON_UNAVAILABLE, unavailableLogMessage(err), true
 	case err != nil:
 		return messages.StreamEndReason_STREAM_END_REASON_ERROR, err.Error(), true
 	}
 	return onEnd, "", true
+}
+
+func unavailableLogMessage(err error) string {
+	return strings.TrimPrefix(err.Error(), docker.ErrLogsUnavailable.Error()+": ")
 }
 
 func sendStreamStarted(sender outboundSender, requestID string) {

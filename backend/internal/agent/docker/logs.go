@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,10 @@ const MaxLogLineBytes = 16 << 10 // 16 KiB
 
 // Room for the RFC 3339 timestamp and its separator in front of each line.
 const logTimestampRoom = 64
+
+var ErrLogsUnavailable = errors.New("agent logs are not available")
+
+var readSelfFile = os.ReadFile
 
 type LogsRequest struct {
 	ApplicationID string
@@ -40,6 +45,15 @@ func (c *Client) StreamLogs(ctx context.Context, req LogsRequest, started func()
 	return streamLogs(ctx, c.cli.Client(), req, started, emit)
 }
 
+// StreamAgentLogs resolves the agent's own Docker container and streams its
+// logs using the shared Docker log reader.
+func (c *Client) StreamAgentLogs(ctx context.Context, req LogsRequest, started func(), emit func(*messages.LogLine) error) error {
+	if !c.Ready() {
+		return ErrDaemonUnreachable
+	}
+	return streamAgentLogs(ctx, c.cli.Client(), readSelfFile, req, started, emit)
+}
+
 func streamLogs(ctx context.Context, cli client.APIClient, req LogsRequest, started func(), emit func(*messages.LogLine) error) error {
 	item, err := resolveContainer(ctx, cli, req.ApplicationID, req.ContainerID)
 	if err != nil {
@@ -53,7 +67,55 @@ func streamLogs(ctx context.Context, cli client.APIClient, req LogsRequest, star
 		return fmt.Errorf("inspect container: %w", err)
 	}
 	tty := inspected.Container.Config != nil && inspected.Container.Config.Tty
+	return streamContainerLogs(ctx, cli, item.ID, tty, req, started, emit)
+}
 
+func streamAgentLogs(
+	ctx context.Context,
+	cli client.APIClient,
+	readFile func(string) ([]byte, error),
+	req LogsRequest,
+	started func(),
+	emit func(*messages.LogLine) error,
+) error {
+	id, err := detectContainerID(readFile)
+	if err != nil {
+		if errors.Is(err, errNotContainerized) {
+			return fmt.Errorf("%w: %s", ErrLogsUnavailable, err)
+		}
+		return fmt.Errorf("%w: identify agent container: %w", ErrLogsUnavailable, err)
+	}
+	if id == "" {
+		return fmt.Errorf("%w: agent container ID is empty", ErrLogsUnavailable)
+	}
+
+	inspected, err := cli.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+	if err != nil {
+		if cerrdefs.IsNotFound(err) {
+			return fmt.Errorf("%w: agent container not found", ErrLogsUnavailable)
+		}
+		return fmt.Errorf("inspect agent container: %w", err)
+	}
+	if inspected.Container.ID != id {
+		return fmt.Errorf("%w: inspected container does not match agent container", ErrLogsUnavailable)
+	}
+	if inspected.Container.HostConfig != nil && inspected.Container.HostConfig.LogConfig.Type == "none" {
+		return fmt.Errorf("%w: container logging driver \"none\" does not support reading logs", ErrLogsUnavailable)
+	}
+
+	tty := inspected.Container.Config != nil && inspected.Container.Config.Tty
+	return streamContainerLogs(ctx, cli, inspected.Container.ID, tty, req, started, emit)
+}
+
+func streamContainerLogs(
+	ctx context.Context,
+	cli client.APIClient,
+	containerID string,
+	tty bool,
+	req LogsRequest,
+	started func(),
+	emit func(*messages.LogLine) error,
+) error {
 	opts := client.ContainerLogsOptions{
 		ShowStdout: true,
 		ShowStderr: true,
@@ -68,10 +130,13 @@ func streamLogs(ctx context.Context, cli client.APIClient, req LogsRequest, star
 		opts.Since = fmt.Sprintf("%d.%09d", req.Since.Unix(), req.Since.Nanosecond())
 	}
 
-	logs, err := cli.ContainerLogs(ctx, item.ID, opts)
+	logs, err := cli.ContainerLogs(ctx, containerID, opts)
 	if err != nil {
 		if cerrdefs.IsNotFound(err) {
 			return ErrContainerNotFound
+		}
+		if cerrdefs.IsNotImplemented(err) {
+			return fmt.Errorf("%w: %w", ErrLogsUnavailable, err)
 		}
 		return fmt.Errorf("read logs: %w", err)
 	}

@@ -285,6 +285,8 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 		go executeContainerInspect(ctx, sender, deployer, p.ContainerInspectRequest)
 	case *messages.ServerMessage_ContainerLogsRequest:
 		streams.StartLogs(ctx, sender, deployer, p.ContainerLogsRequest)
+	case *messages.ServerMessage_AgentLogsRequest:
+		streams.StartAgentLogs(ctx, sender, deployer, p.AgentLogsRequest)
 	case *messages.ServerMessage_ContainerStatsRequest:
 		streams.StartStats(ctx, sender, deployer, p.ContainerStatsRequest)
 	case *messages.ServerMessage_StreamCancel:
@@ -300,7 +302,10 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 // daemon is reachable to the hub so it can display them and warn about
 // outdated or broken agents.
 func sendAgentInfo(sender outboundSender, dockerState dockerStateProvider) {
-	info := &messages.AgentInfo{Version: version.Version, Capabilities: []string{capabilityContainerMonitoring}}
+	info := &messages.AgentInfo{
+		Version:      version.Version,
+		Capabilities: []string{capabilityContainerMonitoring, capabilityAgentLogs},
+	}
 	if dockerState != nil {
 		info.DockerVersion = dockerState.ServerVersion()
 		info.DockerUnreachable = !dockerState.Ready()
