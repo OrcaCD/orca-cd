@@ -235,7 +235,11 @@ func TestDeployAndRollbackAdditionalFiles(t *testing.T) {
 	nop := zerolog.Nop()
 	sender := &mockSender{connected: true, fileSyncUnsupported: true}
 	d := NewApplicationDeployer(sender, &nop)
-	app.AdditionalFiles = `{"config/site.txt":"Y3VycmVudA=="}`
+	bundle, err := models.EncodeDeploymentFiles(models.DeploymentFiles{"config/site.txt": []byte("current")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.AdditionalFiles = bundle
 
 	if err := d.TriggerApplicationDeploy(t.Context(), &app, app.ComposeFile.String(), "unsupported"); !errors.Is(err, ErrAgentFileSyncUnsupported) {
 		t.Fatalf("expected an upgrade error, got %v", err)
@@ -255,7 +259,11 @@ func TestDeployAndRollbackAdditionalFiles(t *testing.T) {
 		t.Fatalf("snapshot files = %q, error = %v", snapshot.AdditionalFiles, err)
 	}
 
-	target := &models.ApplicationDeployment{AdditionalFiles: `{"config/site.txt":"b2xk"}`}
+	oldFiles, err := models.EncodeDeploymentFiles(models.DeploymentFiles{"config/site.txt": []byte("old")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := &models.ApplicationDeployment{AdditionalFiles: oldFiles}
 	if err := d.TriggerRollback(t.Context(), &app, target, "rollback"); err != nil {
 		t.Fatal(err)
 	}
@@ -282,10 +290,22 @@ func TestEmptyFilesDeploymentOnOlderAgent(t *testing.T) {
 	if err := d.TriggerApplicationDeploy(t.Context(), &app, app.ComposeFile.String(), "compose-only"); err != nil {
 		t.Fatalf("an empty selection should work on an older agent: %v", err)
 	}
+	emptySnapshot, err := gorm.G[models.ApplicationDeployment](db.DB).Where("request_id = ?", "compose-only").First(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.CurrentDeploymentId = &emptySnapshot.Id
+	if err := d.TriggerApplicationDeploy(t.Context(), &app, app.ComposeFile.String(), "compose-only-again"); err != nil {
+		t.Fatalf("an empty snapshot should work on an older agent: %v", err)
+	}
 
+	bundle, err := models.EncodeDeploymentFiles(models.DeploymentFiles{"config/site.txt": []byte("a")})
+	if err != nil {
+		t.Fatal(err)
+	}
 	deployed := models.ApplicationDeployment{
 		ApplicationId:   app.Id,
-		AdditionalFiles: `{"config/site.txt":"YQ=="}`,
+		AdditionalFiles: bundle,
 		Status:          models.DeploymentSucceeded,
 		Images:          []models.DeployedImage{},
 	}
@@ -293,7 +313,7 @@ func TestEmptyFilesDeploymentOnOlderAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	app.CurrentDeploymentId = &deployed.Id
-	err := d.TriggerApplicationDeploy(t.Context(), &app, app.ComposeFile.String(), "remove-deployed-files")
+	err = d.TriggerApplicationDeploy(t.Context(), &app, app.ComposeFile.String(), "remove-deployed-files")
 	if !errors.Is(err, ErrAgentFileSyncUnsupported) {
 		t.Fatalf("removing previously deployed files should require support: %v", err)
 	}

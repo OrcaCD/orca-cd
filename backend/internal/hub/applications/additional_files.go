@@ -41,7 +41,7 @@ func AdditionalFileDestinations(composePath string, paths []string) ([]string, e
 	return destinations, nil
 }
 
-func FetchAdditionalFiles(ctx context.Context, provider repositories.Provider, repo *models.Repository, commit, composePath string, paths []string) (crypto.EncryptedString, error) {
+func FetchAdditionalFiles(ctx context.Context, provider repositories.Provider, repo *models.Repository, commit, composePath string, paths []string) (crypto.EncryptedBlob, error) {
 	if len(paths) == 0 {
 		return "", nil
 	}

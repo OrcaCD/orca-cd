@@ -1,34 +1,34 @@
 package models
 
 import (
-	"encoding/json"
 	"fmt"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
+	messages "github.com/OrcaCD/orca-cd/internal/proto"
+	"google.golang.org/protobuf/proto"
 )
 
-// DeploymentFiles is stored as encrypted JSON. Byte values survive JSON
-// encoding even for repository files that aren't UTF-8 text.
 type DeploymentFiles = map[string][]byte
 
-func EncodeDeploymentFiles(files DeploymentFiles) (crypto.EncryptedString, error) {
+func EncodeDeploymentFiles(files DeploymentFiles) (crypto.EncryptedBlob, error) {
 	if len(files) == 0 {
 		return "", nil
 	}
-	data, err := json.Marshal(files)
+	// Stable map ordering lets sync compare bundles fetched at different times.
+	data, err := (proto.MarshalOptions{Deterministic: true}).Marshal(&messages.DeploymentFiles{Files: files})
 	if err != nil {
 		return "", fmt.Errorf("encode deployment files: %w", err)
 	}
-	return crypto.EncryptedString(data), nil
+	return crypto.EncryptedBlob(data), nil
 }
 
-func DecodeDeploymentFiles(value crypto.EncryptedString) (DeploymentFiles, error) {
+func DecodeDeploymentFiles(value crypto.EncryptedBlob) (DeploymentFiles, error) {
 	if value == "" {
 		return nil, nil
 	}
-	var files DeploymentFiles
-	if err := json.Unmarshal([]byte(value), &files); err != nil {
+	var files messages.DeploymentFiles
+	if err := proto.Unmarshal([]byte(value), &files); err != nil {
 		return nil, fmt.Errorf("decode deployment files: %w", err)
 	}
-	return files, nil
+	return files.GetFiles(), nil
 }

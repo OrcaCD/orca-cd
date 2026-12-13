@@ -724,10 +724,18 @@ func TestRejectKeepsDeploymentWhenEventCompletionFails(t *testing.T) {
 func TestRecordImageUpdateKeepsRunningDeploymentFiles(t *testing.T) {
 	setupTestDB(t)
 	app := seedApp(t, "agent-1")
-	app.AdditionalFiles = `{"config/site.txt":"b2xk"}`
+	oldFiles, err := models.EncodeDeploymentFiles(models.DeploymentFiles{"config/site.txt": []byte("old")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.AdditionalFiles = oldFiles
 	active := succeedDeployment(t, &app, "req-original", 0)
 	app.Commit = "new-settings"
-	app.AdditionalFiles = `{"config/site.txt":"bmV3"}`
+	newFiles, err := models.EncodeDeploymentFiles(models.DeploymentFiles{"config/site.txt": []byte("new")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.AdditionalFiles = newFiles
 	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
 		Select("Commit", "AdditionalFiles").Updates(t.Context(), app); err != nil {
 		t.Fatal(err)

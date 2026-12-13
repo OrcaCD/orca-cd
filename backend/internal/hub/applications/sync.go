@@ -292,7 +292,7 @@ func pollAlreadyProcessed(app *models.Application, commit string) bool {
 
 // A competing sync may already have saved the same files at this commit.
 // In that case the losing job has nothing to deploy or mark as failed.
-func completeSupersededSync(ctx context.Context, job syncJob, requestID, compose string, files crypto.EncryptedString, log *zerolog.Logger) {
+func completeSupersededSync(ctx context.Context, job syncJob, requestID, compose string, files crypto.EncryptedBlob, log *zerolog.Logger) {
 	current, err := syncSource(job.Application).Where("\"commit\" = ?", job.Commit).First(ctx)
 	if err == nil && slices.Equal(current.AdditionalFilePaths, job.Application.AdditionalFilePaths) &&
 		current.ComposeSettingsDisabled == job.Application.ComposeSettingsDisabled &&

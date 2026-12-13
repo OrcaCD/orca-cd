@@ -39,7 +39,7 @@ type ApplicationDeployment struct {
 	Commit          string                      `gorm:"type:text;not null"`
 	CommitMessage   string                      `gorm:"type:text;not null"`
 	ComposeFile     crypto.EncryptedString      `gorm:"type:text;not null"`
-	AdditionalFiles crypto.EncryptedString      `gorm:"type:text;not null"`
+	AdditionalFiles crypto.EncryptedBlob        `gorm:"type:blob;not null"`
 	FilesRevision   string                      `gorm:"type:text;not null"`
 	Images          []DeployedImage             `gorm:"type:text;not null;serializer:json"`
 	DeployedAt      *time.Time                  `gorm:"type:timestamp;index:idx_application_deployments_app_deployed,priority:2"`

@@ -163,6 +163,10 @@ func seedKeyRotateFixture(t *testing.T) keyRotateFixture {
 	}
 
 	imageWebhookSecret := crypto.EncryptedString("image-webhook-secret")
+	liveFiles, err := models.EncodeDeploymentFiles(models.DeploymentFiles{"config/app.bin": []byte{0, 0xff}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	application := models.Application{
 		Name:                crypto.EncryptedString("application-name"),
 		Icon:                "box",
@@ -177,7 +181,7 @@ func seedKeyRotateFixture(t *testing.T) keyRotateFixture {
 		ComposeFile:         crypto.EncryptedString("services:\n  app:\n    image: nginx\n"),
 		PreviousComposeFile: crypto.EncryptedString("services: {}\n"),
 		ImageWebhookSecret:  &imageWebhookSecret,
-		AdditionalFiles:     `{"config/app.txt":"YWN0dWFs"}`,
+		AdditionalFiles:     liveFiles,
 	}
 	if err := gorm.G[models.Application](db.DB).Create(t.Context(), &application); err != nil {
 		t.Fatalf("failed to create application: %v", err)
@@ -247,11 +251,15 @@ func TestRotateDatabaseEncryptionKeyReencryptsEncryptedFields(t *testing.T) {
 	setupKeyRotateTestDB(t)
 	fixture := seedKeyRotateFixture(t)
 
+	snapshotFiles, err := models.EncodeDeploymentFiles(models.DeploymentFiles{"config/app.bin": []byte{0x80, 0}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	snapshot := models.ApplicationDeployment{
 		ApplicationId:   fixture.ApplicationID,
 		Status:          models.DeploymentSucceeded,
 		ComposeFile:     "services: {}\n",
-		AdditionalFiles: `{"config/app.txt":"c25hcHNob3Q="}`,
+		AdditionalFiles: snapshotFiles,
 		Images:          []models.DeployedImage{},
 	}
 	if err := gorm.G[models.ApplicationDeployment](db.DB).Create(t.Context(), &snapshot); err != nil {
@@ -286,10 +294,13 @@ func TestRotateDatabaseEncryptionKeyReencryptsEncryptedFields(t *testing.T) {
 	if application.Name.String() != "application-name" ||
 		application.ComposeFile.String() != "services:\n  app:\n    image: nginx\n" ||
 		application.PreviousComposeFile.String() != "services: {}\n" ||
-		application.AdditionalFiles != `{"config/app.txt":"YWN0dWFs"}` ||
 		application.ImageWebhookSecret == nil ||
 		application.ImageWebhookSecret.String() != "image-webhook-secret" {
 		t.Fatalf("unexpected application values after rotation: %+v", application)
+	}
+	liveFiles, err := models.DecodeDeploymentFiles(application.AdditionalFiles)
+	if err != nil || !bytes.Equal(liveFiles["config/app.bin"], []byte{0, 0xff}) {
+		t.Fatalf("failed to read the live bundle with the new key: %v", err)
 	}
 
 	rotatedSnapshot, err := gorm.G[models.ApplicationDeployment](db.DB).Where("id = ?", snapshot.Id).First(t.Context())

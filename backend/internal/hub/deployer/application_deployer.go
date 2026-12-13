@@ -111,7 +111,7 @@ func (d *ApplicationDeployer) TriggerRollback(ctx context.Context, app *models.A
 	})
 }
 
-func deploymentFiles(ctx context.Context, app *models.Application, stored crypto.EncryptedString) (*messages.DeploymentFiles, bool, error) {
+func deploymentFiles(ctx context.Context, app *models.Application, stored crypto.EncryptedBlob) (*messages.DeploymentFiles, bool, error) {
 	files, err := models.DecodeDeploymentFiles(stored)
 	if err != nil {
 		return nil, false, err
@@ -119,7 +119,7 @@ func deploymentFiles(ctx context.Context, app *models.Application, stored crypto
 	required := len(files) != 0 || app.AdditionalFiles != ""
 	if !required && app.CurrentDeploymentId != nil {
 		count, err := gorm.G[models.ApplicationDeployment](db.DB).
-			Where("id = ? AND application_id = ? AND additional_files <> ''", *app.CurrentDeploymentId, app.Id).
+			Where("id = ? AND application_id = ? AND length(additional_files) > 0", *app.CurrentDeploymentId, app.Id).
 			Count(ctx, "*")
 		if err != nil {
 			return nil, false, fmt.Errorf("check current deployment files: %w", err)

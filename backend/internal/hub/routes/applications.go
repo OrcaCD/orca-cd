@@ -841,7 +841,7 @@ func sendAgentSettings(c *gin.Context, agentID string) {
 
 type applicationBundle struct {
 	compose string
-	files   crypto.EncryptedString
+	files   crypto.EncryptedBlob
 }
 
 func fetchApplicationBundleAndCommit(ctx context.Context, repositoryID, branch, path string, filePaths []string) (applicationBundle, repositories.CommitInfo, error) {

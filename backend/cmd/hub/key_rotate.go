@@ -309,12 +309,13 @@ func encryptedModelSchemaFor[T any](tx *gorm.DB) (encryptedModelSchema, error) {
 	}
 
 	encryptedStringType := reflect.TypeFor[crypto.EncryptedString]()
+	encryptedBlobType := reflect.TypeFor[crypto.EncryptedBlob]()
 	encryptedFields := make([]*schema.Field, 0)
 	for _, field := range stmt.Schema.Fields {
 		if field.DBName == "" || !field.Updatable {
 			continue
 		}
-		if field.IndirectFieldType == encryptedStringType {
+		if field.IndirectFieldType == encryptedStringType || field.IndirectFieldType == encryptedBlobType {
 			encryptedFields = append(encryptedFields, field)
 		}
 	}
@@ -429,6 +430,10 @@ func hasRotatableEncryptedValue(value any) bool {
 	case crypto.EncryptedString:
 		return v != ""
 	case *crypto.EncryptedString:
+		return v != nil && *v != ""
+	case crypto.EncryptedBlob:
+		return v != ""
+	case *crypto.EncryptedBlob:
 		return v != nil && *v != ""
 	default:
 		return value != nil

@@ -66,7 +66,7 @@ type Application struct {
 	Path                string                  `gorm:"type:text;not null"`
 	ComposeFile         crypto.EncryptedString  `gorm:"type:text;not null"`
 	AdditionalFilePaths []string                `gorm:"type:text;not null;serializer:json;default:'[]'"`
-	AdditionalFiles     crypto.EncryptedString  `gorm:"type:text;not null"`
+	AdditionalFiles     crypto.EncryptedBlob    `gorm:"type:blob;not null"`
 	// PendingFilesRevision records an edit that still needs a deployment,
 	// even if sync sees the same commit as the last settings update.
 	PendingFilesRevision string `gorm:"type:text;not null"`

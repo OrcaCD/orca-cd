@@ -119,7 +119,11 @@ func TestProcessSyncJob_ComposeConfig_SettingsAndAdditionalFileChangeDeploys(t *
 	setupTestDB(t)
 	app := seedSyncedApp(t)
 	app.AdditionalFilePaths = []string{"conf/site.txt"}
-	app.AdditionalFiles = `{"conf/site.txt":"b2xk"}`
+	bundle, err := models.EncodeDeploymentFiles(models.DeploymentFiles{"conf/site.txt": []byte("old")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.AdditionalFiles = bundle
 	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
 		Select("AdditionalFilePaths", "AdditionalFiles").Updates(t.Context(), app); err != nil {
 		t.Fatal(err)
