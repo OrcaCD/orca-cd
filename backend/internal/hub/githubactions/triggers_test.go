@@ -188,4 +188,26 @@ func TestGetResultAndPruneExpiredTriggers(t *testing.T) {
 		case <-ticker.C:
 		}
 	}
+
+	// Wait briefly for the post-prune stats update after Delete completes.
+	for {
+		stats := PrunerStats()
+		if stats.LastRunAt != nil {
+			if stats.StartedAt == nil {
+				t.Errorf("expected StartedAt to be set")
+			}
+			if stats.LastPrunedRows != 1 {
+				t.Errorf("expected LastPrunedRows=1, got %d", stats.LastPrunedRows)
+			}
+			if stats.LastError != "" {
+				t.Errorf("expected empty LastError, got %q", stats.LastError)
+			}
+			break
+		}
+		select {
+		case <-deadline.C:
+			t.Fatalf("timed out waiting for PrunerStats().LastRunAt")
+		case <-ticker.C:
+		}
+	}
 }
