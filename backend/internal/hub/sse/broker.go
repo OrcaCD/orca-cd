@@ -5,6 +5,7 @@ package sse
 import (
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -53,10 +54,16 @@ func (e Event) Message(visible func(Topic) bool) (Message, bool) {
 	return message, len(message.URLs) > 0
 }
 
+type BrokerStats struct {
+	ActiveConnections int
+	DroppedEvents     int64
+}
+
 type Broker struct {
-	mu      sync.RWMutex
-	clients map[string]chan Event
-	log     *zerolog.Logger
+	mu            sync.RWMutex
+	clients       map[string]chan Event
+	log           *zerolog.Logger
+	droppedEvents atomic.Int64
 }
 
 var DefaultBroker *Broker
@@ -134,6 +141,20 @@ func (b *Broker) Shutdown() {
 	b.log.Debug().Msg("SSE broker shut down")
 }
 
+// Stats returns the current number of SSE connections and dropped events since startup.
+func (b *Broker) Stats() BrokerStats {
+	if b == nil {
+		return BrokerStats{}
+	}
+	b.mu.RLock()
+	active := len(b.clients)
+	b.mu.RUnlock()
+	return BrokerStats{
+		ActiveConnections: active,
+		DroppedEvents:     b.droppedEvents.Load(),
+	}
+}
+
 // Publish sends an event to all connected SSE clients.
 func (b *Broker) Publish(event Event) {
 	b.mu.RLock()
@@ -142,6 +163,7 @@ func (b *Broker) Publish(event Event) {
 		select {
 		case ch <- event:
 		default:
+			b.droppedEvents.Add(1)
 			b.log.Warn().Str("connID", connID).Msg("SSE client buffer full, dropping event")
 		}
 	}

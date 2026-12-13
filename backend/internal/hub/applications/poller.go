@@ -3,6 +3,7 @@ package applications
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
@@ -17,14 +18,23 @@ const repositorySyncInProgressMessage = "repository sync already in progress"
 
 var DefaultPoller *Poller
 
+type PollerStats struct {
+	IntervalSeconds     int64
+	ActiveSyncs         int
+	LastTickAt          *time.Time
+	RejectedManualSyncs int64
+}
+
 type Poller struct {
-	log      *zerolog.Logger
-	done     chan struct{}
-	syncing  sync.Map // repo ID → struct{}, prevents concurrent syncs for the same repo
-	ctx      context.Context
-	cancel   context.CancelFunc
-	wg       sync.WaitGroup // tracks in-flight TriggerSync goroutines
-	stopOnce sync.Once
+	log                 *zerolog.Logger
+	done                chan struct{}
+	syncing             sync.Map // repo ID → struct{}, prevents concurrent syncs for the same repo
+	ctx                 context.Context
+	cancel              context.CancelFunc
+	wg                  sync.WaitGroup // tracks in-flight TriggerSync goroutines
+	stopOnce            sync.Once
+	lastTick            atomic.Int64
+	rejectedManualSyncs atomic.Int64
 }
 
 func NewPoller(log *zerolog.Logger) *Poller {
@@ -64,10 +74,30 @@ func (p *Poller) run() {
 	}
 }
 
+func (p *Poller) Stats() PollerStats {
+	stats := PollerStats{
+		IntervalSeconds: int64(pollerCheckInterval / time.Second),
+	}
+	if p == nil {
+		return stats
+	}
+	p.syncing.Range(func(_, _ any) bool {
+		stats.ActiveSyncs++
+		return true
+	})
+	if nanos := p.lastTick.Load(); nanos > 0 {
+		t := time.Unix(0, nanos).UTC()
+		stats.LastTickAt = &t
+	}
+	stats.RejectedManualSyncs = p.rejectedManualSyncs.Load()
+	return stats
+}
+
 func (p *Poller) pollRepositories() {
 	if db.DB == nil {
 		return
 	}
+	p.lastTick.Store(time.Now().UnixNano())
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	repos, err := gorm.G[models.Repository](db.DB).
@@ -94,6 +124,7 @@ func (p *Poller) TriggerSync(repo *models.Repository, origin SyncOrigin) bool {
 	}
 	if _, loaded := p.syncing.LoadOrStore(repo.Id, struct{}{}); loaded {
 		if origin.Source == models.ApplicationEventSourceManual {
+			p.rejectedManualSyncs.Add(1)
 			p.recordManualSyncConflict(repo, origin)
 		}
 		return false
