@@ -2,7 +2,6 @@ package repositories
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
@@ -696,25 +695,32 @@ func TestGitHubGetFileContent(t *testing.T) {
 		httpclient.Default = originalClient
 	})
 
-	encodedContent := base64.StdEncoding.EncodeToString([]byte("version: \"3.9\"\nservices:\n  api:\n    image: app:v1\n"))
+	binaryFile := strings.Repeat("a", 1<<20) + "\x00\xff\x80\n"
 
 	httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
-		expectedURL := githubAPIBase + "/repos/OrcaCD/orca-cd/contents/services%2Fbilling.yml?ref=feature%2Fprod"
+		expectedURL := githubAPIBase + "/repos/OrcaCD/orca-cd/contents/services%2Fbilling.bin?ref=feature%2Fprod"
 		if req.URL.String() != expectedURL {
 			t.Fatalf("unexpected URL: %s", req.URL.String())
 		}
+		if got := req.Header.Get("Accept"); got != "application/vnd.github.raw+json" {
+			t.Fatalf("unexpected Accept header: %s", got)
+		}
 
-		return jsonResponseWithBody(http.StatusOK, `{"content":"`+encodedContent+`","encoding":"base64"}`), nil
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": {"application/vnd.github.raw+json; charset=utf-8"}},
+			Body:       io.NopCloser(strings.NewReader(binaryFile)),
+		}, nil
 	})
 
 	repo := &models.Repository{Url: testRepoURL, AuthMethod: models.AuthMethodNone}
-	content, err := p.GetFileContent(context.Background(), repo, "feature/prod", "services/billing.yml")
+	content, err := p.GetFileContent(context.Background(), repo, "feature/prod", "services/billing.bin")
 	if err != nil {
 		t.Fatalf("expected success, got error: %v", err)
 	}
 
-	if !strings.Contains(content, "services:") {
-		t.Fatalf("expected decoded compose content, got %q", content)
+	if content != binaryFile {
+		t.Fatalf("raw response content changed, got %d bytes, want %d", len(content), len(binaryFile))
 	}
 }
 
@@ -798,45 +804,36 @@ func TestGitHubGetFileContentErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("decode error", func(t *testing.T) {
+	t.Run("directory listing", func(t *testing.T) {
 		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
-			return jsonResponseWithBody(http.StatusOK, `{invalid-json`), nil
+			response := jsonResponseWithBody(http.StatusOK, `[{"name":"compose.yaml","type":"file"}]`)
+			response.Header = http.Header{"Content-Type": {"application/json; charset=utf-8"}}
+			return response, nil
 		})
 
 		repo := &models.Repository{Url: testRepoURL}
-		content, err := p.GetFileContent(context.Background(), repo, "main", "docker-compose.yml")
-		if err == nil || !strings.Contains(err.Error(), "failed to decode GitHub file response") {
-			t.Fatalf("expected decode error, got: %v", err)
+		content, err := p.GetFileContent(context.Background(), repo, "main", "services")
+		if err == nil || !strings.Contains(err.Error(), "did not return raw file content") {
+			t.Fatalf("expected directory to be rejected, got: %v", err)
 		}
 		if content != "" {
 			t.Fatalf("expected empty content, got %q", content)
 		}
 	})
 
-	t.Run("unsupported encoding", func(t *testing.T) {
+	t.Run("raw response too large", func(t *testing.T) {
 		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
-			return jsonResponseWithBody(http.StatusOK, `{"content":"hello","encoding":"utf-8"}`), nil
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": {"application/vnd.github.raw+json"}},
+				Body:       io.NopCloser(strings.NewReader(strings.Repeat("a", maxProviderResponseBytes+1))),
+			}, nil
 		})
 
 		repo := &models.Repository{Url: testRepoURL}
-		content, err := p.GetFileContent(context.Background(), repo, "main", "docker-compose.yml")
-		if err == nil || !strings.Contains(err.Error(), "unsupported GitHub file encoding") {
-			t.Fatalf("expected unsupported encoding error, got: %v", err)
-		}
-		if content != "" {
-			t.Fatalf("expected empty content, got %q", content)
-		}
-	})
-
-	t.Run("invalid base64", func(t *testing.T) {
-		httpclient.Default = mockClient(func(req *http.Request) (*http.Response, error) {
-			return jsonResponseWithBody(http.StatusOK, `{"content":"***","encoding":"base64"}`), nil
-		})
-
-		repo := &models.Repository{Url: testRepoURL}
-		content, err := p.GetFileContent(context.Background(), repo, "main", "docker-compose.yml")
-		if err == nil || !strings.Contains(err.Error(), "failed to decode GitHub file content") {
-			t.Fatalf("expected invalid base64 error, got: %v", err)
+		content, err := p.GetFileContent(context.Background(), repo, "main", "oversized.bin")
+		if err == nil || !strings.Contains(err.Error(), "response exceeds") {
+			t.Fatalf("expected response size error, got: %v", err)
 		}
 		if content != "" {
 			t.Fatalf("expected empty content, got %q", content)
