@@ -114,10 +114,10 @@ func respondAgentLogOpenError(c *gin.Context, agentID string, err error) {
 	case errors.Is(err, websocket.ErrStreamLimit):
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many open streams on this agent, please try again later"})
 	case errors.Is(err, websocket.ErrLogsUnavailable):
-		c.JSON(http.StatusBadGateway, gin.H{"error": agentLogsUnavailableMessage(err)})
+		writeAgentLogEndEvent(c, "unavailable", agentLogsUnavailableMessage(err))
 	case errors.Is(err, websocket.ErrStreamFailed):
 		applicationContainersLog.Warn().Err(err).Str("agent_id", agentID).Msg("agent rejected agent log stream")
-		c.JSON(http.StatusBadGateway, gin.H{"error": "The agent could not read its own logs."})
+		writeAgentLogEndEvent(c, "unavailable", "The agent could not read its own logs.")
 	case errors.Is(err, websocket.ErrAgentOffline):
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": agentLogsOfflineMessage})
 	case errors.Is(err, context.DeadlineExceeded):
@@ -128,6 +128,13 @@ func respondAgentLogOpenError(c *gin.Context, agentID string, err error) {
 		applicationContainersLog.Error().Err(err).Str("agent_id", agentID).Msg("agent log stream request failed")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 	}
+}
+
+func writeAgentLogEndEvent(c *gin.Context, reason, message string) {
+	if !startEventStream(c) {
+		return
+	}
+	sseStream{c}.event("end", streamEndEvent{Reason: reason, Error: message})
 }
 
 func agentLogsUnavailableMessage(err error) string {

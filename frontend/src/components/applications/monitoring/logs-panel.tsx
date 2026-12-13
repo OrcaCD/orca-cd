@@ -1,5 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { AlertTriangle } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
 import { useLogStream } from "@/hooks/use-log-stream";
 import {
 	filterLines,
@@ -114,27 +116,41 @@ function statusLabel(status: StreamStatus, endReason: string | null): string {
 			return m.monitoringLogsEndedUnauthorized();
 		case "not_found":
 			return m.monitoringLogsEndedNotFound();
+		case "unavailable":
+			return m.agentLogsUnavailableTitle();
 		default:
 			return m.monitoringLogsEnded();
 	}
 }
 
 export function LogsPanel({
-	applicationId,
-	containerId,
-	runId,
+	streamKey,
+	baseUrl,
+	runId = "",
 	filter,
 	follow,
 	onFollowChange,
+	filterHint,
+	emptyText,
+	unavailableTitle,
+	unavailableDescription,
 }: {
-	applicationId: string;
-	containerId: string;
-	runId: string;
+	streamKey: string;
+	baseUrl: string;
+	runId?: string;
 	filter: string;
 	follow: boolean;
 	onFollowChange: (follow: boolean) => void;
+	filterHint?: string;
+	emptyText?: string;
+	unavailableTitle?: string;
+	unavailableDescription?: string;
 }) {
-	const { lines, dropped, status, endReason } = useLogStream({ applicationId, containerId, runId });
+	const { lines, dropped, status, endReason, endError } = useLogStream({
+		streamKey,
+		baseUrl,
+		runId,
+	});
 	const visibleLines = useMemo(() => filterLines(lines, filter), [lines, filter]);
 	const filtering = filter.trim() !== "";
 
@@ -185,8 +201,19 @@ export function LogsPanel({
 		lines.length > 0
 			? m.monitoringLogsNoMatches()
 			: status === "ended"
-				? m.monitoringLogsEmpty()
+				? (emptyText ?? m.monitoringLogsEmpty())
 				: m.monitoringLogsWaiting();
+
+	if (lines.length === 0 && status === "ended" && endReason === "unavailable") {
+		return (
+			<EmptyState
+				icon={AlertTriangle}
+				tone="destructive"
+				title={unavailableTitle ?? m.agentLogsUnavailableTitle()}
+				description={endError ?? unavailableDescription ?? m.agentLogsUnavailableDescription()}
+			/>
+		);
+	}
 
 	return (
 		<div className="flex flex-col gap-2">
@@ -228,7 +255,7 @@ export function LogsPanel({
 						/>
 						{statusLabel(status, endReason)}
 					</span>
-					{filtering ? <span>{m.monitoringLogsFilterHint()}</span> : null}
+					{filtering ? <span>{filterHint ?? m.monitoringLogsFilterHint()}</span> : null}
 				</div>
 				{dropped > 0 ? (
 					<span className="text-amber-600 dark:text-amber-400">

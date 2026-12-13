@@ -25,6 +25,7 @@ import { Route as AuthenticatedAdminRolesRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminSystemInfoRouteImport } from './routes/_authenticated/admin/system-info'
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated/admin/users'
 import { Route as AuthenticatedAgentsIndexRouteImport } from './routes/_authenticated/agents/index'
+import { Route as AuthenticatedAgentsIdRouteImport } from './routes/_authenticated/agents/$id'
 import { Route as AuthenticatedApplicationsIndexRouteImport } from './routes/_authenticated/applications/index'
 import { Route as AuthenticatedApplicationsIdRouteImport } from './routes/_authenticated/applications/$id'
 import { Route as AuthenticatedNotificationsIndexRouteImport } from './routes/_authenticated/notifications/index'
@@ -136,6 +137,11 @@ const AuthenticatedAgentsIndexRoute =
     path: '/agents/',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedAgentsIdRoute = AuthenticatedAgentsIdRouteImport.update({
+  id: '/agents/$id',
+  path: '/agents/$id',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedApplicationsIndexRoute =
   AuthenticatedApplicationsIndexRouteImport.update({
     id: '/applications/',
@@ -301,6 +307,7 @@ export interface FileRoutesByFullPath {
   '/admin/roles': typeof AuthenticatedAdminRolesRoute
   '/admin/system-info': typeof AuthenticatedAdminSystemInfoRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/agents/$id': typeof AuthenticatedAgentsIdRoute
   '/applications/$id': typeof AuthenticatedApplicationsIdRouteWithChildren
   '/repositories/$id': typeof AuthenticatedRepositoriesIdRouteWithChildren
   '/settings/api-tokens': typeof AuthenticatedSettingsApiTokensRoute
@@ -341,6 +348,7 @@ export interface FileRoutesByTo {
   '/admin/roles': typeof AuthenticatedAdminRolesRoute
   '/admin/system-info': typeof AuthenticatedAdminSystemInfoRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/agents/$id': typeof AuthenticatedAgentsIdRoute
   '/settings/api-tokens': typeof AuthenticatedSettingsApiTokensRoute
   '/settings/profile': typeof AuthenticatedSettingsProfileRoute
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
@@ -383,6 +391,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/roles': typeof AuthenticatedAdminRolesRoute
   '/_authenticated/admin/system-info': typeof AuthenticatedAdminSystemInfoRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/_authenticated/agents/$id': typeof AuthenticatedAgentsIdRoute
   '/_authenticated/applications/$id': typeof AuthenticatedApplicationsIdRouteWithChildren
   '/_authenticated/repositories/$id': typeof AuthenticatedRepositoriesIdRouteWithChildren
   '/_authenticated/settings/api-tokens': typeof AuthenticatedSettingsApiTokensRoute
@@ -427,6 +436,7 @@ export interface FileRouteTypes {
     | '/admin/roles'
     | '/admin/system-info'
     | '/admin/users'
+    | '/agents/$id'
     | '/applications/$id'
     | '/repositories/$id'
     | '/settings/api-tokens'
@@ -467,6 +477,7 @@ export interface FileRouteTypes {
     | '/admin/roles'
     | '/admin/system-info'
     | '/admin/users'
+    | '/agents/$id'
     | '/settings/api-tokens'
     | '/settings/profile'
     | '/settings/security'
@@ -508,6 +519,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/roles'
     | '/_authenticated/admin/system-info'
     | '/_authenticated/admin/users'
+    | '/_authenticated/agents/$id'
     | '/_authenticated/applications/$id'
     | '/_authenticated/repositories/$id'
     | '/_authenticated/settings/api-tokens'
@@ -656,6 +668,13 @@ declare module '@tanstack/react-router' {
       path: '/agents'
       fullPath: '/agents/'
       preLoaderRoute: typeof AuthenticatedAgentsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/agents/$id': {
+      id: '/_authenticated/agents/$id'
+      path: '/agents/$id'
+      fullPath: '/agents/$id'
+      preLoaderRoute: typeof AuthenticatedAgentsIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/applications/': {
@@ -956,6 +975,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRouteWithChildren
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRouteWithChildren
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedAgentsIdRoute: typeof AuthenticatedAgentsIdRoute
   AuthenticatedApplicationsIdRoute: typeof AuthenticatedApplicationsIdRouteWithChildren
   AuthenticatedRepositoriesIdRoute: typeof AuthenticatedRepositoriesIdRouteWithChildren
   AuthenticatedAgentsIndexRoute: typeof AuthenticatedAgentsIndexRoute
@@ -968,6 +988,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRouteWithChildren,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRouteWithChildren,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedAgentsIdRoute: AuthenticatedAgentsIdRoute,
   AuthenticatedApplicationsIdRoute:
     AuthenticatedApplicationsIdRouteWithChildren,
   AuthenticatedRepositoriesIdRoute:
