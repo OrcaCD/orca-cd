@@ -2,37 +2,27 @@ import { columns } from "@/components/tables/repositories/columns";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import {
 	EmptyState,
+	ResourceGrid,
 	ResourceGridSkeleton,
 	ResourceTableSkeleton,
 } from "@/components/collection-states";
-import { SearchField } from "@/components/search-field";
-import { RepositoryDataTable } from "@/components/tables/repositories/data-table";
+import { ResourceToolbar } from "@/components/resource-toolbar";
+import { ResourceTable } from "@/components/tables/resource-table";
 import CreateRepositoryDialog from "@/components/dialogs/create-repository";
 import { useSharedDialog } from "@/hooks/use-shared-dialog";
-import { deleteRepository, syncRepository, type Repository } from "@/lib/repositories";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import type { Repository } from "@/lib/repositories";
+import { createFileRoute } from "@tanstack/react-router";
 import { useFetch } from "@/lib/api";
 import type { ApplicationListItem } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
-import { useCanOnApplicationsOf, usePermissions } from "@/lib/permissions";
+import { usePermissions } from "@/lib/permissions";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
-import { EllipsisVertical, GitBranch, Plus, RefreshCw, Settings, Trash2 } from "lucide-react";
+import { GitBranch, Plus } from "lucide-react";
 
-import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { RepositoryCard } from "@/components/cards/repository-card";
-import {
-	DropdownMenuGroup,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { DialogDropdownMenu, DialogDropdownMenuContent } from "@/components/dialog-dropdown-menu";
-import { toast } from "@/components/ui/toast";
 import { groupBy, toSearchableText } from "@/lib/utils";
 import { usePreferredLayout } from "@/lib/layout-preference";
-import { LayoutToggleGroup } from "@/components/layout-toggle-group";
 
 export const Route = createFileRoute("/_authenticated/repositories/")({
 	component: RepositoriesPage,
@@ -63,34 +53,8 @@ function RepositoriesPage() {
 		dialogProps: addRepositoryDialog,
 	} = useSharedDialog();
 	const { can } = usePermissions();
-	const canOnApplicationsOf = useCanOnApplicationsOf("repositoryId");
 	const canCreate = can("repository", "create");
 	const { preferredLayout: viewMode, setPreferredLayout: setViewMode } = usePreferredLayout();
-
-	async function handleDeleteRepo(repository: Repository) {
-		try {
-			await deleteRepository(repository.id);
-			const repoIdentifier = repository?.name?.trim() || repository.id;
-			toast.add({ type: "success", title: m.repositoryDeleted({ name: repoIdentifier }) });
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedDeleteRepository(),
-			});
-		}
-	}
-
-	async function handleSyncRepo(repository: Repository) {
-		try {
-			await syncRepository(repository.id);
-			toast.add({ type: "success", title: m.syncTriggered() });
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedTriggerSync(),
-			});
-		}
-	}
 
 	const deferredSearchQuery = useDeferredValue(searchQuery);
 	const filteredRepositories = useMemo(() => {
@@ -125,29 +89,20 @@ function RepositoriesPage() {
 
 			<div className="space-y-4">
 				{(data?.length !== 0 || searchQuery.length > 0) && (
-					<div className="flex items-center gap-2 sm:gap-3">
-						<SearchField
-							value={searchQuery}
-							onChange={setSearchQuery}
-							inputRef={searchInputRef}
-							label={m.searchRepositoriesLabel()}
-							placeholder={m.searchRepositories()}
-							className="flex-1"
-						/>
-
-						<div className="flex shrink-0 gap-2">
-							<LayoutToggleGroup viewMode={viewMode} setViewMode={setViewMode} />
-						</div>
-					</div>
+					<ResourceToolbar
+						viewMode={viewMode}
+						setViewMode={setViewMode}
+						value={searchQuery}
+						onChange={setSearchQuery}
+						inputRef={searchInputRef}
+						label={m.searchRepositoriesLabel()}
+						placeholder={m.searchRepositories()}
+					/>
 				)}
 
 				{isLoading ? (
 					viewMode === "grid" ? (
-						<ResourceGridSkeleton
-							kind="repository"
-							label={m.loadingRepositories()}
-							className="sm:grid-cols-2 xl:grid-cols-3"
-						/>
+						<ResourceGridSkeleton kind="repository" label={m.loadingRepositories()} />
 					) : (
 						<ResourceTableSkeleton label={m.loadingRepositories()} />
 					)
@@ -183,80 +138,24 @@ function RepositoriesPage() {
 						}
 					/>
 				) : viewMode === "grid" ? (
-					<>
-						<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-							{filteredRepositories.map((repository) => (
-								<RepositoryCard
-									key={repository.id}
-									repository={repository}
-									apps={
-										applicationsByRepository && (applicationsByRepository.get(repository.id) ?? [])
-									}
-									onSync={() => handleSyncRepo(repository)}
-									action={
-										<DialogDropdownMenu>
-											<DropdownMenuTrigger
-												render={
-													<Button variant="ghost" size="icon" className="h-8 w-8">
-														<EllipsisVertical className="h-4 w-4" />
-														<span className="sr-only">{m.cardActions()}</span>
-													</Button>
-												}
-											></DropdownMenuTrigger>
-											<DialogDropdownMenuContent align="end" className="w-fit">
-												<DropdownMenuGroup>
-													<DropdownMenuLabel>{m.actions()}</DropdownMenuLabel>
-													{can("repository", "sync", repository.id) &&
-														canOnApplicationsOf(repository.id, "deploy", repository.appCount) && (
-															<>
-																<DropdownMenuItem onClick={() => handleSyncRepo(repository)}>
-																	<RefreshCw className="h-4 w-4" />
-																	{m.sync()}
-																</DropdownMenuItem>
-																<DropdownMenuSeparator />
-															</>
-														)}
-													<DropdownMenuItem
-														render={
-															<Link
-																to="/repositories/$id/settings/auth"
-																params={{ id: repository.id }}
-															>
-																<Settings className="h-4 w-4" />
-																{m.settings()}
-															</Link>
-														}
-													/>
-													{can("repository", "delete", repository.id) &&
-														canOnApplicationsOf(repository.id, "delete", repository.appCount) && (
-															<>
-																<DropdownMenuSeparator />
-																<ConfirmationDialog
-																	onConfirm={() => handleDeleteRepo(repository)}
-																	title={m.deleteRepositoryTitle()}
-																	description={m.deleteRepositoryDescription({
-																		name: repository.name,
-																	})}
-																	triggerText={
-																		<>
-																			<Trash2 className="h-4 w-4" />
-																			{m.delete()}
-																		</>
-																	}
-																	asDropdownItem
-																/>
-															</>
-														)}
-												</DropdownMenuGroup>
-											</DialogDropdownMenuContent>
-										</DialogDropdownMenu>
-									}
-								/>
-							))}
-						</div>
-					</>
+					<ResourceGrid>
+						{filteredRepositories.map((repository) => (
+							<RepositoryCard
+								key={repository.id}
+								repository={repository}
+								apps={
+									applicationsByRepository && (applicationsByRepository.get(repository.id) ?? [])
+								}
+							/>
+						))}
+					</ResourceGrid>
 				) : (
-					<RepositoryDataTable columns={columns} data={filteredRepositories} />
+					<ResourceTable
+						columns={columns}
+						data={filteredRepositories}
+						initialVisibility={{ authMethod: false, createdAt: false }}
+						total={m.cardScopeRepositories({ count: filteredRepositories.length })}
+					/>
 				)}
 			</div>
 		</PageContainer>

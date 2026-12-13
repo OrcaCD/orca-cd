@@ -2,24 +2,24 @@ import type { ApplicationListItem } from "@/lib/applications";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import {
 	EmptyState,
+	ResourceGrid,
 	ResourceGridSkeleton,
 	ResourceTableSkeleton,
 } from "@/components/collection-states";
 import { Button } from "@/components/ui/button";
 import { Container, Plus } from "lucide-react";
-import { SearchField } from "@/components/search-field";
+import { ResourceToolbar } from "@/components/resource-toolbar";
 import type { Agent } from "@/lib/agents";
 import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { z } from "zod";
-import { ApplicationsDataTable } from "@/components/tables/applications/data-table";
+import { ResourceTable } from "@/components/tables/resource-table";
 import { columns } from "@/components/tables/applications/columns";
 import { ApplicationCard } from "@/components/cards/application-card";
 import { useFetch } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
 import { usePreferredLayout } from "@/lib/layout-preference";
-import { LayoutToggleGroup } from "@/components/layout-toggle-group";
 import UpsertApplicationDialog from "@/components/dialogs/upsert-application";
 import { useSharedDialog } from "@/hooks/use-shared-dialog";
 import {
@@ -133,129 +133,133 @@ function ApplicationsPage() {
 				}
 			/>
 			{canCreate && <UpsertApplicationDialog application={null} {...addApplicationDialog} />}
-			{(data?.length !== 0 || hasFilters || searchQuery.length > 0) && (
-				<div>
-					<div className="flex flex-col gap-3 sm:flex-row">
-						<SearchField
-							value={searchQuery}
-							onChange={setSearchQuery}
-							inputRef={searchInputRef}
-							label={m.searchApplicationsLabel()}
-							placeholder={m.searchApplications()}
-							className="flex-1"
-						/>
-
-						<div className="flex gap-2">
+			<div className="space-y-4">
+				{(data?.length !== 0 || hasFilters || searchQuery.length > 0) && (
+					<ResourceToolbar
+						viewMode={viewMode}
+						setViewMode={setViewMode}
+						value={searchQuery}
+						onChange={setSearchQuery}
+						inputRef={searchInputRef}
+						label={m.searchApplicationsLabel()}
+						placeholder={m.searchApplications()}
+					>
+						<Select
+							value={status ?? allStatuses}
+							onValueChange={(value) => {
+								void navigate({
+									search: (prev) => ({
+										...prev,
+										status: fleetCategories.find((category) => category === value),
+									}),
+									replace: true,
+								});
+							}}
+							items={statusItems}
+						>
+							<SelectTrigger
+								className="min-w-0 flex-1 md:w-44 md:flex-none"
+								aria-label={m.applicationsFilterStatus()}
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent alignItemWithTrigger={false}>
+								{statusItems.map((item) => (
+									<SelectItem key={item.value} value={item.value}>
+										{item.value !== allStatuses ? (
+											<span
+												className={cn(
+													"size-1.5 shrink-0 self-center rounded-full",
+													fleetCategoryConfig[item.value].dotClass,
+												)}
+											/>
+										) : null}
+										{item.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						{agents && (agents.length > 1 || agent) ? (
 							<Select
-								value={status ?? allStatuses}
+								value={agent ?? allAgents}
 								onValueChange={(value) => {
 									void navigate({
 										search: (prev) => ({
 											...prev,
-											status: fleetCategories.find((category) => category === value),
+											agent: value === allAgents ? undefined : (value ?? undefined),
 										}),
 										replace: true,
 									});
 								}}
-								items={statusItems}
+								items={agentItems}
 							>
-								<SelectTrigger className="w-44" aria-label={m.applicationsFilterStatus()}>
+								<SelectTrigger
+									className="min-w-0 flex-1 md:w-44 md:flex-none"
+									aria-label={m.applicationsFilterAgent()}
+								>
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent alignItemWithTrigger={false}>
-									{statusItems.map((item) => (
+									{agentItems.map((item) => (
 										<SelectItem key={item.value} value={item.value}>
-											{item.value !== allStatuses ? (
-												<span
-													className={cn(
-														"size-1.5 shrink-0 self-center rounded-full",
-														fleetCategoryConfig[item.value].dotClass,
-													)}
-												/>
-											) : null}
 											{item.label}
 										</SelectItem>
 									))}
 								</SelectContent>
 							</Select>
-							{agents && (agents.length > 1 || agent) ? (
-								<Select
-									value={agent ?? allAgents}
-									onValueChange={(value) => {
-										void navigate({
-											search: (prev) => ({
-												...prev,
-												agent: value === allAgents ? undefined : (value ?? undefined),
-											}),
-											replace: true,
-										});
-									}}
-									items={agentItems}
-								>
-									<SelectTrigger className="w-44" aria-label={m.applicationsFilterAgent()}>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent alignItemWithTrigger={false}>
-										{agentItems.map((item) => (
-											<SelectItem key={item.value} value={item.value}>
-												{item.label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							) : null}
-							<LayoutToggleGroup viewMode={viewMode} setViewMode={setViewMode} />
-						</div>
-					</div>
-				</div>
-			)}
-			{isLoading ? (
-				viewMode === "grid" ? (
-					<ResourceGridSkeleton
-						label={m.loadingApplications()}
-						className="md:grid-cols-2 xl:grid-cols-3"
+						) : null}
+					</ResourceToolbar>
+				)}
+				{isLoading ? (
+					viewMode === "grid" ? (
+						<ResourceGridSkeleton label={m.loadingApplications()} />
+					) : (
+						<ResourceTableSkeleton label={m.loadingApplications()} />
+					)
+				) : data?.length === 0 ? (
+					<EmptyState
+						icon={Container}
+						title={m.noApplicationsYet()}
+						description={m.noApplicationsYetDescription()}
+						action={
+							canCreate && (
+								<Button {...addApplicationTrigger} onClick={openAddApplication}>
+									<Plus />
+									{m.newApplication()}
+								</Button>
+							)
+						}
 					/>
-				) : (
-					<ResourceTableSkeleton label={m.loadingApplications()} />
-				)
-			) : data?.length === 0 ? (
-				<EmptyState
-					icon={Container}
-					title={m.noApplicationsYet()}
-					description={m.noApplicationsYetDescription()}
-					action={
-						canCreate && (
-							<Button {...addApplicationTrigger} onClick={openAddApplication}>
-								<Plus />
-								{m.newApplication()}
+				) : data && filteredApps.length === 0 ? (
+					<EmptyState
+						variant="noMatches"
+						title={m.noApplicationsFound()}
+						description={
+							hasFilters
+								? m.noApplicationsFoundFilteredDescription()
+								: m.noApplicationsFoundDescription()
+						}
+						action={
+							<Button variant="outline" onClick={clearFilters}>
+								{hasFilters ? m.filtersClear() : m.searchClear()}
 							</Button>
-						)
-					}
-				/>
-			) : data && filteredApps.length === 0 ? (
-				<EmptyState
-					variant="noMatches"
-					title={m.noApplicationsFound()}
-					description={
-						hasFilters
-							? m.noApplicationsFoundFilteredDescription()
-							: m.noApplicationsFoundDescription()
-					}
-					action={
-						<Button variant="outline" onClick={clearFilters}>
-							{hasFilters ? m.filtersClear() : m.searchClear()}
-						</Button>
-					}
-				/>
-			) : viewMode === "grid" ? (
-				<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-					{filteredApps.map((app) => (
-						<ApplicationCard key={app.id} app={app} />
-					))}
-				</div>
-			) : (
-				<ApplicationsDataTable columns={columns} data={filteredApps} />
-			)}
+						}
+					/>
+				) : viewMode === "grid" ? (
+					<ResourceGrid>
+						{filteredApps.map((app) => (
+							<ApplicationCard key={app.id} app={app} />
+						))}
+					</ResourceGrid>
+				) : (
+					<ResourceTable
+						columns={columns}
+						data={filteredApps}
+						initialVisibility={{ branch: false, path: false, commit: false }}
+						total={m.cardScopeApplications({ count: filteredApps.length })}
+					/>
+				)}
+			</div>
 		</PageContainer>
 	);
 }

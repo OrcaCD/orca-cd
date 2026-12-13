@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { Skeleton as BaseSkeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -29,7 +29,7 @@ function ResourceCardSkeleton({ kind }: { kind: ResourceKind }) {
 				</div>
 			</div>
 			{kind === "application" ? (
-				<div className="px-4 pt-5 pb-4">
+				<div className="p-4">
 					<div className="flex h-3 items-center gap-1.5">
 						<Skeleton className="size-3 rounded-full" />
 						<Skeleton className="h-px flex-1 rounded-none" />
@@ -54,15 +54,15 @@ function ResourceCardSkeleton({ kind }: { kind: ResourceKind }) {
 					</div>
 				</div>
 			) : (
-				<div className="flex flex-col gap-3 px-4 pt-5 pb-4">
+				<div className="flex flex-col gap-3 p-4">
 					{kind === "repository" ? (
-						<div className="flex flex-col gap-3 rounded-lg border p-3">
+						<div className="flex flex-col gap-3">
 							<div className="flex items-center gap-2">
 								<Skeleton className="size-4 rounded-full" />
 								<Skeleton className="h-4 w-24" />
 								<Skeleton className="ml-auto h-3 w-16" />
 							</div>
-							<div className="flex items-center justify-between border-t pt-3">
+							<div className="flex items-center justify-between">
 								<Skeleton className="h-3 w-28" />
 								<Skeleton className="h-6 w-14" />
 							</div>
@@ -81,7 +81,7 @@ function ResourceCardSkeleton({ kind }: { kind: ResourceKind }) {
 					)}
 				</div>
 			)}
-			<div className="flex min-h-10 items-center justify-between gap-3 border-t bg-muted/40 px-4 py-2">
+			<div className="flex min-h-11 items-center justify-between gap-3 border-t bg-muted/40 px-4 py-2">
 				<Skeleton className="h-3 w-24" />
 				<Skeleton className="h-3 w-16" />
 			</div>
@@ -89,24 +89,28 @@ function ResourceCardSkeleton({ kind }: { kind: ResourceKind }) {
 	);
 }
 
+export function ResourceGrid({ children }: { children: ReactNode }) {
+	return <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{children}</div>;
+}
+
 export function ResourceGridSkeleton({
 	label,
 	count = 3,
 	kind = "application",
-	className,
 }: {
 	/** Announced to screen readers while loading. */
 	label: string;
 	count?: number;
 	kind?: ResourceKind;
-	className?: string;
 }) {
 	return (
-		<div role="status" className={cn("grid gap-4", className)}>
-			<span className="sr-only">{label}</span>
-			{Array.from({ length: count }, (_, index) => (
-				<ResourceCardSkeleton key={index} kind={kind} />
-			))}
+		<div role="status">
+			<ResourceGrid>
+				<span className="sr-only">{label}</span>
+				{Array.from({ length: count }, (_, index) => (
+					<ResourceCardSkeleton key={index} kind={kind} />
+				))}
+			</ResourceGrid>
 		</div>
 	);
 }

@@ -13,19 +13,22 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import { m } from "@/lib/paraglide/messages";
 import { dataTableFeatures } from "./table-features";
 
 export function DataTableViewOptions<TData extends RowData>({
 	table,
+	className = "hidden lg:flex",
 }: {
+	className?: string;
 	table: Table<typeof dataTableFeatures, TData>;
 }) {
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				render={
-					<Button variant="outline" size="sm" className="ml-auto hidden h-8 lg:flex">
+					<Button variant="outline" size="sm" className={cn("ml-auto h-8", className)}>
 						<Settings2 />
 						{m.columnOptions()}
 					</Button>
@@ -42,11 +45,13 @@ export function DataTableViewOptions<TData extends RowData>({
 							return (
 								<DropdownMenuCheckboxItem
 									key={column.id}
-									className="capitalize"
+									className={typeof column.columnDef.header === "string" ? undefined : "capitalize"}
 									checked={column.getIsVisible()}
 									onCheckedChange={(value) => column.toggleVisibility(!!value)}
 								>
-									{column.id}
+									{typeof column.columnDef.header === "string"
+										? column.columnDef.header
+										: column.id}
 								</DropdownMenuCheckboxItem>
 							);
 						})}

@@ -303,7 +303,9 @@ function repositoryCard(page: Page) {
 
 async function syncRepositoryInUi(page: Page) {
 	await gotoApp(page, "/repositories");
-	await repositoryCard(page).getByRole("button", { name: "Card actions" }).click();
+	await repositoryCard(page)
+		.getByRole("button", { name: `Actions for ${REPO}` })
+		.click();
 	await page.getByRole("menuitem", { name: "Sync" }).click();
 	await expect(page.getByText("Sync triggered")).toBeVisible();
 }
@@ -376,7 +378,7 @@ async function deleteRepositoryInUi(page: Page, repoName: string) {
 	await gotoApp(page, "/repositories");
 	await page
 		.locator("[data-slot='card']", { hasText: repoName })
-		.getByRole("button", { name: "Card actions" })
+		.getByRole("button", { name: `Actions for ${repoName}` })
 		.click();
 	await page.getByRole("menu").getByRole("button", { name: "Delete" }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Proceed" }).click();
