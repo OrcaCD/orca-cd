@@ -24,6 +24,37 @@ func newDeploymentFilesDir(t *testing.T) (string, *os.Root) {
 	return dir, root
 }
 
+func TestDeploymentFilesMovesPreviewManifestOnUpdate(t *testing.T) {
+	dir, root := newDeploymentFilesDir(t)
+	const name = "app.conf"
+	if err := root.WriteFile(name, []byte("previous"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	legacyDir := filepath.Join(filepath.Dir(dir), ".orcacd-managed-files")
+	if err := os.Mkdir(legacyDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacyPath := filepath.Join(legacyDir, "application.json")
+	if err := os.WriteFile(legacyPath, []byte(`{"paths":["app.conf"],"revision":"previous"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	update := prepareFiles(t, dir, root, map[string][]byte{name: []byte("updated")})
+	if err := update.apply(); err != nil {
+		t.Fatal(err)
+	}
+	if err := update.finish(); err != nil {
+		t.Fatal(err)
+	}
+	requireDeploymentFile(t, root, name, "updated")
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), ".orcacd", "managed-files", "application.json")); err != nil {
+		t.Fatalf("new manifest: %v", err)
+	}
+	if _, err := os.Stat(legacyPath); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("preview manifest survived the update: %v", err)
+	}
+}
+
 func TestRestoreDeselectedDeploymentFileMode(t *testing.T) {
 	dir, root := newDeploymentFilesDir(t)
 	const name = "private.conf"

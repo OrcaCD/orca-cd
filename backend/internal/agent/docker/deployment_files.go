@@ -21,9 +21,10 @@ import (
 )
 
 const (
-	deploymentFilesLabel       = "orca-cd.deployment-files"
-	maxManifestBytes           = 256 << 10
-	deploymentFilesMetadataDir = ".orcacd-managed-files"
+	deploymentFilesLabel             = "orca-cd.deployment-files"
+	maxManifestBytes                 = 256 << 10
+	deploymentFilesMetadataDir       = ".orcacd/managed-files"
+	legacyDeploymentFilesMetadataDir = ".orcacd-managed-files"
 )
 
 type deploymentFilesManifest struct {
@@ -76,7 +77,7 @@ func openDeploymentFiles(dir string) (*os.Root, deploymentFilesManifest, error) 
 
 func loadDeploymentFilesManifest(dir string) (deploymentFilesManifest, error) {
 	var manifest deploymentFilesManifest
-	root, err := os.OpenRoot(filepath.Join(filepath.Dir(dir), deploymentFilesMetadataDir))
+	root, err := os.OpenRoot(filepath.Dir(dir))
 	if errors.Is(err, fs.ErrNotExist) {
 		return manifest, nil
 	}
@@ -84,7 +85,11 @@ func loadDeploymentFilesManifest(dir string) (deploymentFilesManifest, error) {
 		return manifest, err
 	}
 	defer func() { _ = root.Close() }()
-	asset, err := readDeploymentAsset(root, filepath.Base(dir)+".json", maxManifestBytes)
+	name := filepath.Base(dir) + ".json"
+	asset, err := readDeploymentAsset(root, path.Join(deploymentFilesMetadataDir, name), maxManifestBytes)
+	if err == nil && !asset.exists {
+		asset, err = readDeploymentAsset(root, path.Join(legacyDeploymentFilesMetadataDir, name), maxManifestBytes)
+	}
 	if err != nil || !asset.exists {
 		return manifest, err
 	}
@@ -332,13 +337,7 @@ func (u *deploymentFilesUpdate) restore() error {
 }
 
 func storeDeploymentFilesManifest(dir string, manifest deploymentFilesManifest) error {
-	metadataDir := filepath.Join(filepath.Dir(dir), deploymentFilesMetadataDir)
-	if len(manifest.Paths) != 0 {
-		if err := os.MkdirAll(metadataDir, 0o700); err != nil {
-			return fmt.Errorf("create managed file metadata directory: %w", err)
-		}
-	}
-	root, err := os.OpenRoot(metadataDir)
+	root, err := os.OpenRoot(filepath.Dir(dir))
 	if len(manifest.Paths) == 0 && errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -347,11 +346,14 @@ func storeDeploymentFilesManifest(dir string, manifest deploymentFilesManifest) 
 	}
 	defer func() { _ = root.Close() }()
 	name := filepath.Base(dir) + ".json"
+	currentPath := path.Join(deploymentFilesMetadataDir, name)
+	legacyPath := path.Join(legacyDeploymentFilesMetadataDir, name)
 	if len(manifest.Paths) == 0 {
-		if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("remove managed file manifest: %w", err)
+		// Remove the preview manifest first so a retry can't fall back to it.
+		if err := removeDeploymentFilesManifest(root, legacyPath); err != nil {
+			return err
 		}
-		return nil
+		return removeDeploymentFilesManifest(root, currentPath)
 	}
 
 	data, err := json.Marshal(manifest)
@@ -361,8 +363,28 @@ func storeDeploymentFilesManifest(dir string, manifest deploymentFilesManifest) 
 	if len(data) > maxManifestBytes {
 		return errors.New("managed file manifest is too large")
 	}
-	if err := writeRootFileAtomic(root, name, data); err != nil {
+	parent, err := openDeploymentAssetParent(root, currentPath, 0o700, func(string) {})
+	if err != nil {
+		return fmt.Errorf("open managed file metadata directory: %w", err)
+	}
+	defer func() { _ = parent.Close() }()
+	if err := writeRootFileAtomic(parent, name, data); err != nil {
 		return fmt.Errorf("write managed file manifest: %w", err)
+	}
+	return removeDeploymentFilesManifest(root, legacyPath)
+}
+
+func removeDeploymentFilesManifest(root *os.Root, name string) error {
+	parent, err := openDeploymentAssetParent(root, name, 0, nil)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = parent.Close() }()
+	if err := parent.Remove(filepath.Base(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove managed file manifest: %w", err)
 	}
 	return nil
 }
