@@ -6,11 +6,7 @@ import {
 	type LogLine,
 	type LogsEvent,
 } from "@/lib/container-logs";
-import {
-	connectEventStream,
-	type StreamHttpErrorHandler,
-	type StreamStatus,
-} from "@/lib/event-stream";
+import { connectEventStream, type StreamStatus } from "@/lib/event-stream";
 
 const INITIAL_TAIL = 1_000;
 const FLUSH_MS = 100;
@@ -38,19 +34,12 @@ export function useLogStream({
 	streamKey,
 	baseUrl,
 	runId = "",
-	onHttpError,
 }: {
 	streamKey: string;
 	baseUrl: string;
 	runId?: string;
-	onHttpError?: StreamHttpErrorHandler;
 }) {
 	const buffer = useRef<LogBuffer>({ key: streamKey, lines: [], dropped: 0, nextId: 0 });
-	const onHttpErrorRef = useRef(onHttpError);
-	useEffect(() => {
-		onHttpErrorRef.current = onHttpError;
-	}, [onHttpError]);
-
 	const [view, setView] = useState<{ key: string; lines: LogLine[]; dropped: number }>({
 		key: streamKey,
 		lines: [],
@@ -98,7 +87,6 @@ export function useLogStream({
 			onData: append,
 			onStatus: (status, endReason, endError = null) =>
 				setConnection({ status, endReason, endError }),
-			onHttpError: (status, message) => onHttpErrorRef.current?.(status, message) ?? null,
 		});
 
 		return () => {

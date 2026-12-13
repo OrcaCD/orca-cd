@@ -144,8 +144,6 @@ export function AgentCard({
 	action?: ReactNode;
 }) {
 	return (
-		// The link overlays the card instead of wrapping it, so nested application links, tooltips
-		// and the actions menu remain valid interactive controls.
 		<div className="group/agent relative h-full">
 			<Link
 				to="/agents/$id"

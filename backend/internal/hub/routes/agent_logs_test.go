@@ -276,12 +276,51 @@ func TestAgentLogsStream_RejectsOfflineOutdatedAndUnavailable(t *testing.T) {
 		server := newAgentLogServer(t, rbac.Admin())
 		resp, cancel := openStream(t, server, server.URL+"/agents/"+agent.Id+"/logs/stream")
 		defer cancel()
-		body, _ := io.ReadAll(resp.Body)
-		if resp.StatusCode != http.StatusBadGateway {
-			t.Fatalf("status = %d, want 502: %s", resp.StatusCode, body)
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(resp.Body)
+			t.Fatalf("status = %d, want 200: %s", resp.StatusCode, body)
 		}
-		if !strings.Contains(string(body), "Agent is not running in a Docker container") {
-			t.Errorf("body = %s", body)
+		scanner := bufio.NewScanner(resp.Body)
+		evt := readEvent(t, scanner)
+		if evt.Name != "end" {
+			t.Fatalf("event = %q, want end", evt.Name)
+		}
+		var payload streamEndEvent
+		if err := json.Unmarshal([]byte(evt.Data), &payload); err != nil {
+			t.Fatalf("unmarshal end event: %v", err)
+		}
+		if payload.Reason != "unavailable" || payload.Error != "Agent is not running in a Docker container" {
+			t.Errorf("payload = %+v", payload)
+		}
+	})
+
+	t.Run("agent fails to open log stream", func(t *testing.T) {
+		agent, peer := setupAgentLogsTest(t)
+		peer.mu.Lock()
+		peer.reject = &messages.StreamEnd{
+			Reason:       messages.StreamEndReason_STREAM_END_REASON_ERROR,
+			ErrorMessage: "unexpected error",
+		}
+		peer.mu.Unlock()
+
+		server := newAgentLogServer(t, rbac.Admin())
+		resp, cancel := openStream(t, server, server.URL+"/agents/"+agent.Id+"/logs/stream")
+		defer cancel()
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(resp.Body)
+			t.Fatalf("status = %d, want 200: %s", resp.StatusCode, body)
+		}
+		scanner := bufio.NewScanner(resp.Body)
+		evt := readEvent(t, scanner)
+		if evt.Name != "end" {
+			t.Fatalf("event = %q, want end", evt.Name)
+		}
+		var payload streamEndEvent
+		if err := json.Unmarshal([]byte(evt.Data), &payload); err != nil {
+			t.Fatalf("unmarshal end event: %v", err)
+		}
+		if payload.Reason != "unavailable" || payload.Error != "The agent could not read its own logs." {
+			t.Errorf("payload = %+v", payload)
 		}
 	})
 }

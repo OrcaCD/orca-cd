@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { AlertTriangle, CircleArrowUp } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { useLogStream } from "@/hooks/use-log-stream";
@@ -11,7 +11,7 @@ import {
 	type LogLevel,
 	type LogLine,
 } from "@/lib/container-logs";
-import type { StreamHttpErrorHandler, StreamStatus } from "@/lib/event-stream";
+import type { StreamStatus } from "@/lib/event-stream";
 import { loadHighlighter } from "@/lib/highlighter";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
@@ -118,8 +118,6 @@ function statusLabel(status: StreamStatus, endReason: string | null): string {
 			return m.monitoringLogsEndedNotFound();
 		case "unavailable":
 			return m.agentLogsUnavailableTitle();
-		case "unsupported":
-			return m.agentLogsUnsupportedTitle();
 		default:
 			return m.monitoringLogsEnded();
 	}
@@ -132,7 +130,6 @@ export function LogsPanel({
 	filter,
 	follow,
 	onFollowChange,
-	onHttpError,
 	filterHint,
 	emptyText,
 	unavailableTitle,
@@ -144,7 +141,6 @@ export function LogsPanel({
 	filter: string;
 	follow: boolean;
 	onFollowChange: (follow: boolean) => void;
-	onHttpError?: StreamHttpErrorHandler;
 	filterHint?: string;
 	emptyText?: string;
 	unavailableTitle?: string;
@@ -154,7 +150,6 @@ export function LogsPanel({
 		streamKey,
 		baseUrl,
 		runId,
-		onHttpError,
 	});
 	const visibleLines = useMemo(() => filterLines(lines, filter), [lines, filter]);
 	const filtering = filter.trim() !== "";
@@ -208,16 +203,6 @@ export function LogsPanel({
 			: status === "ended"
 				? (emptyText ?? m.monitoringLogsEmpty())
 				: m.monitoringLogsWaiting();
-
-	if (lines.length === 0 && status === "ended" && endReason === "unsupported") {
-		return (
-			<EmptyState
-				icon={CircleArrowUp}
-				title={m.agentLogsUnsupportedTitle()}
-				description={endError ?? m.agentLogsUnsupportedDescription()}
-			/>
-		);
-	}
 
 	if (lines.length === 0 && status === "ended" && endReason === "unavailable") {
 		return (

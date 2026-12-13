@@ -434,13 +434,17 @@ test.describe("Agent details and logs", () => {
 		await page.goto(`/agents/${agentId}`);
 		await expect(page.getByText("Agent update required")).toBeVisible();
 
-		// Unreadable: connected with capability, but stream open fails with 502
+		// Unreadable: connected with capability, but stream ends as unavailable
 		await page.unroute(`**/api/v1/agents/${agentId}`);
 		await page.route(`**/api/v1/agents/${agentId}`, (route) => route.fulfill({ json: baseAgent }));
 		await page.route(`**/api/v1/agents/${agentId}/logs/stream*`, (route) =>
 			route.fulfill({
-				status: 502,
-				json: { error: "Agent is not running in a Docker container" },
+				status: 200,
+				contentType: "text/event-stream",
+				body: `event: end\ndata: ${JSON.stringify({
+					reason: "unavailable",
+					error: "Agent is not running in a Docker container",
+				})}\n\n`,
 			}),
 		);
 		await page.goto(`/agents/${agentId}`);

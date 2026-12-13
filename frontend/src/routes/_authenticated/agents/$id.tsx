@@ -35,7 +35,6 @@ import { Switch } from "@/components/ui/switch";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { AgentStatus, hasAgentLogsCapability, type Agent } from "@/lib/agents";
 import { API_BASE, ApiError, useFetch } from "@/lib/api";
-import type { StreamHttpErrorHandler } from "@/lib/event-stream";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
 
@@ -49,22 +48,6 @@ export const Route = createFileRoute("/_authenticated/agents/$id")({
 		],
 	}),
 });
-
-const handleAgentLogHttpError: StreamHttpErrorHandler = (status) => {
-	switch (status) {
-		case 401:
-		case 403:
-			return "unauthorized";
-		case 404:
-			return "not_found";
-		case 422:
-			return "unsupported";
-		case 502:
-			return "unavailable";
-		default:
-			return null;
-	}
-};
 
 function SummaryCard({
 	icon,
@@ -160,7 +143,6 @@ function AgentLogsSection({ agent }: { agent: Agent }) {
 						filter={debouncedFilter}
 						follow={follow}
 						onFollowChange={setFollow}
-						onHttpError={handleAgentLogHttpError}
 						filterHint={m.agentLogsFilterHint()}
 						emptyText={m.agentLogsEmpty()}
 						unavailableTitle={m.agentLogsUnavailableTitle()}
