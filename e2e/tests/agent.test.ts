@@ -240,7 +240,9 @@ test.describe("Agent token rotation", () => {
 		const oldToken = authToken;
 
 		await openAgentCard(page);
-		await agentCard(page).getByRole("button", { name: "Card actions" }).click();
+		await agentCard(page)
+			.getByRole("button", { name: `Actions for ${AGENT_NAME}` })
+			.click();
 
 		await page.getByRole("menu").getByRole("button", { name: "Rotate token" }).click();
 		await page.getByRole("dialog").getByRole("button", { name: "Rotate token" }).click();
@@ -266,7 +268,9 @@ test.describe("Agent token rotation", () => {
 test.describe("Agent allowed IPs", () => {
 	async function openEditDialog(page: Page) {
 		await openAgentCard(page);
-		await agentCard(page).getByRole("button", { name: "Card actions" }).click();
+		await agentCard(page)
+			.getByRole("button", { name: `Actions for ${AGENT_NAME}` })
+			.click();
 		await page.getByRole("menu").getByRole("button", { name: "Edit" }).click();
 		return page.getByRole("dialog", { name: "Edit Agent" });
 	}
@@ -457,7 +461,9 @@ test.describe("Agent deletion", () => {
 	test("agent stops when it is deleted in the UI", async ({ page }) => {
 		await expect.poll(() => agentStatus(page), { timeout: 30_000 }).toBe("online");
 		await openAgentCard(page);
-		await agentCard(page).getByRole("button", { name: "Card actions" }).click();
+		await agentCard(page)
+			.getByRole("button", { name: `Actions for ${AGENT_NAME}` })
+			.click();
 		await page.getByRole("menu").getByRole("button", { name: "Delete" }).click();
 		await page.getByRole("dialog").getByRole("button", { name: "Proceed" }).click();
 
