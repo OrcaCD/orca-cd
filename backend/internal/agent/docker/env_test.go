@@ -895,6 +895,39 @@ func TestDeploy_CreatesMissingRequiredEnvFiles(t *testing.T) {
 	}
 }
 
+func TestDeployAdoptsGeneratedEnvFileAndHidesItFromEditor(t *testing.T) {
+	c := newTestClient(t)
+	dir, err := deployEnvApp(t, c, map[string][]envTestFile{
+		"web": {required("app.env"), required("local.env")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readTestFile(t, filepath.Join(dir, "app.env")); got != "" {
+		t.Fatalf("local env placeholder = %q", got)
+	}
+
+	const content = "APP=synced\n"
+	if err := c.Deploy(t.Context(), DeployRequest{
+		ApplicationID: "app-1", ApplicationName: envTestApp, ComposeFile: "services: {}\n",
+		AdditionalFiles: map[string][]byte{"app.env": []byte(content)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	files, err := c.ListEnv(t.Context(), envTestApp)
+	if err != nil || len(files) != 1 || files[0].Path != "local.env" {
+		t.Fatalf("editable env files = %v, error %v", files, err)
+	}
+	if err := c.UpdateEnv(t.Context(), envTestApp, []*messages.EnvFileChanges{{
+		Path: "app.env", Changes: []*messages.EnvChange{{Key: "APP", Value: "editor"}},
+	}}); err == nil || !strings.Contains(err.Error(), "app.env") {
+		t.Fatalf("managed env edit error = %v", err)
+	}
+	if got := readTestFile(t, filepath.Join(dir, "app.env")); got != content {
+		t.Fatalf("managed env file = %q, want %q", got, content)
+	}
+}
+
 func TestDeploy_DoesNotCreateEnvFilesOutsideApplicationDir(t *testing.T) {
 	c := newTestClient(t)
 	outside := filepath.Join(t.TempDir(), "outside.env")
@@ -1264,7 +1297,7 @@ func TestCreateMissingEnvFiles_Errors(t *testing.T) {
 			"web": {Name: "web", EnvFiles: []composetypes.EnvFile{{Path: filepath.Join(dir, ".env"), Required: true}}},
 		}}
 
-		if err := createMissingEnvFiles(dir, project); err == nil {
+		if err := createMissingEnvFiles(dir, project, nil); err == nil {
 			t.Fatal("expected an error")
 		}
 	})
@@ -1276,10 +1309,10 @@ func TestCreateMissingEnvFiles_Errors(t *testing.T) {
 			"web": {Name: "web", EnvFiles: []composetypes.EnvFile{{Path: filepath.Join(dir, "blocker", "sub", ".env"), Required: true}}},
 		}}
 
-		if err := createMissingEnvFiles(dir, project); err == nil {
+		if err := createMissingEnvFiles(dir, project, nil); err == nil {
 			t.Fatal("expected an error")
 		}
-		if _, err := resolveEnvFiles(dir, project); err == nil || !strings.Contains(err.Error(), "create missing env files") {
+		if _, err := resolveEnvFiles(dir, project, nil); err == nil || !strings.Contains(err.Error(), "create missing env files") {
 			t.Fatalf("expected resolveEnvFiles to report the error, got %v", err)
 		}
 	})

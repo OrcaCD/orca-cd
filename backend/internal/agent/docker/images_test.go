@@ -216,6 +216,12 @@ func TestCheckAndPullImages_StaleImages(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(appDir, composeFileName), []byte("services:\n  app:\n    image: ghcr.io/org/app:latest\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
+	const filesRevision = "previous-deployment-files"
+	if err := storeDeploymentFilesManifest(appDir, deploymentFilesManifest{
+		Paths: []string{"config/app.conf"}, Revision: filesRevision,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	loadProject = func(_ context.Context, _ api.Compose, opts api.ProjectLoadOptions) (*composetypes.Project, error) {
 		return makeProject("ghcr.io/org/app:latest"), nil
@@ -233,10 +239,13 @@ func TestCheckAndPullImages_StaleImages(t *testing.T) {
 		pullCalled = true
 		return nil
 	}
-	upProject = func(_ context.Context, _ api.Compose, _ *composetypes.Project, opts api.UpOptions) error {
+	upProject = func(_ context.Context, _ api.Compose, project *composetypes.Project, opts api.UpOptions) error {
 		upCalled = true
 		upRecreate = opts.Create.Recreate
 		upSkipProviders = opts.Create.SkipProviders
+		if got := project.Services["a"].Labels[deploymentFilesLabel]; got != filesRevision {
+			t.Errorf("managed files revision after image pull = %q, want %q", got, filesRevision)
+		}
 		return nil
 	}
 

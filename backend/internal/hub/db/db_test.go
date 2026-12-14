@@ -429,6 +429,26 @@ func TestRunMigrations_ApplicationsTableSchema(t *testing.T) {
 	}
 }
 
+func TestRunMigrations_AdditionalFileBlobs(t *testing.T) {
+	gormDB := openTestDB(t)
+	if err := runMigrations(gormDB); err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := gormDB.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"applications", "application_deployments"} {
+		var columnType, defaultValue string
+		err := sqlDB.QueryRowContext(t.Context(),
+			"SELECT type, dflt_value FROM pragma_table_info(?) WHERE name = 'additional_files'", table).
+			Scan(&columnType, &defaultValue)
+		if err != nil || columnType != "BLOB" || defaultValue != "X''" {
+			t.Errorf("%s additional_files schema = %s DEFAULT %s, error = %v", table, columnType, defaultValue, err)
+		}
+	}
+}
+
 func TestRunMigrations_NotificationsTableSchema(t *testing.T) {
 	gormDB := openTestDB(t)
 	if err := runMigrations(gormDB); err != nil {
