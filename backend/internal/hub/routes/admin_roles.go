@@ -169,7 +169,7 @@ var AdminCreateRoleHandler = restapi.Handler(huma.Operation{
 		return nil, roleError(err)
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "created", "role", role.Id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "created", "role", role.Id, role.Name)
 
 	publishRoleUpdate(req.UserIds)
 	return roleOutputOf(ctx, &role)
@@ -267,9 +267,9 @@ var AdminUpdateRoleHandler = restapi.Handler(huma.Operation{
 	}
 
 	c := restapi.GinContext(ctx)
-	utils.RecordAuditLog(c, "updated", "role", id)
+	utils.RecordAuditLog(c, "updated", "role", id, role.Name)
 	if membersChanged {
-		utils.RecordAuditLog(c, "members-updated", "role", id)
+		utils.RecordAuditLog(c, "members-updated", "role", id, role.Name)
 	}
 
 	publishRoleUpdate(affected)
@@ -288,6 +288,7 @@ var AdminDeleteRoleHandler = restapi.Handler(huma.Operation{
 }, func(ctx context.Context, input *idInput) (*restapi.MessageOutput, error) {
 	id := input.ID
 	var members []string
+	var deletedName string
 
 	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		role, err := gorm.G[models.Role](tx).Where("id = ?", id).First(ctx)
@@ -300,6 +301,7 @@ var AdminDeleteRoleHandler = restapi.Handler(huma.Operation{
 		if role.BuiltIn != nil {
 			return errBuiltInRole
 		}
+		deletedName = role.Name
 		if members, err = rbac.MemberIDs(ctx, tx, []string{id}); err != nil {
 			return err
 		}
@@ -317,7 +319,7 @@ var AdminDeleteRoleHandler = restapi.Handler(huma.Operation{
 		return nil, roleError(err)
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "deleted", "role", id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "deleted", "role", id, deletedName)
 	publishRoleUpdate(members)
 
 	return restapi.Message("role deleted"), nil

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/gin-gonic/gin"
@@ -40,7 +41,21 @@ func setupRoutesTestDB(t *testing.T) {
 		t.Fatalf("failed to open test db: %v", err)
 	}
 
-	if err := testDB.AutoMigrate(&models.AuditLog{}, &models.User{}); err != nil {
+	if err := crypto.Init("test-secret-that-is-long-enough-32chars"); err != nil {
+		t.Fatalf("failed to init crypto: %v", err)
+	}
+
+	if err := testDB.AutoMigrate(
+		&models.AuditLog{},
+		&models.User{},
+		&models.Agent{},
+		&models.Repository{},
+		&models.Application{},
+		&models.OIDCProvider{},
+		&models.Role{},
+		&models.APIToken{},
+		&models.Passkey{},
+	); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -309,6 +324,155 @@ func TestAdminListAuditLogsHandler_Search(t *testing.T) {
 			}
 			if !slices.Equal(got, tt.want) {
 				t.Fatalf("ids=%v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAdminListAuditLogsHandler_ResolvesTargetsAndSearchByName(t *testing.T) {
+	setupRoutesTestDB(t)
+	gin.SetMode(gin.TestMode)
+
+	user := models.User{Id: "user-1", Name: "Alice Admin", Email: "alice@example.com"}
+	if err := db.DB.Create(&user).Error; err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	agent := models.Agent{Id: "agent-1", Name: crypto.EncryptedString("Prod Node"), Icon: "cloud", KeyId: crypto.EncryptedString("key-1")}
+	if err := db.DB.Create(&agent).Error; err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	repo := models.Repository{Id: "repo-1", Name: "infra-compose", Url: "https://github.com/org/infra", Provider: models.GitHub, AuthMethod: models.AuthMethodNone, SyncType: models.SyncTypeManual, SyncStatus: models.SyncStatusSuccess, CreatedBy: user.Id}
+	if err := db.DB.Create(&repo).Error; err != nil {
+		t.Fatalf("create repo: %v", err)
+	}
+	app := models.Application{Id: "app-1", Name: crypto.EncryptedString("Nextcloud"), Icon: "database", RepositoryId: repo.Id, AgentId: agent.Id, SyncStatus: models.Synced, HealthStatus: models.Healthy, Branch: "main", Path: "compose.yaml", ComposeFile: crypto.EncryptedString("services: {}"), PreviousComposeFile: crypto.EncryptedString("")}
+	if err := db.DB.Create(&app).Error; err != nil {
+		t.Fatalf("create app: %v", err)
+	}
+	oidc := models.OIDCProvider{Id: "oidc-1", Name: "Pocket ID", IssuerURL: "https://auth.example.com", ClientId: "cid", ClientSecret: crypto.EncryptedString("secret")}
+	if err := db.DB.Create(&oidc).Error; err != nil {
+		t.Fatalf("create oidc: %v", err)
+	}
+	role := models.Role{Id: "role-1", Name: "Deployer"}
+	if err := db.DB.Create(&role).Error; err != nil {
+		t.Fatalf("create role: %v", err)
+	}
+	token := models.APIToken{Id: "tok-1", UserId: user.Id, Name: "CI Runner", TokenHash: "hash-1", Prefix: "orca_1234", ExpiresAt: time.Now().Add(time.Hour)}
+	if err := db.DB.Create(&token).Error; err != nil {
+		t.Fatalf("create token: %v", err)
+	}
+	passkey := models.Passkey{Id: "pk-1", UserId: user.Id, CredentialId: "cred-1", Credential: crypto.EncryptedString("{}"), Name: "Work Laptop"}
+	if err := db.DB.Create(&passkey).Error; err != nil {
+		t.Fatalf("create passkey: %v", err)
+	}
+
+	staleName := crypto.EncryptedString("Old App Name")
+	deletedAppName := crypto.EncryptedString("Retired Service")
+	base := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	entries := []models.AuditLog{
+		{Id: "l-app", CreatedAt: base.Add(1 * time.Minute), UserId: &user.Id, EventType: "updated", TargetType: "application", TargetId: ptr(app.Id), TargetName: &staleName, APITokenId: ptr(token.Id)},
+		{Id: "l-agent", CreatedAt: base.Add(2 * time.Minute), EventType: "rotated-token", TargetType: "agent", TargetId: ptr(agent.Id)},
+		{Id: "l-repo", CreatedAt: base.Add(3 * time.Minute), EventType: "created", TargetType: "repository", TargetId: ptr(repo.Id)},
+		{Id: "l-user", CreatedAt: base.Add(4 * time.Minute), EventType: "roles-updated", TargetType: "user", TargetId: ptr(user.Id)},
+		{Id: "l-oidc", CreatedAt: base.Add(5 * time.Minute), EventType: "created", TargetType: "oidc-provider", TargetId: ptr(oidc.Id)},
+		{Id: "l-role", CreatedAt: base.Add(6 * time.Minute), EventType: "members-updated", TargetType: "role", TargetId: ptr(role.Id)},
+		{Id: "l-token", CreatedAt: base.Add(7 * time.Minute), EventType: "first-used-api-token", TargetType: "api-token", TargetId: ptr(token.Id), APITokenId: ptr(token.Id)},
+		{Id: "l-passkey", CreatedAt: base.Add(8 * time.Minute), EventType: "passkey-added", TargetType: "passkey", TargetId: ptr(passkey.Id)},
+		{Id: "l-settings", CreatedAt: base.Add(9 * time.Minute), EventType: "updated", TargetType: "settings", TargetId: ptr("release-age")},
+		{Id: "l-deleted-snap", CreatedAt: base.Add(10 * time.Minute), EventType: "deleted", TargetType: "application", TargetId: ptr("app-gone"), TargetName: &deletedAppName},
+		{Id: "l-deleted-legacy", CreatedAt: base.Add(11 * time.Minute), EventType: "deleted", TargetType: "agent", TargetId: ptr("agent-gone")},
+	}
+	for i := range entries {
+		if err := db.DB.Create(&entries[i]).Error; err != nil {
+			t.Fatalf("create audit log %s: %v", entries[i].Id, err)
+		}
+	}
+
+	router := gin.New()
+	router.GET("/api/v1/admin/audit-logs", AdminListAuditLogsHandler)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/audit-logs?limit=50", nil)
+	router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	var resp auditLogsResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	byID := make(map[string]auditLogResponse, len(resp.Items))
+	for _, item := range resp.Items {
+		byID[item.Id] = item
+	}
+
+	check := func(id string, wantName, wantIcon string, wantDeleted bool, wantTokenName string) {
+		t.Helper()
+		item, ok := byID[id]
+		if !ok {
+			t.Fatalf("missing item %s", id)
+		}
+		gotName := ""
+		if item.TargetName != nil {
+			gotName = *item.TargetName
+		}
+		gotIcon := ""
+		if item.TargetIcon != nil {
+			gotIcon = *item.TargetIcon
+		}
+		gotTokenName := ""
+		if item.APITokenName != nil {
+			gotTokenName = *item.APITokenName
+		}
+		if gotName != wantName || gotIcon != wantIcon || item.TargetDeleted != wantDeleted || gotTokenName != wantTokenName {
+			t.Errorf("%s: got (name=%q, icon=%q, deleted=%v, tokenName=%q), want (%q, %q, %v, %q)",
+				id, gotName, gotIcon, item.TargetDeleted, gotTokenName, wantName, wantIcon, wantDeleted, wantTokenName)
+		}
+	}
+
+	check("l-app", "Nextcloud", "database", false, "CI Runner")
+	check("l-agent", "Prod Node", "cloud", false, "")
+	check("l-repo", "infra-compose", "github", false, "")
+	check("l-user", "Alice Admin", "", false, "")
+	check("l-oidc", "Pocket ID", "", false, "")
+	check("l-role", "Deployer", "", false, "")
+	check("l-token", "CI Runner", "", false, "CI Runner")
+	check("l-passkey", "Work Laptop", "", false, "")
+	check("l-settings", "", "", false, "")
+	check("l-deleted-snap", "Retired Service", "", true, "")
+	check("l-deleted-legacy", "", "", true, "")
+
+	searchTests := []struct {
+		search string
+		want   []string
+	}{
+		{search: "nextcloud", want: []string{"l-app"}},
+		{search: "prod node", want: []string{"l-agent"}},
+		{search: "infra-compose", want: []string{"l-repo"}},
+		{search: "pocket id", want: []string{"l-oidc"}},
+		{search: "deployer", want: []string{"l-role"}},
+		{search: "ci runner", want: []string{"l-token"}},
+		{search: "work laptop", want: []string{"l-passkey"}},
+	}
+	for _, tt := range searchTests {
+		t.Run("search_"+tt.search, func(t *testing.T) {
+			sw := httptest.NewRecorder()
+			sreq := httptest.NewRequest(http.MethodGet, "/api/v1/admin/audit-logs?search="+url.QueryEscape(tt.search), nil)
+			router.ServeHTTP(sw, sreq)
+			if sw.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", sw.Code, sw.Body.String())
+			}
+			var sresp auditLogsResponse
+			if err := json.Unmarshal(sw.Body.Bytes(), &sresp); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			got := make([]string, 0, len(sresp.Items))
+			for _, item := range sresp.Items {
+				got = append(got, item.Id)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("search %q: got %v, want %v", tt.search, got, tt.want)
 			}
 		})
 	}

@@ -488,7 +488,7 @@ func finishRegistration(ctx context.Context, purpose string) (*restapi.MessageOu
 		}
 		seclog.Info(c, seclog.RegistrationSuccess, "user_id", user.Id, "auth_method", "passkey")
 	}
-	utils.RecordAuditLog(c, "passkey-added", "passkey", addedCredentialID)
+	utils.RecordAuditLog(c, "passkey-added", "passkey", addedCredentialID, ceremony.Name)
 	return restapi.Message("passkey registered"), nil
 }
 
@@ -649,6 +649,7 @@ var DeletePasskeyHandler = restapi.Handler(huma.Operation{
 	if err := consumePasskeyVerification(c, user, input.Body.VerificationToken, "delete", input.ID); err != nil {
 		return nil, err
 	}
+	var deletedName string
 	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		current, err := gorm.G[models.User](tx).Where("id = ?", user.Id).First(ctx)
 		if err != nil {
@@ -657,6 +658,11 @@ var DeletePasskeyHandler = restapi.Handler(huma.Operation{
 		if !current.LocalAuthEnabled || current.TokenVersion != user.TokenVersion {
 			return gorm.ErrRecordNotFound
 		}
+		passkey, err := gorm.G[models.Passkey](tx).Select("id", "name").Where("id = ? AND user_id = ?", input.ID, user.Id).First(ctx)
+		if err != nil {
+			return err
+		}
+		deletedName = passkey.Name
 		rows, err := gorm.G[models.Passkey](tx).Where("id = ? AND user_id = ?", input.ID, user.Id).Delete(ctx)
 		if err != nil {
 			return err
@@ -681,6 +687,6 @@ var DeletePasskeyHandler = restapi.Handler(huma.Operation{
 	case err != nil:
 		return nil, internalError()
 	}
-	utils.RecordAuditLog(c, "passkey-deleted", "passkey", input.ID)
+	utils.RecordAuditLog(c, "passkey-deleted", "passkey", input.ID, deletedName)
 	return restapi.Message("passkey deleted"), nil
 })

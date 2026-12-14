@@ -436,7 +436,7 @@ var CreateRepositoryHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(c, "created", "repository", repo.Id)
+	utils.RecordAuditLog(c, "created", "repository", repo.Id, repo.Name)
 	sse.PublishUpdate(sse.TopicRepositories.For(repo.Id))
 
 	return &repositoryOutput{Body: toRepositoryResponse(&repo, true, appCount)}, nil
@@ -636,6 +636,14 @@ var DeleteRepositoryHandler = restapi.Handler(huma.Operation{
 		return nil, err
 	}
 
+	repo, err := gorm.G[models.Repository](db.DB).Select("id", "name").Where("id = ?", id).First(ctx)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, huma.Error404NotFound("repository not found")
+		}
+		return nil, internalError()
+	}
+
 	// Applications cascade with the repository, so undeploy them first. Rows are
 	// dropped one by one after agent confirmation to stay in sync on partial failure.
 	apps, err := gorm.G[models.Application](db.DB).Where("repository_id = ?", id).Find(ctx)
@@ -668,7 +676,7 @@ var DeleteRepositoryHandler = restapi.Handler(huma.Operation{
 		}
 		removedApps = true
 		agentIDs[apps[i].AgentId] = struct{}{}
-		utils.RecordAuditLog(c, "deleted", "application", apps[i].Id)
+		utils.RecordAuditLog(c, "deleted", "application", apps[i].Id, apps[i].Name.String())
 	}
 
 	result := db.DB.WithContext(ctx).Where("id = ?", id).Delete(&models.Repository{})
@@ -680,7 +688,7 @@ var DeleteRepositoryHandler = restapi.Handler(huma.Operation{
 	}
 
 	removedRepo = true
-	utils.RecordAuditLog(c, "deleted", "repository", id)
+	utils.RecordAuditLog(c, "deleted", "repository", id, repo.Name)
 	sse.PublishUpdate(sse.TopicRepositories)
 
 	return restapi.Message("repository deleted"), nil
@@ -852,7 +860,7 @@ var UpdateRepositoryHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "updated", "repository", id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "updated", "repository", id, repo.Name)
 	sse.PublishUpdate(sse.TopicRepositories.For(id))
 
 	newWebhookSecret := req.SyncType != nil && *req.SyncType == models.SyncTypeWebhook && prevSyncType != models.SyncTypeWebhook

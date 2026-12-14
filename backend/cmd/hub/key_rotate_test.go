@@ -85,6 +85,7 @@ func setupKeyRotateTestDBWithLogger(t *testing.T, logger gormlogger.Interface) {
 		&models.Notification{},
 		&models.OIDCProvider{},
 		&models.Passkey{},
+		&models.AuditLog{},
 	); err != nil {
 		t.Fatalf("failed to migrate test db: %v", err)
 	}
@@ -373,6 +374,34 @@ func TestKeyRotationPreservesPasskeys(t *testing.T) {
 	stored, err = gorm.G[models.Passkey](db.DB).Where("id = ?", key.Id).First(t.Context())
 	if err != nil || stored.Credential != key.Credential {
 		t.Fatal("passkey lost on repeated rotation")
+	}
+}
+
+func TestKeyRotationPreservesAuditLogTargetNames(t *testing.T) {
+	setupKeyRotateTestDB(t)
+	if err := crypto.Init(testOldAppSecret); err != nil {
+		t.Fatal(err)
+	}
+	targetName := crypto.EncryptedString("production-app")
+	withName := models.AuditLog{EventType: "deleted", TargetType: "application", TargetName: &targetName}
+	withoutName := models.AuditLog{EventType: "updated", TargetType: "settings"}
+	if err := gorm.G[models.AuditLog](db.DB).Create(t.Context(), &withName); err != nil {
+		t.Fatal(err)
+	}
+	if err := gorm.G[models.AuditLog](db.DB).Create(t.Context(), &withoutName); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := rotateDatabaseEncryptionKey(t.Context(), testOldAppSecret, testNewAppSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.AuditLogs != 1 {
+		t.Fatalf("expected 1 audit log rotated, got %d", result.AuditLogs)
+	}
+	stored, err := gorm.G[models.AuditLog](db.DB).Where("id = ?", withName.Id).First(t.Context())
+	if err != nil || stored.TargetName == nil || *stored.TargetName != targetName {
+		t.Fatalf("audit log target name lost during rotation: %v (%v)", stored.TargetName, err)
 	}
 }
 

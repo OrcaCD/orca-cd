@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/auth"
+	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/gin-gonic/gin"
@@ -209,6 +210,24 @@ func TestRecordAuditLog(t *testing.T) {
 
 		assertNotNil(t, audit.APITokenId, "apiTokenId should not be nil")
 		assertEqual(t, "token-1", *audit.APITokenId, "apiTokenId mismatch")
+	})
+
+	t.Run("target name snapshot", func(t *testing.T) {
+		fatalIfErr(t, crypto.Init("test-secret-that-is-long-enough-32chars"), "crypto init failed")
+		testDB := setupTestDB(t)
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest("POST", "/", nil)
+
+		RecordAuditLog(c, "deleted", "application", "app-1", "My App")
+
+		var audit models.AuditLog
+		err := testDB.First(&audit).Error
+		fatalIfErr(t, err, "db query failed")
+
+		assertNotNil(t, audit.TargetName, "targetName should not be nil")
+		assertEqual(t, "My App", audit.TargetName.String(), "targetName mismatch")
 	})
 
 	t.Run("database error case", func(t *testing.T) {

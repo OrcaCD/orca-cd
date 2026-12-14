@@ -792,6 +792,28 @@ func TestRunMigrations_AuditLogsAPITokenId(t *testing.T) {
 	}
 }
 
+func TestRunMigrations_AuditLogsTargetName(t *testing.T) {
+	gormDB := openTestDB(t)
+	if err := runMigrations(gormDB); err != nil {
+		t.Fatalf("runMigrations() error: %v", err)
+	}
+	sqlDB, err := gormDB.DB()
+	if err != nil {
+		t.Fatalf("failed to get sql.DB: %v", err)
+	}
+
+	if !columnNames(t, sqlDB, "audit_logs")["target_name"] {
+		t.Fatal("audit_logs table missing column \"target_name\"")
+	}
+
+	if err := newTestMigrator(t, sqlDB).Migrate(60); err != nil {
+		t.Fatalf("failed to migrate down to version 60: %v", err)
+	}
+	if columnNames(t, sqlDB, "audit_logs")["target_name"] {
+		t.Error("expected target_name to be dropped")
+	}
+}
+
 func TestRunMigrations_AgentAndRepositoryNotificationsDown(t *testing.T) {
 	gormDB := openTestDB(t)
 	sqlDB, err := gormDB.DB()

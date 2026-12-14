@@ -192,30 +192,52 @@ test.describe("precise event timestamps", () => {
 		await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(await exactDate(page));
 	});
 
-	test("audit logs show full dates without requiring hover", async ({ page }) => {
+	test("audit logs group by day and show exact times with full dates on hover", async ({
+		page,
+	}) => {
 		await page.route("**/api/v1/admin/audit-logs?*", (route) =>
 			route.fulfill({
 				json: {
 					items: dates.map((createdAt, index) => ({
 						id: `audit-${index}`,
 						createdAt,
-						updatedAt: createdAt,
-						userId: "review-user",
 						user: { id: "review-user", name: "Review user", email: "review@example.com" },
 						eventType: "created",
 						targetType: "application",
 						targetId: app.id,
+						targetName: app.name,
+						targetIcon: "box",
+						targetDeleted: false,
+						apiTokenId: null,
+						apiTokenName: null,
 					})),
 					hasMore: false,
 				},
 			}),
 		);
 		await page.goto("/admin/audit-log");
-		const expected = await page.evaluate(
-			(dates) => dates.map((date) => new Date(date).toLocaleString("en")),
-			dates,
+		const expectedDay = await page.evaluate(
+			(date) =>
+				new Intl.DateTimeFormat("en", {
+					weekday: "long",
+					day: "numeric",
+					month: "long",
+				}).format(new Date(date)),
+			dates[0],
 		);
-		await expect(page.locator("tbody time")).toHaveText(expected);
+		await expect(page.locator("tbody [data-day-group]")).toHaveText([expectedDay]);
+		await expect(page.getByText("Application created")).toHaveCount(2);
+		await expect(page.getByRole("link", { name: app.name })).toHaveCount(2);
+		const expected = await page.evaluate((dates) => {
+			const formatter = new Intl.DateTimeFormat("en", { timeStyle: "short" });
+			return dates.map((date) => formatter.format(new Date(date)));
+		}, dates);
+		const times = page.locator("tbody time");
+		await expect(times).toHaveText(expected);
+		await times.first().hover();
+		await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(await exactDate(page));
+		await page.getByRole("button", { name: "Toggle details" }).first().click();
+		await expect(page.getByText(app.id)).toBeVisible();
 	});
 });
 
