@@ -2,9 +2,9 @@ package repositories
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/url"
 	"sort"
@@ -16,6 +16,7 @@ import (
 )
 
 const githubAPIBase = "https://api.github.com"
+const githubRawContentType = "application/vnd.github.raw+json"
 
 type githubProvider struct{}
 
@@ -33,11 +34,6 @@ type githubTreeResponse struct {
 type githubContentEntry struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
-}
-
-type githubFileResponse struct {
-	Content  string `json:"content"`
-	Encoding string `json:"encoding"`
 }
 
 type githubCommitResponse struct {
@@ -390,6 +386,7 @@ func (githubProvider) GetFileContent(ctx context.Context, repo *models.Repositor
 		return "", fmt.Errorf("failed to build GitHub request: %w", err)
 	}
 	addGitHubHeaders(req, repo)
+	req.Header.Set("Accept", githubRawContentType)
 
 	resp, err := httpclient.Default.Do(req)
 	if err != nil {
@@ -404,21 +401,16 @@ func (githubProvider) GetFileContent(ctx context.Context, repo *models.Repositor
 
 	switch resp.StatusCode {
 	case http.StatusOK:
-		var parsed githubFileResponse
-		if err := decodeJSON(resp.Body, &parsed); err != nil {
-			return "", fmt.Errorf("failed to decode GitHub file response: %w", err)
+		// Directory listings use application/json even with the raw Accept header.
+		mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+		if err != nil || mediaType != githubRawContentType {
+			return "", errors.New("GitHub path did not return raw file content")
 		}
-
-		if !strings.EqualFold(parsed.Encoding, "base64") {
-			return "", fmt.Errorf("unsupported GitHub file encoding: %q", parsed.Encoding)
-		}
-
-		decoded, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(parsed.Content, "\n", ""))
+		data, err := readProviderResponse(resp.Body)
 		if err != nil {
-			return "", fmt.Errorf("failed to decode GitHub file content: %w", err)
+			return "", fmt.Errorf("failed to read GitHub file content: %w", err)
 		}
-
-		return string(decoded), nil
+		return string(data), nil
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return "", errors.New("authentication failed or access denied")
 	case http.StatusNotFound:

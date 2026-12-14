@@ -3,7 +3,6 @@ package routes
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -89,7 +88,6 @@ func jsonResponseWithBody(code int, body string) *http.Response {
 }
 
 func mockApplicationRepositoryHTTPClient(composeFile string) func() {
-	encodedComposeFile := base64.StdEncoding.EncodeToString([]byte(composeFile))
 	originalClient := httpclient.Default
 
 	httpclient.Default = &http.Client{
@@ -98,7 +96,9 @@ func mockApplicationRepositoryHTTPClient(composeFile string) func() {
 			case strings.Contains(req.URL.Path, "/git/trees/"):
 				return jsonResponseWithBody(http.StatusOK, `{"tree":[{"path":"services/billing.yml","type":"blob"},{"path":"deployments/prod.yml","type":"blob"},{"path":"deployments/release.yml","type":"blob"},{"path":"deploy.yml","type":"blob"}]}`), nil
 			case strings.Contains(req.URL.Path, "/contents/"):
-				return jsonResponseWithBody(http.StatusOK, `{"content":"`+encodedComposeFile+`","encoding":"base64"}`), nil
+				response := jsonResponseWithBody(http.StatusOK, composeFile)
+				response.Header.Set("Content-Type", "application/vnd.github.raw+json")
+				return response, nil
 			case strings.Contains(req.URL.Path, "/commits/"):
 				return jsonResponseWithBody(http.StatusOK, `{"sha":"`+mockLatestCommitHash+`","commit":{"message":"`+mockLatestCommitMsg+`"}}`), nil
 			default:
