@@ -14,6 +14,7 @@ import (
 )
 
 var defaultCipher *Cipher
+var errCipherNotInitialized = errors.New("crypto cipher is not initialized")
 
 type Cipher struct {
 	aead          cipher.AEAD
@@ -54,19 +55,26 @@ func Encrypt(plaintext string) (string, error) {
 }
 
 func (c *Cipher) Encrypt(plaintext string) (string, error) {
+	data, err := c.encryptBytes([]byte(plaintext))
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(data), nil
+}
+
+func (c *Cipher) encryptBytes(plaintext []byte) ([]byte, error) {
 	if c == nil || c.aead == nil {
-		return "", errors.New("crypto cipher is not initialized")
+		return nil, errCipherNotInitialized
 	}
 
 	nonce := make([]byte, aegis256.NonceSize)
 
 	if _, err := rand.Read(nonce); err != nil {
-		return "", err
+		return nil, err
 	}
 
 	// Seal appends ciphertext to nonce, producing nonce || ciphertext.
-	data := c.aead.Seal(nonce, nonce, []byte(plaintext), nil)
-	return base64.StdEncoding.EncodeToString(data), nil
+	return c.aead.Seal(nonce, nonce, plaintext, nil), nil
 }
 
 func Decrypt(encoded string) (string, error) {
@@ -75,7 +83,7 @@ func Decrypt(encoded string) (string, error) {
 
 func (c *Cipher) Decrypt(encoded string) (string, error) {
 	if c == nil || c.aead == nil {
-		return "", errors.New("crypto cipher is not initialized")
+		return "", errCipherNotInitialized
 	}
 
 	data, err := base64.StdEncoding.DecodeString(encoded)
@@ -83,19 +91,21 @@ func (c *Cipher) Decrypt(encoded string) (string, error) {
 		return "", err
 	}
 
-	if len(data) < aegis256.NonceSize {
-		return "", fmt.Errorf("ciphertext must be at least %d bytes long", aegis256.NonceSize)
-	}
-
-	nonce := data[:aegis256.NonceSize]
-	ciphertext := data[aegis256.NonceSize:]
-
-	decrypted, err := c.aead.Open(nil, nonce, ciphertext, nil)
+	plaintext, err := c.decryptBytes(data)
 	if err != nil {
 		return "", err
 	}
+	return string(plaintext), nil
+}
 
-	return string(decrypted), nil
+func (c *Cipher) decryptBytes(data []byte) ([]byte, error) {
+	if c == nil || c.aead == nil {
+		return nil, errCipherNotInitialized
+	}
+	if len(data) < aegis256.NonceSize {
+		return nil, fmt.Errorf("ciphertext must be at least %d bytes long", aegis256.NonceSize)
+	}
+	return c.aead.Open(nil, data[:aegis256.NonceSize], data[aegis256.NonceSize:], nil)
 }
 
 // BlindIndex returns a deterministic, keyed hash of plaintext suitable for
