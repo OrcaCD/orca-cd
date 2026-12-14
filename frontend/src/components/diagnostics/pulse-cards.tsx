@@ -208,7 +208,7 @@ export function ConnectionsCard({ connections }: { connections: DiagnosticsConne
 					label={m.diagnosticsConnectionsAgentsConnected()}
 					tone={agentsTone}
 				/>
-				<div className="divide-border divide-y">
+				<div>
 					<div>
 						<SubGroupLabel first>{m.diagnosticsConnectionsGroupAgents()}</SubGroupLabel>
 						<div className="divide-border divide-y">
