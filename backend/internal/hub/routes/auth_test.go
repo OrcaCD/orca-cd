@@ -49,7 +49,7 @@ func setupTestDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to open test db: %v", err)
 	}
-	if err := testDB.AutoMigrate(&models.Passkey{}, &models.PasskeyEnrollment{}, &models.User{}, &models.OIDCProvider{}, &models.UserOIDCIdentity{}); err != nil {
+	if err := testDB.AutoMigrate(&models.Passkey{}, &models.PasskeyEnrollment{}, &models.User{}, &models.OIDCProvider{}, &models.UserOIDCIdentity{}, &models.AuditLog{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 	if err := rbac.MigrateForTest(testDB); err != nil {

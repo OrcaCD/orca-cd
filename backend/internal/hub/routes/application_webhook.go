@@ -57,7 +57,7 @@ var GenerateImagePullWebhookHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "enabled-image-webhook", "application", app.Id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "enabled-image-webhook", "application", app.Id, app.Name.String())
 
 	webhookUrl := appUrl + "/api/v1/webhooks/images/" + app.Id
 	sse.PublishUpdate(sse.TopicApplications.For(id))
@@ -79,7 +79,7 @@ var RevokeImagePullWebhookHandler = restapi.Handler(huma.Operation{
 }, func(ctx context.Context, input *idInput) (*restapi.MessageOutput, error) {
 	id := input.ID
 
-	_, err := gorm.G[models.Application](db.DB).Where("id = ?", id).First(ctx)
+	app, err := gorm.G[models.Application](db.DB).Where("id = ?", id).First(ctx)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, huma.Error404NotFound("application not found")
@@ -91,7 +91,7 @@ var RevokeImagePullWebhookHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "disabled-image-webhook", "application", id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "disabled-image-webhook", "application", id, app.Name.String())
 
 	sse.PublishUpdate(sse.TopicApplications.For(id))
 	return restapi.Message("webhook revoked"), nil

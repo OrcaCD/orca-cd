@@ -169,7 +169,7 @@ func exchangeOAuthCode(c *gin.Context) {
 		return
 	}
 	for range replaced {
-		utils.RecordAuditLog(c, "revoked-api-token", "user", user.Id)
+		utils.RecordAuditLog(c, "revoked-api-token", "user", user.Id, user.Name)
 	}
 	if oauthCodes.setToken(code, token.Id) {
 		// The code was used again while the token was created.
@@ -177,7 +177,7 @@ func exchangeOAuthCode(c *gin.Context) {
 		invalidGrant()
 		return
 	}
-	utils.RecordAuditLog(c, "created", "api-token", token.Id)
+	utils.RecordAuditLog(c, "created", "api-token", token.Id, token.Name)
 	sse.PublishUpdate(sse.TopicAPITokensOf(user.Id), sse.TopicAdminAPITokens)
 
 	respondOAuthToken(c, token, access, refresh)
@@ -418,8 +418,12 @@ func revokeOAuthToken(c *gin.Context, token *models.APIToken, reason string) {
 		utils.Log.Error().Err(err).Str("api_token_id", token.Id).Msg("Failed to revoke OAuth token")
 		return
 	}
+	var ownerName string
+	if owner, err := gorm.G[models.User](db.DB).Select("name").Where("id = ?", token.UserId).First(c.Request.Context()); err == nil {
+		ownerName = owner.Name
+	}
 	seclog.Warn(c, seclog.TokenRejected, "reason", reason, "user_id", token.UserId, "api_token_id", token.Id)
-	utils.RecordAuditLog(c, "revoked-api-token", "user", token.UserId)
+	utils.RecordAuditLog(c, "revoked-api-token", "user", token.UserId, ownerName)
 	sse.PublishUpdate(sse.TopicAPITokensOf(token.UserId), sse.TopicAdminAPITokens)
 }
 

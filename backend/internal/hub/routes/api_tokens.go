@@ -156,7 +156,7 @@ var CreateAPITokenHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(c, "created", "api-token", token.Id)
+	utils.RecordAuditLog(c, "created", "api-token", token.Id, token.Name)
 	sse.PublishUpdate(sse.TopicAPITokensOf(user.Id), sse.TopicAdminAPITokens)
 
 	return &struct{ Body createAPITokenResponse }{Body: createAPITokenResponse{
@@ -227,7 +227,7 @@ var AdminRevokeAPITokenHandler = restapi.Handler(huma.Operation{
 
 func revokeAPIToken(c *gin.Context, query gorm.ChainInterface[models.APIToken]) (*restapi.MessageOutput, error) {
 	ctx := c.Request.Context()
-	token, err := query.First(ctx)
+	token, err := query.Preload("User", nil).First(ctx)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, huma.Error404NotFound("api token not found")
@@ -243,8 +243,13 @@ func revokeAPIToken(c *gin.Context, query gorm.ChainInterface[models.APIToken]) 
 		return nil, huma.Error404NotFound("api token not found")
 	}
 
+	var ownerName string
+	if token.User != nil {
+		ownerName = token.User.Name
+	}
+
 	// The token is deleted, so the entry points at its owner to keep that known.
-	utils.RecordAuditLog(c, "revoked-api-token", "user", token.UserId)
+	utils.RecordAuditLog(c, "revoked-api-token", "user", token.UserId, ownerName)
 	sse.PublishUpdate(sse.TopicAPITokensOf(token.UserId), sse.TopicAdminAPITokens)
 
 	return restapi.Message("api token revoked"), nil

@@ -2,6 +2,7 @@ package routes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -199,7 +200,7 @@ var AdminCreateOIDCProviderHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "created", "oidc-provider", provider.Id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "created", "oidc-provider", provider.Id, provider.Name)
 	sse.PublishUpdate(sse.TopicAdminOIDCProvider)
 
 	return &oidcProviderOutput{Body: toOIDCProviderResponse(&provider)}, nil
@@ -287,7 +288,7 @@ var AdminUpdateOIDCProviderHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "updated", "oidc-provider", id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "updated", "oidc-provider", id, existing.Name)
 	sse.PublishUpdate(sse.TopicAdminOIDCProvider)
 	publishRolesChanged(rolesChanged)
 
@@ -307,15 +308,23 @@ var AdminDeleteOIDCProviderHandler = restapi.Handler(huma.Operation{
 	id := input.ID
 
 	var deleted int
+	var deletedName string
 	var rolesChanged []string
 	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		provider, err := gorm.G[models.OIDCProvider](tx).Select("id", "name").Where("id = ?", id).First(ctx)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		deletedName = provider.Name
 		if err := revokeOIDCProviderSessions(ctx, tx, id); err != nil {
 			return err
 		}
 		if _, err := gorm.G[models.RoleOIDCGroup](tx).Where("provider_id = ?", id).Delete(ctx); err != nil {
 			return err
 		}
-		var err error
 		if deleted, err = gorm.G[models.OIDCProvider](tx).Where("id = ?", id).Delete(ctx); err != nil {
 			return err
 		}
@@ -329,7 +338,7 @@ var AdminDeleteOIDCProviderHandler = restapi.Handler(huma.Operation{
 		return nil, huma.Error404NotFound("provider not found")
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "deleted", "oidc-provider", id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "deleted", "oidc-provider", id, deletedName)
 	sse.PublishUpdate(sse.TopicAdminOIDCProvider)
 	publishRolesChanged(rolesChanged)
 

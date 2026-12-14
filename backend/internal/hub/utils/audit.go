@@ -2,6 +2,7 @@ package utils
 
 import (
 	"github.com/OrcaCD/orca-cd/internal/hub/auth"
+	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/shared/logger"
@@ -11,7 +12,7 @@ import (
 
 var Log = logger.New("audit-log", false)
 
-func RecordAuditLog(c *gin.Context, eventType string, targetType string, targetId string) {
+func RecordAuditLog(c *gin.Context, eventType string, targetType string, targetId string, targetName ...string) {
 	var userIdPtr *string
 
 	if user, ok := auth.GetUser(c); ok {
@@ -40,11 +41,18 @@ func RecordAuditLog(c *gin.Context, eventType string, targetType string, targetI
 		targetIdPtr = &targetId
 	}
 
+	var targetNamePtr *crypto.EncryptedString
+	if len(targetName) > 0 && targetName[0] != "" {
+		enc := crypto.EncryptedString(targetName[0])
+		targetNamePtr = &enc
+	}
+
 	audit := models.AuditLog{
 		EventType:  eventType,
 		UserId:     userIdPtr,
 		TargetType: targetType,
 		TargetId:   targetIdPtr,
+		TargetName: targetNamePtr,
 		APITokenId: apiTokenIdPtr,
 	}
 

@@ -959,6 +959,13 @@
               "null"
             ]
           },
+          "apiTokenName": {
+            "description": "Display name of the API token, if it still exists.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -972,7 +979,36 @@
           "id": {
             "type": "string"
           },
+          "targetBuiltIn": {
+            "description": "Built-in role key for built-in role targets, null otherwise.",
+            "enum": [
+              "admin",
+              "user"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetDeleted": {
+            "description": "Whether the target resource no longer exists.",
+            "type": "boolean"
+          },
+          "targetIcon": {
+            "description": "Icon name for applications and agents, or provider key for repositories.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "targetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetName": {
+            "description": "Display name of the target resource, if available.",
             "type": [
               "string",
               "null"
@@ -995,7 +1031,12 @@
           "eventType",
           "targetType",
           "targetId",
-          "apiTokenId"
+          "targetName",
+          "targetIcon",
+          "targetBuiltIn",
+          "targetDeleted",
+          "apiTokenId",
+          "apiTokenName"
         ],
         "type": "object"
       },

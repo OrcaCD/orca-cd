@@ -114,7 +114,7 @@ func OIDCCallbackHandler(c *gin.Context) {
 		return
 	}
 	if rolesChanged {
-		utils.RecordAuditLog(c, "roles-synced", "user", user.Id)
+		utils.RecordAuditLog(c, "roles-synced", "user", user.Id, user.Name)
 		publishRolesChanged([]string{user.Id})
 	}
 

@@ -180,7 +180,7 @@ func markAPITokenUsed(c *gin.Context, token *models.APIToken, now time.Time) {
 
 	sse.PublishUpdate(sse.TopicAPITokensOf(token.UserId), sse.TopicAdminAPITokens)
 	if firstUse {
-		utils.RecordAuditLog(c, "first-used-api-token", "api-token", token.Id)
+		utils.RecordAuditLog(c, "first-used-api-token", "api-token", token.Id, token.Name)
 	}
 }
 

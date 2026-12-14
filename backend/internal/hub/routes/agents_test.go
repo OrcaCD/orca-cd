@@ -759,6 +759,7 @@ func TestDeleteAgentHandler_Success(t *testing.T) {
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("expected deleted agent to be missing, got err=%v", err)
 	}
+	assertAuditTargetName(t, "deleted", "agent", agent.Id, "Delete Me")
 }
 
 func TestDeleteAgentHandler_NotFound(t *testing.T) {

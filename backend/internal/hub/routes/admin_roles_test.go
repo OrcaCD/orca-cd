@@ -260,6 +260,7 @@ func TestAdminDeleteRoleHandler(t *testing.T) {
 	if err != nil || grants != 0 {
 		t.Fatalf("expected permissions to be removed, count=%d err=%v", grants, err)
 	}
+	assertAuditTargetName(t, "deleted", "role", role.Id, "Temporary")
 }
 
 func TestAdminUpdateRoleHandler_KeepsGrantsOnDeletedResources(t *testing.T) {

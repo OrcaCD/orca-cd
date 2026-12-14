@@ -230,7 +230,7 @@ var AdminCreateUserHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "created", "user", user.Id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "created", "user", user.Id, user.Name)
 	sse.PublishUpdate(sse.TopicAdminUsers, sse.TopicAdminRoles)
 
 	return &adminUserWithEnrollmentOutput{Body: toAdminUserWithEnrollmentTokenResponse(&user, nil, rolesByUserId[user.Id], enrollmentToken)}, nil
@@ -340,9 +340,9 @@ var AdminUpdateUserHandler = restapi.Handler(huma.Operation{
 	}
 
 	c := restapi.GinContext(ctx)
-	utils.RecordAuditLog(c, "updated", "user", id)
+	utils.RecordAuditLog(c, "updated", "user", id, user.Name)
 	if rolesChanged {
-		utils.RecordAuditLog(c, "roles-updated", "user", id)
+		utils.RecordAuditLog(c, "roles-updated", "user", id, user.Name)
 	}
 	sse.PublishUpdate(sse.TopicAdminUsers, sse.TopicAdminRoles, sse.TopicProfileOf(id))
 
@@ -360,9 +360,15 @@ var AdminDeleteUserHandler = restapi.Handler(huma.Operation{
 	Errors:      []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden},
 }, func(ctx context.Context, input *idInput) (*restapi.MessageOutput, error) {
 	id := input.ID
+	var deletedName string
 
 	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return keepLastAdmin(ctx, tx, func() error {
+			user, err := gorm.G[models.User](tx).Select("id", "name").Where("id = ?", id).First(ctx)
+			if err != nil {
+				return err
+			}
+			deletedName = user.Name
 			rowsAffected, err := gorm.G[models.User](tx).Where("id = ?", id).Delete(ctx)
 			if err != nil {
 				return err
@@ -384,7 +390,7 @@ var AdminDeleteUserHandler = restapi.Handler(huma.Operation{
 		}
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "deleted", "user", id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "deleted", "user", id, deletedName)
 	sse.PublishUpdate(sse.TopicAdminUsers, sse.TopicAdminRoles, sse.TopicProfileOf(id))
 
 	return restapi.Message("user deleted"), nil

@@ -312,7 +312,7 @@ var CreateAgentHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "created", "agent", agent.Id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "created", "agent", agent.Id, agent.Name.String())
 	sse.PublishUpdate(sse.TopicAgents.For(agent.Id))
 
 	return &agentWithTokenOutput{Body: agentWithTokenResponse{
@@ -379,7 +379,7 @@ var UpdateAgentHandler = restapi.Handler(huma.Operation{
 		}
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "updated", "agent", id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "updated", "agent", id, agent.Name.String())
 	sse.PublishUpdate(sse.TopicAgents.For(id))
 
 	return &agentOutput{Body: toAgentResponse(&agent, appsCount)}, nil
@@ -432,7 +432,7 @@ var RotateAgentTokenHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "rotated-token", "agent", agent.Id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "rotated-token", "agent", agent.Id, agent.Name.String())
 	sse.PublishUpdate(sse.TopicAgents.For(agent.Id))
 
 	return &agentWithTokenOutput{Body: agentWithTokenResponse{
@@ -460,6 +460,14 @@ var DeleteAgentHandler = restapi.Handler(huma.Operation{
 		return nil, err
 	}
 
+	agent, err := gorm.G[models.Agent](db.DB).Select("id", "name").Where("id = ?", id).First(ctx)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, huma.Error404NotFound("agent not found")
+		}
+		return nil, internalError()
+	}
+
 	rowsAffected, err := gorm.G[models.Agent](db.DB).Where("id = ?", id).Delete(ctx)
 	if err != nil {
 		return nil, internalError()
@@ -473,7 +481,7 @@ var DeleteAgentHandler = restapi.Handler(huma.Operation{
 		websocket.DefaultHub.BeginDisconnect(client)
 	}
 
-	utils.RecordAuditLog(c, "deleted", "agent", id)
+	utils.RecordAuditLog(c, "deleted", "agent", id, agent.Name.String())
 
 	// Its applications were deleted with it
 	sse.PublishUpdate(sse.TopicAgents, sse.TopicApplications)

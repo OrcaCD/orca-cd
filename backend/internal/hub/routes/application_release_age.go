@@ -247,7 +247,7 @@ func updatedApplication(c *gin.Context, id string) (*applicationOutput, error) {
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(c, "updated", "application", id)
+	utils.RecordAuditLog(c, "updated", "application", id, application.Name.String())
 	sse.PublishUpdate(sse.TopicApplications.For(id))
 	sendAgentSettings(c, application.AgentId)
 	hubApplications.RecheckWaitingImages(c.Request.Context(), id)

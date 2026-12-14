@@ -189,14 +189,14 @@ var UpdateApplicationEnvHandler = restapi.Handler(huma.Operation{
 	}
 
 	if result.Success {
-		utils.RecordAuditLog(c, "updated-environment", "application", application.Id)
+		utils.RecordAuditLog(c, "updated-environment", "application", application.Id, application.Name.String())
 		return restapi.Message("environment updated"), nil
 	}
 
 	// The values were persisted, so the change is audited even though the
 	// redeploy failed.
 	if strings.HasPrefix(result.ErrorMessage, envrules.SavedRedeployFailedPrefix) {
-		utils.RecordAuditLog(c, "updated-environment", "application", application.Id)
+		utils.RecordAuditLog(c, "updated-environment", "application", application.Id, application.Name.String())
 		return nil, &envError{
 			status:                 http.StatusBadGateway,
 			Message:                utils.CapitalizeFirst(result.ErrorMessage),

@@ -15,7 +15,7 @@ import {
 } from "@/lib/application-events";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
-import { cn, formatDuration } from "@/lib/utils";
+import { cn, formatDay, formatDuration, startOfDay } from "@/lib/utils";
 
 const dotClasses: Record<ApplicationEventStatus, string> = {
 	[ApplicationEventStatus.Running]: "bg-primary motion-safe:animate-pulse",
@@ -24,31 +24,6 @@ const dotClasses: Record<ApplicationEventStatus, string> = {
 	[ApplicationEventStatus.NoChange]: "bg-muted-foreground/40",
 	[ApplicationEventStatus.HeldBack]: "bg-amber-500",
 };
-
-const dayInMs = 24 * 60 * 60 * 1000;
-
-function startOfDay(date: Date): number {
-	return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-}
-
-function formatDay(date: Date): string {
-	const now = new Date();
-	const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / dayInMs);
-	if (daysAgo === 0 || daysAgo === 1) {
-		const label = new Intl.RelativeTimeFormat(getLocale(), { numeric: "auto" }).format(
-			-daysAgo,
-			"day",
-		);
-		return label.charAt(0).toUpperCase() + label.slice(1);
-	}
-
-	return new Intl.DateTimeFormat(getLocale(), {
-		weekday: "long",
-		day: "numeric",
-		month: "long",
-		year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
-	}).format(date);
-}
 
 function groupByDay(events: ApplicationEvent[]) {
 	const groups: { day: number; date: Date; events: ApplicationEvent[] }[] = [];

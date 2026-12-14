@@ -303,7 +303,7 @@ var CreateApplicationHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(c, "created", "application", application.Id)
+	utils.RecordAuditLog(c, "created", "application", application.Id, createdApplication.Name.String())
 	sse.PublishUpdate(sse.TopicApplications.For(createdApplication.Id))
 
 	sendAgentSettings(c, req.AgentId)
@@ -507,7 +507,7 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(c, "updated", "application", id)
+	utils.RecordAuditLog(c, "updated", "application", id, updatedApplication.Name.String())
 	sse.PublishUpdate(sse.TopicApplications.For(id))
 	sendAgentSettings(c, req.AgentId)
 	if oldAgentId != req.AgentId {
@@ -626,7 +626,7 @@ var DeleteApplicationHandler = restapi.Handler(huma.Operation{
 		return nil, huma.Error404NotFound("application not found")
 	}
 
-	utils.RecordAuditLog(c, "deleted", "application", id)
+	utils.RecordAuditLog(c, "deleted", "application", id, application.Name.String())
 
 	sse.PublishUpdate(sse.TopicApplications)
 	// After the update, so clients still get it before losing access
