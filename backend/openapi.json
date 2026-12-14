@@ -979,6 +979,17 @@
           "id": {
             "type": "string"
           },
+          "targetBuiltIn": {
+            "description": "Built-in role key for built-in role targets, null otherwise.",
+            "enum": [
+              "admin",
+              "user"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "targetDeleted": {
             "description": "Whether the target resource no longer exists.",
             "type": "boolean"
@@ -1022,6 +1033,7 @@
           "targetId",
           "targetName",
           "targetIcon",
+          "targetBuiltIn",
           "targetDeleted",
           "apiTokenId",
           "apiTokenName"

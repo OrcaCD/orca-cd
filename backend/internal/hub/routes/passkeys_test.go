@@ -877,6 +877,9 @@ func TestPasskeyManagementRequiresFreshSingleUseVerification(t *testing.T) {
 		if err != nil || audit.TargetType != "passkey" || audit.UserId == nil || *audit.UserId != user.Id {
 			t.Fatalf("missing actor and key identity in %s audit: %+v %v", event, audit, err)
 		}
+		if audit.TargetName == nil || audit.TargetName.String() != "Backup" {
+			t.Fatalf("missing target name snapshot in %s audit: %+v", event, audit.TargetName)
+		}
 	}
 	assertAudit("passkey-added")
 	deleteWithProof := func(id, proof string) *httptest.ResponseRecorder {

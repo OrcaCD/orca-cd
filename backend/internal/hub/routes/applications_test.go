@@ -1637,6 +1637,7 @@ func TestDeleteApplicationHandler_Success(t *testing.T) {
 	if count != 0 {
 		t.Error("expected application to be deleted from DB")
 	}
+	assertAuditTargetName(t, "deleted", "application", app.Id, "Delete Me")
 }
 
 func TestDeleteApplicationHandler_AgentOffline_KeepsApp(t *testing.T) {

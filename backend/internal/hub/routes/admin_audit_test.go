@@ -357,6 +357,10 @@ func TestAdminListAuditLogsHandler_ResolvesTargetsAndSearchByName(t *testing.T) 
 	if err := db.DB.Create(&role).Error; err != nil {
 		t.Fatalf("create role: %v", err)
 	}
+	builtInRole := models.Role{Id: "role-builtin-user", Name: "User", BuiltIn: new(models.RoleBuiltInUser)}
+	if err := db.DB.Create(&builtInRole).Error; err != nil {
+		t.Fatalf("create built-in role: %v", err)
+	}
 	token := models.APIToken{Id: "tok-1", UserId: user.Id, Name: "CI Runner", TokenHash: "hash-1", Prefix: "orca_1234", ExpiresAt: time.Now().Add(time.Hour)}
 	if err := db.DB.Create(&token).Error; err != nil {
 		t.Fatalf("create token: %v", err)
@@ -376,6 +380,7 @@ func TestAdminListAuditLogsHandler_ResolvesTargetsAndSearchByName(t *testing.T) 
 		{Id: "l-user", CreatedAt: base.Add(4 * time.Minute), EventType: "roles-updated", TargetType: "user", TargetId: ptr(user.Id)},
 		{Id: "l-oidc", CreatedAt: base.Add(5 * time.Minute), EventType: "created", TargetType: "oidc-provider", TargetId: ptr(oidc.Id)},
 		{Id: "l-role", CreatedAt: base.Add(6 * time.Minute), EventType: "members-updated", TargetType: "role", TargetId: ptr(role.Id)},
+		{Id: "l-role-builtin", CreatedAt: base.Add(6*time.Minute + 30*time.Second), EventType: "updated", TargetType: "role", TargetId: ptr(builtInRole.Id)},
 		{Id: "l-token", CreatedAt: base.Add(7 * time.Minute), EventType: "first-used-api-token", TargetType: "api-token", TargetId: ptr(token.Id), APITokenId: ptr(token.Id)},
 		{Id: "l-passkey", CreatedAt: base.Add(8 * time.Minute), EventType: "passkey-added", TargetType: "passkey", TargetId: ptr(passkey.Id)},
 		{Id: "l-settings", CreatedAt: base.Add(9 * time.Minute), EventType: "updated", TargetType: "settings", TargetId: ptr("release-age")},
@@ -407,7 +412,7 @@ func TestAdminListAuditLogsHandler_ResolvesTargetsAndSearchByName(t *testing.T) 
 		byID[item.Id] = item
 	}
 
-	check := func(id string, wantName, wantIcon string, wantDeleted bool, wantTokenName string) {
+	check := func(id string, wantName, wantIcon string, wantBuiltIn models.RoleBuiltIn, wantDeleted bool, wantTokenName string) {
 		t.Helper()
 		item, ok := byID[id]
 		if !ok {
@@ -421,27 +426,32 @@ func TestAdminListAuditLogsHandler_ResolvesTargetsAndSearchByName(t *testing.T) 
 		if item.TargetIcon != nil {
 			gotIcon = *item.TargetIcon
 		}
+		var gotBuiltIn models.RoleBuiltIn
+		if item.TargetBuiltIn != nil {
+			gotBuiltIn = *item.TargetBuiltIn
+		}
 		gotTokenName := ""
 		if item.APITokenName != nil {
 			gotTokenName = *item.APITokenName
 		}
-		if gotName != wantName || gotIcon != wantIcon || item.TargetDeleted != wantDeleted || gotTokenName != wantTokenName {
-			t.Errorf("%s: got (name=%q, icon=%q, deleted=%v, tokenName=%q), want (%q, %q, %v, %q)",
-				id, gotName, gotIcon, item.TargetDeleted, gotTokenName, wantName, wantIcon, wantDeleted, wantTokenName)
+		if gotName != wantName || gotIcon != wantIcon || gotBuiltIn != wantBuiltIn || item.TargetDeleted != wantDeleted || gotTokenName != wantTokenName {
+			t.Errorf("%s: got (name=%q, icon=%q, builtIn=%q, deleted=%v, tokenName=%q), want (%q, %q, %q, %v, %q)",
+				id, gotName, gotIcon, gotBuiltIn, item.TargetDeleted, gotTokenName, wantName, wantIcon, wantBuiltIn, wantDeleted, wantTokenName)
 		}
 	}
 
-	check("l-app", "Nextcloud", "database", false, "CI Runner")
-	check("l-agent", "Prod Node", "cloud", false, "")
-	check("l-repo", "infra-compose", "github", false, "")
-	check("l-user", "Alice Admin", "", false, "")
-	check("l-oidc", "Pocket ID", "", false, "")
-	check("l-role", "Deployer", "", false, "")
-	check("l-token", "CI Runner", "", false, "CI Runner")
-	check("l-passkey", "Work Laptop", "", false, "")
-	check("l-settings", "", "", false, "")
-	check("l-deleted-snap", "Retired Service", "", true, "")
-	check("l-deleted-legacy", "", "", true, "")
+	check("l-app", "Nextcloud", "database", "", false, "CI Runner")
+	check("l-agent", "Prod Node", "cloud", "", false, "")
+	check("l-repo", "infra-compose", "github", "", false, "")
+	check("l-user", "Alice Admin", "", "", false, "")
+	check("l-oidc", "Pocket ID", "", "", false, "")
+	check("l-role", "Deployer", "", "", false, "")
+	check("l-role-builtin", "User", "", models.RoleBuiltInUser, false, "")
+	check("l-token", "CI Runner", "", "", false, "CI Runner")
+	check("l-passkey", "Work Laptop", "", "", false, "")
+	check("l-settings", "", "", "", false, "")
+	check("l-deleted-snap", "Retired Service", "", "", true, "")
+	check("l-deleted-legacy", "", "", "", true, "")
 
 	searchTests := []struct {
 		search string
@@ -452,7 +462,7 @@ func TestAdminListAuditLogsHandler_ResolvesTargetsAndSearchByName(t *testing.T) 
 		{search: "infra-compose", want: []string{"l-repo"}},
 		{search: "pocket id", want: []string{"l-oidc"}},
 		{search: "deployer", want: []string{"l-role"}},
-		{search: "ci runner", want: []string{"l-token"}},
+		{search: "ci runner", want: []string{"l-token", "l-app"}},
 		{search: "work laptop", want: []string{"l-passkey"}},
 	}
 	for _, tt := range searchTests {
@@ -475,5 +485,52 @@ func TestAdminListAuditLogsHandler_ResolvesTargetsAndSearchByName(t *testing.T) 
 				t.Fatalf("search %q: got %v, want %v", tt.search, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestAdminListAuditLogsHandler_SearchReturns500OnLookupError(t *testing.T) {
+	for _, dropModel := range []struct {
+		name  string
+		model any
+	}{
+		{name: "applications", model: &models.Application{}},
+		{name: "agents", model: &models.Agent{}},
+	} {
+		t.Run(dropModel.name, func(t *testing.T) {
+			setupRoutesTestDB(t)
+			gin.SetMode(gin.TestMode)
+
+			if err := db.DB.Migrator().DropTable(dropModel.model); err != nil {
+				t.Fatalf("drop table %s: %v", dropModel.name, err)
+			}
+
+			router := gin.New()
+			router.GET("/api/v1/admin/audit-logs", AdminListAuditLogsHandler)
+
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/audit-logs?search=anything", nil)
+			router.ServeHTTP(w, req)
+
+			if w.Code != http.StatusInternalServerError {
+				t.Fatalf("expected 500 when %s lookup fails, got %d: %s", dropModel.name, w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+func assertAuditTargetName(t *testing.T, eventType, targetType, targetId, wantName string) {
+	t.Helper()
+	audit, err := gorm.G[models.AuditLog](db.DB).
+		Where("event_type = ? AND target_type = ? AND target_id = ?", eventType, targetType, targetId).
+		First(t.Context())
+	if err != nil {
+		t.Fatalf("expected audit log (%s, %s, %s), err=%v", eventType, targetType, targetId, err)
+	}
+	if audit.TargetName == nil || audit.TargetName.String() != wantName {
+		got := "<nil>"
+		if audit.TargetName != nil {
+			got = audit.TargetName.String()
+		}
+		t.Fatalf("audit log (%s, %s, %s) targetName=%q, want %q", eventType, targetType, targetId, got, wantName)
 	}
 }

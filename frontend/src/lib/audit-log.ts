@@ -1,4 +1,5 @@
 import { m } from "@/lib/paraglide/messages";
+import { roleName, type RoleBuiltIn } from "./roles";
 import type { UserDetail } from "./users";
 
 export interface AuditLog {
@@ -10,6 +11,7 @@ export interface AuditLog {
 	targetId: string | null;
 	targetName?: string | null;
 	targetIcon?: string | null;
+	targetBuiltIn?: RoleBuiltIn | null;
 	targetDeleted?: boolean;
 	apiTokenId: string | null;
 	apiTokenName?: string | null;
@@ -168,6 +170,9 @@ export function auditTargetTypeLabel(targetType: string): string {
 }
 
 export function auditTargetDisplayName(log: AuditLog): string | null {
+	if (log.targetType === TargetType.Role && log.targetBuiltIn) {
+		return roleName({ name: log.targetName ?? "", builtIn: log.targetBuiltIn });
+	}
 	if (log.targetName) {
 		return log.targetName;
 	}

@@ -18,20 +18,28 @@ import (
 
 const defaultAuditLogLimit = 20
 
-const auditLogBaseSearchCondition = "event_type LIKE @search OR target_type LIKE @search OR target_id LIKE @search" +
-	" OR user_id IN (SELECT id FROM users WHERE name LIKE @search OR email LIKE @search)"
+const auditLogSearchCondition = "event_type LIKE @search OR target_type LIKE @search OR target_id LIKE @search" +
+	" OR user_id IN (SELECT id FROM users WHERE name LIKE @search OR email LIKE @search)" +
+	" OR api_token_id IN (SELECT id FROM api_tokens WHERE name LIKE @search)" +
+	" OR (target_type = 'repository' AND target_id IN (SELECT id FROM repositories WHERE name LIKE @search))" +
+	" OR (target_type = 'user' AND target_id IN (SELECT id FROM users WHERE name LIKE @search))" +
+	" OR (target_type = 'oidc-provider' AND target_id IN (SELECT id FROM oidc_providers WHERE name LIKE @search))" +
+	" OR (target_type = 'role' AND target_id IN (SELECT id FROM roles WHERE name LIKE @search))" +
+	" OR (target_type = 'api-token' AND target_id IN (SELECT id FROM api_tokens WHERE name LIKE @search))" +
+	" OR (target_type = 'passkey' AND target_id IN (SELECT id FROM passkeys WHERE name LIKE @search))"
 
 type auditLogResponse struct {
 	Id        string `json:"id" required:"true"`
 	CreatedAt string `json:"createdAt" required:"true" format:"date-time"`
 	EventType string `json:"eventType" required:"true" example:"created"`
 	// Huma can't mark objects as nullable, so the field is documented as optional.
-	User          *adminUserResponse `json:"user" doc:"Who made the change. null for system events and deleted users."`
-	TargetType    string             `json:"targetType" required:"true" example:"agent"`
-	TargetId      *string            `json:"targetId" required:"true" nullable:"true"`
-	TargetName    *string            `json:"targetName" required:"true" nullable:"true" doc:"Display name of the target resource, if available."`
-	TargetIcon    *string            `json:"targetIcon" required:"true" nullable:"true" doc:"Icon name for applications and agents, or provider key for repositories."`
-	TargetDeleted bool               `json:"targetDeleted" required:"true" doc:"Whether the target resource no longer exists."`
+	User          *adminUserResponse  `json:"user" doc:"Who made the change. null for system events and deleted users."`
+	TargetType    string              `json:"targetType" required:"true" example:"agent"`
+	TargetId      *string             `json:"targetId" required:"true" nullable:"true"`
+	TargetName    *string             `json:"targetName" required:"true" nullable:"true" doc:"Display name of the target resource, if available."`
+	TargetIcon    *string             `json:"targetIcon" required:"true" nullable:"true" doc:"Icon name for applications and agents, or provider key for repositories."`
+	TargetBuiltIn *models.RoleBuiltIn `json:"targetBuiltIn" required:"true" nullable:"true" enum:"admin,user" doc:"Built-in role key for built-in role targets, null otherwise."`
+	TargetDeleted bool                `json:"targetDeleted" required:"true" doc:"Whether the target resource no longer exists."`
 	// APITokenId is set when the action was made with an API token.
 	APITokenId   *string `json:"apiTokenId" required:"true" nullable:"true" doc:"The API token the change was made with. null for changes in the web UI."`
 	APITokenName *string `json:"apiTokenName" required:"true" nullable:"true" doc:"Display name of the API token, if it still exists."`
@@ -56,8 +64,9 @@ type auditTargetKey struct {
 }
 
 type resolvedAuditTarget struct {
-	name string
-	icon string
+	name    string
+	icon    string
+	builtIn *models.RoleBuiltIn
 }
 
 var AdminListAuditLogsHandler = restapi.Handler(huma.Operation{
@@ -86,7 +95,10 @@ var AdminListAuditLogsHandler = restapi.Handler(huma.Operation{
 
 	query := gorm.G[models.AuditLog](db.DB).Order("created_at DESC")
 	if search := strings.TrimSpace(input.Search); search != "" {
-		condition, args := buildAuditLogSearchCondition(ctx, search)
+		condition, args, err := buildAuditLogSearchCondition(ctx, search)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("Failed to fetch audit logs")
+		}
 		query = query.Where(condition, args...)
 	}
 
@@ -120,6 +132,7 @@ var AdminListAuditLogsHandler = restapi.Handler(huma.Operation{
 
 		var targetName *string
 		var targetIcon *string
+		var targetBuiltIn *models.RoleBuiltIn
 		var targetDeleted bool
 
 		if log.TargetId != nil && *log.TargetId != "" {
@@ -129,6 +142,9 @@ var AdminListAuditLogsHandler = restapi.Handler(huma.Operation{
 				}
 				if resolved.icon != "" {
 					targetIcon = new(resolved.icon)
+				}
+				if resolved.builtIn != nil {
+					targetBuiltIn = resolved.builtIn
 				}
 			} else {
 				if queriedTypes[log.TargetType] {
@@ -158,6 +174,7 @@ var AdminListAuditLogsHandler = restapi.Handler(huma.Operation{
 			TargetId:      log.TargetId,
 			TargetName:    targetName,
 			TargetIcon:    targetIcon,
+			TargetBuiltIn: targetBuiltIn,
 			TargetDeleted: targetDeleted,
 			APITokenId:    log.APITokenId,
 			APITokenName:  apiTokenName,
@@ -167,61 +184,43 @@ var AdminListAuditLogsHandler = restapi.Handler(huma.Operation{
 	return &struct{ Body auditLogsResponse }{Body: auditLogsResponse{Items: responses, HasMore: hasMore}}, nil
 })
 
-func buildAuditLogSearchCondition(ctx context.Context, search string) (string, []any) {
-	clauses := []string{auditLogBaseSearchCondition}
+func buildAuditLogSearchCondition(ctx context.Context, search string) (string, []any, error) {
+	clauses := []string{auditLogSearchCondition}
 	args := []any{sql.Named("search", "%"+search+"%")}
-
-	type plainTargetTable struct {
-		targetType string
-		table      string
-	}
-	plainTables := []plainTargetTable{
-		{targetType: "repository", table: "repositories"},
-		{targetType: "user", table: "users"},
-		{targetType: "oidc-provider", table: "oidc_providers"},
-		{targetType: "role", table: "roles"},
-		{targetType: "api-token", table: "api_tokens"},
-		{targetType: "passkey", table: "passkeys"},
-	}
-	for _, t := range plainTables {
-		if db.DB.Migrator().HasTable(t.table) {
-			clauses = append(clauses, "(target_type = '"+t.targetType+"' AND target_id IN (SELECT id FROM "+t.table+" WHERE name LIKE @search))")
-		}
-	}
 
 	lowerSearch := strings.ToLower(search)
 
-	if db.DB.Migrator().HasTable(&models.Application{}) {
-		if apps, err := gorm.G[models.Application](db.DB).Select("id", "name").Find(ctx); err == nil {
-			var ids []string
-			for i := range apps {
-				if strings.Contains(strings.ToLower(apps[i].Name.String()), lowerSearch) {
-					ids = append(ids, apps[i].Id)
-				}
-			}
-			if len(ids) > 0 {
-				clauses = append(clauses, "(target_type = 'application' AND target_id IN @appIds)")
-				args = append(args, sql.Named("appIds", ids))
-			}
+	apps, err := gorm.G[models.Application](db.DB).Select("id", "name").Find(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	var appIDs []string
+	for i := range apps {
+		if strings.Contains(strings.ToLower(apps[i].Name.String()), lowerSearch) {
+			appIDs = append(appIDs, apps[i].Id)
 		}
 	}
-
-	if db.DB.Migrator().HasTable(&models.Agent{}) {
-		if agents, err := gorm.G[models.Agent](db.DB).Select("id", "name").Find(ctx); err == nil {
-			var ids []string
-			for i := range agents {
-				if strings.Contains(strings.ToLower(agents[i].Name.String()), lowerSearch) {
-					ids = append(ids, agents[i].Id)
-				}
-			}
-			if len(ids) > 0 {
-				clauses = append(clauses, "(target_type = 'agent' AND target_id IN @agentIds)")
-				args = append(args, sql.Named("agentIds", ids))
-			}
-		}
+	if len(appIDs) > 0 {
+		clauses = append(clauses, "(target_type = 'application' AND target_id IN @appIds)")
+		args = append(args, sql.Named("appIds", appIDs))
 	}
 
-	return "(" + strings.Join(clauses, " OR ") + ")", args
+	agents, err := gorm.G[models.Agent](db.DB).Select("id", "name").Find(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	var agentIDs []string
+	for i := range agents {
+		if strings.Contains(strings.ToLower(agents[i].Name.String()), lowerSearch) {
+			agentIDs = append(agentIDs, agents[i].Id)
+		}
+	}
+	if len(agentIDs) > 0 {
+		clauses = append(clauses, "(target_type = 'agent' AND target_id IN @agentIds)")
+		args = append(args, sql.Named("agentIds", agentIDs))
+	}
+
+	return "(" + strings.Join(clauses, " OR ") + ")", args, nil
 }
 
 func resolveAuditLogTargets(
@@ -330,14 +329,15 @@ func resolveAuditLogTargets(
 	}
 
 	if ids := mapKeys(idsByType["role"]); len(ids) > 0 {
-		roles, err := gorm.G[models.Role](db.DB).Select("id", "name").Where("id IN ?", ids).Find(ctx)
+		roles, err := gorm.G[models.Role](db.DB).Select("id", "name", "built_in").Where("id IN ?", ids).Find(ctx)
 		if err != nil {
 			utils.Log.Warn().Err(err).Msg("Failed to resolve role targets for audit logs")
 		} else {
 			queried["role"] = true
 			for i := range roles {
 				resolved[auditTargetKey{"role", roles[i].Id}] = resolvedAuditTarget{
-					name: roles[i].Name,
+					name:    roles[i].Name,
+					builtIn: roles[i].BuiltIn,
 				}
 			}
 		}

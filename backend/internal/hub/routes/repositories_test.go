@@ -1245,6 +1245,7 @@ func TestDeleteRepositoryHandler_Success(t *testing.T) {
 	if count != 0 {
 		t.Error("expected repository to be deleted from DB")
 	}
+	assertAuditTargetName(t, "deleted", "repository", repo.Id, "To Delete")
 }
 
 func countRows(t *testing.T, model any, id string) int64 {
@@ -1283,6 +1284,9 @@ func TestDeleteRepositoryHandler_UndeploysApplications(t *testing.T) {
 	if countRows(t, &models.Application{}, app1.Id) != 0 || countRows(t, &models.Application{}, app2.Id) != 0 {
 		t.Error("expected applications to be deleted")
 	}
+	assertAuditTargetName(t, "deleted", "application", app1.Id, "App One")
+	assertAuditTargetName(t, "deleted", "application", app2.Id, "App Two")
+	assertAuditTargetName(t, "deleted", "repository", repo.Id, repo.Name)
 }
 
 func TestDeleteRepositoryHandler_AgentOffline_KeepsRepositoryAndApps(t *testing.T) {

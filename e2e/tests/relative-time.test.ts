@@ -207,6 +207,7 @@ test.describe("precise event timestamps", () => {
 						targetId: app.id,
 						targetName: app.name,
 						targetIcon: "box",
+						targetBuiltIn: null,
 						targetDeleted: false,
 						apiTokenId: null,
 						apiTokenName: null,
