@@ -47,7 +47,8 @@ func isCompletedStatus(status models.ApplicationEventStatus) bool {
 	return status == models.ApplicationEventSucceeded ||
 		status == models.ApplicationEventFailed ||
 		status == models.ApplicationEventNoChange ||
-		status == models.ApplicationEventHeldBack
+		status == models.ApplicationEventHeldBack ||
+		status == models.ApplicationEventDeferred
 }
 
 func create(
@@ -89,7 +90,9 @@ func create(
 
 	// The activity endpoint never includes events that changed nothing, so
 	// recording one does not change it.
-	publishUpdate(p.ApplicationID, status != models.ApplicationEventNoChange && status != models.ApplicationEventHeldBack)
+	publishUpdate(p.ApplicationID, status != models.ApplicationEventNoChange &&
+		status != models.ApplicationEventHeldBack &&
+		status != models.ApplicationEventDeferred)
 	return &event, nil
 }
 

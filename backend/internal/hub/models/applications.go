@@ -70,6 +70,9 @@ type Application struct {
 	// PendingFilesRevision records an edit that still needs a deployment,
 	// even if sync sees the same commit as the last settings update.
 	PendingFilesRevision string `gorm:"type:text;not null"`
+	// CatchUpPending marks an application whose latest desired revision was not
+	// delivered because its agent was offline or disconnected mid-deployment.
+	CatchUpPending bool `gorm:"not null;default:false"`
 	// A dispatched deployment failure blocks polling retries for this commit and file revision.
 	FailedFilesCommit        string                  `gorm:"type:text;not null"`
 	FailedFilesRevision      string                  `gorm:"type:text;not null"`

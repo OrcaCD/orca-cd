@@ -1,0 +1,1 @@
+ALTER TABLE applications ADD COLUMN catch_up_pending BOOLEAN NOT NULL DEFAULT 0;

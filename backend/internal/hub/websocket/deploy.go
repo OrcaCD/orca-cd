@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func handleDeployResult(parent context.Context, agentID string, result *messages.DeployResult, log *zerolog.Logger) {
+func handleDeployResult(parent context.Context, agentID string, result *messages.DeployResult, log *zerolog.Logger) bool {
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	now := time.Now()
@@ -25,7 +25,7 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 	app, err := getApplicationByID(ctx, agentID, result.ApplicationId, log)
 	if err != nil {
 		log.Error().Err(err).Str("applicationId", result.ApplicationId).Msg("failed to retrieve application")
-		return
+		return false
 	}
 
 	event, err := applicationevents.ForRequest(ctx, result.RequestId, result.ApplicationId)
@@ -38,8 +38,9 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 	}
 	if event != nil && event.Type == models.ApplicationEventRollback {
 		handleRollbackResult(ctx, agentID, app, event, result, log)
-		return
+		return true
 	}
+	hadRunningEvent := event != nil && event.Status == models.ApplicationEventRunning
 
 	if err := storeComposeWarnings(ctx, agentID, app, result, log); err != nil {
 		log.Error().Err(err).Str("applicationId", result.ApplicationId).Msg("failed to store compose warnings")
@@ -70,14 +71,19 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 		if event != nil {
 			source = event.Source
 		}
-		err = updateApplicationStatus(ctx, agentID, result.ApplicationId, models.Application{
+		columns := []any{"LastSyncedAt", "LastSyncError", "LastSyncSource"}
+		if clearCatchUp(ctx, result.ApplicationId, log) {
+			columns = append(columns, "CatchUpPending")
+		}
+		err = updateApplicationColumns(ctx, agentID, result.ApplicationId, models.Application{
 			SyncStatus:     models.Synced,
 			LastSyncedAt:   &now,
 			LastSyncError:  &cleared,
 			LastSyncSource: &source,
-		}, log)
+			CatchUpPending: false,
+		}, "SyncStatus", columns, log)
 		if err != nil {
-			return
+			return deployment != nil || hadRunningEvent
 		}
 		if !lookupFailed {
 			clearRollbackState(ctx, agentID, app, log)
@@ -86,7 +92,7 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 		if !verifying {
 			go notifications.SendForApplication(result.ApplicationId, models.NotificationEventDeploymentSucceeded, applicationMessage(app, "Success: deployment succeeded for "+app.Name.String(), ""), log)
 		}
-		return
+		return deployment != nil || hadRunningEvent
 	}
 
 	errMsg := result.ErrorMessage
@@ -98,10 +104,15 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 		log.Error().Err(err).Str("applicationId", result.ApplicationId).Msg("failed to discard failed deployment")
 	}
 
-	_ = updateApplicationStatus(ctx, agentID, result.ApplicationId, models.Application{
-		SyncStatus:    models.OutOfSync,
-		LastSyncError: &errMsg,
-	}, log)
+	columns := []any{"LastSyncError"}
+	if clearCatchUp(ctx, result.ApplicationId, log) {
+		columns = append(columns, "CatchUpPending")
+	}
+	_ = updateApplicationColumns(ctx, agentID, result.ApplicationId, models.Application{
+		SyncStatus:     models.OutOfSync,
+		LastSyncError:  &errMsg,
+		CatchUpPending: false,
+	}, "SyncStatus", columns, log)
 	var target *models.ApplicationDeployment
 	if event != nil && ctx.Err() == nil {
 		var previous *string
@@ -120,12 +131,13 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 	defer cancelWrite()
 	completeDeployEvent(writeCtx, result, models.ApplicationEventFailed, &errMsg, log)
 	if ctx.Err() != nil {
-		return
+		return discarded != nil || hadRunningEvent
 	}
 	go notifications.SendForApplication(result.ApplicationId, models.NotificationEventDeploymentFailed, applicationMessage(app, "Error: deployment failed for "+app.Name.String(), errMsg), log)
 	if target != nil && !rollbackBeforeCompletion {
 		triggerAutomaticRollback(ctx, app, target, models.ApplicationEventSourceDeploymentFailure, event, log)
 	}
+	return discarded != nil || hadRunningEvent
 }
 
 // A result already received from an agent should survive cancellation of the
@@ -210,6 +222,29 @@ func eventSource(ctx context.Context, requestID string, applicationID string, fa
 		return fallback
 	}
 	return source
+}
+
+// clearCatchUp reports whether the application has no newer pending deployment
+// awaiting a result, so this DeployResult can clear CatchUpPending.
+func clearCatchUp(ctx context.Context, applicationID string, log *zerolog.Logger) bool {
+	hasPending, err := deployments.HasPending(ctx, applicationID)
+	if err != nil {
+		log.Error().Err(err).Str("applicationId", applicationID).Msg("failed to check pending deployments")
+		return false
+	}
+	return !hasPending
+}
+
+func updateApplicationColumns(ctx context.Context, agentID string, applicationID string, updates models.Application, column string, columns []any, log *zerolog.Logger) error {
+	_, err := gorm.G[models.Application](db.DB).
+		Where("id = ? AND agent_id = ?", applicationID, agentID).
+		Select(column, columns...).
+		Updates(ctx, updates)
+	if err != nil {
+		log.Error().Err(err).Str("applicationId", applicationID).Msg("failed to update application status")
+	}
+	sse.PublishUpdate(sse.TopicApplications.For(applicationID))
+	return err
 }
 
 func updateApplicationStatus(ctx context.Context, agentID string, applicationID string, updates models.Application, log *zerolog.Logger) error {

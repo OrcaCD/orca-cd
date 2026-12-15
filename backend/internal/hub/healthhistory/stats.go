@@ -368,7 +368,7 @@ func attachTriggers(ctx context.Context, applicationID string, incidents []Incid
 		Where("application_id = ? AND type IN ? AND status NOT IN ? AND created_at >= ?",
 			applicationID,
 			[]models.ApplicationEventType{models.ApplicationEventDeployment, models.ApplicationEventImageUpdate, models.ApplicationEventRollback},
-			[]models.ApplicationEventStatus{models.ApplicationEventNoChange, models.ApplicationEventHeldBack},
+			[]models.ApplicationEventStatus{models.ApplicationEventNoChange, models.ApplicationEventHeldBack, models.ApplicationEventDeferred},
 			earliest.Add(-eventQueryMargin),
 		).
 		Order("created_at DESC, id DESC").

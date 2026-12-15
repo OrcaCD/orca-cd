@@ -21,6 +21,7 @@ const (
 	ApplicationEventSourceGitHubActions      ApplicationEventSource = "github_actions"
 	ApplicationEventSourceImagePolling       ApplicationEventSource = "image_polling"
 	ApplicationEventSourceImageWebhook       ApplicationEventSource = "image_webhook"
+	ApplicationEventSourceAgentReconnect     ApplicationEventSource = "agent_reconnect"
 	// Automatic rollbacks, by what failed.
 	ApplicationEventSourceDeploymentFailure ApplicationEventSource = "deployment_failure"
 	ApplicationEventSourceHealthCheck       ApplicationEventSource = "health_check"
@@ -31,7 +32,8 @@ const (
 func (s ApplicationEventSource) IsAutomatic() bool {
 	switch s {
 	case ApplicationEventSourceRepositoryPolling, ApplicationEventSourceRepositoryWebhook,
-		ApplicationEventSourceGitHubActions, ApplicationEventSourceImagePolling, ApplicationEventSourceImageWebhook:
+		ApplicationEventSourceGitHubActions, ApplicationEventSourceImagePolling,
+		ApplicationEventSourceImageWebhook, ApplicationEventSourceAgentReconnect:
 		return true
 	}
 	return false
@@ -46,6 +48,8 @@ const (
 	ApplicationEventNoChange  ApplicationEventStatus = "no_change"
 	// ApplicationEventHeldBack is an image update the release age policy held back.
 	ApplicationEventHeldBack ApplicationEventStatus = "held_back"
+	// ApplicationEventDeferred is a deployment waiting for an offline agent to reconnect.
+	ApplicationEventDeferred ApplicationEventStatus = "deferred"
 )
 
 type ApplicationEvent struct {
