@@ -27,6 +27,7 @@ const capabilityReportGrace = 10 * time.Second
 
 type Client struct {
 	Id          string
+	hub         *Hub
 	conn        *websocket.Conn
 	Send        chan *messages.ServerMessage
 	session     *wscrypto.Session
@@ -44,6 +45,24 @@ type Client struct {
 	reportedHealth sync.Map
 	// capabilities holds what the agent advertised in its last AgentInfo.
 	capabilities atomic.Pointer[[]string]
+	// dockerReady reports whether the agent's latest AgentInfo saw a reachable
+	// Docker daemon.
+	dockerReady atomic.Bool
+}
+
+func (c *Client) SetDockerReady(ready bool) {
+	c.dockerReady.Store(ready)
+}
+
+func (c *Client) DockerReady() bool {
+	return c.dockerReady.Load()
+}
+
+func (c *Client) effectiveHub() *Hub {
+	if c.hub != nil {
+		return c.hub
+	}
+	return DefaultHub
 }
 
 // healthReport is the last health a connection reported for an application.
@@ -120,6 +139,63 @@ type Hub struct {
 
 	presence        *agentPresenceNotifier
 	droppedMessages atomic.Int64
+
+	callbacksMu         sync.RWMutex
+	onAgentReady        func(agentID string)
+	onAgentDisconnected func(agentID string)
+	onDeployComplete    func(agentID, applicationID string)
+}
+
+func (h *Hub) SetOnAgentReady(fn func(agentID string)) {
+	h.callbacksMu.Lock()
+	h.onAgentReady = fn
+	h.callbacksMu.Unlock()
+}
+
+func (h *Hub) SetOnAgentDisconnected(fn func(agentID string)) {
+	h.callbacksMu.Lock()
+	h.onAgentDisconnected = fn
+	h.callbacksMu.Unlock()
+}
+
+func (h *Hub) SetOnDeployComplete(fn func(agentID, applicationID string)) {
+	h.callbacksMu.Lock()
+	h.onDeployComplete = fn
+	h.callbacksMu.Unlock()
+}
+
+func (h *Hub) notifyAgentReady(agentID string) {
+	h.callbacksMu.RLock()
+	fn := h.onAgentReady
+	h.callbacksMu.RUnlock()
+	if fn != nil {
+		fn(agentID)
+	}
+}
+
+func (h *Hub) notifyAgentDisconnected(agentID string) {
+	h.callbacksMu.RLock()
+	fn := h.onAgentDisconnected
+	h.callbacksMu.RUnlock()
+	if fn != nil {
+		fn(agentID)
+	}
+}
+
+func (h *Hub) notifyDeployComplete(agentID, applicationID string) {
+	h.callbacksMu.RLock()
+	fn := h.onDeployComplete
+	h.callbacksMu.RUnlock()
+	if fn != nil {
+		fn(agentID, applicationID)
+	}
+}
+
+// IsAgentReady reports whether agentID is connected and has reported a
+// reachable Docker daemon via AgentInfo.
+func (h *Hub) IsAgentReady(agentID string) bool {
+	c, ok := h.GetClient(agentID)
+	return ok && c.DockerReady()
 }
 
 func NewHub(log *zerolog.Logger) *Hub {
@@ -235,6 +311,7 @@ func (h *Hub) RegisterFrom(id string, conn *websocket.Conn, remoteIP string) (*C
 	}
 	c := &Client{
 		Id:          id,
+		hub:         h,
 		conn:        conn,
 		Send:        make(chan *messages.ServerMessage, 64),
 		remoteIP:    remoteIP,
@@ -337,6 +414,28 @@ func (h *Hub) SendWithCapability(id string, msg *messages.ServerMessage, capabil
 		return !unsupported
 	})
 	return sent, unsupported
+}
+
+// SendStatus sends msg to agent id, optionally requiring capability, and
+// distinguishes a disconnected agent from a full outbound send buffer.
+func (h *Hub) SendStatus(id string, msg *messages.ServerMessage, capability string) (sent, offline, unsupported bool) {
+	h.mu.RLock()
+	c, ok := h.clients[id]
+	defer h.mu.RUnlock()
+	if !ok || c.closing.Load() {
+		return false, true, false
+	}
+	if capability != "" && !c.hasCapability(capability) {
+		return false, false, true
+	}
+	select {
+	case c.Send <- msg:
+		return true, false, false
+	default:
+		h.droppedMessages.Add(1)
+		h.log.Warn().Str("client", id).Msg("Client send buffer full, dropping message")
+		return false, false, false
+	}
 }
 
 // send registers pending requests with the target client before queueing.

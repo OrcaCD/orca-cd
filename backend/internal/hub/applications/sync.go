@@ -69,7 +69,7 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	// current deployment state while ensuring they still target the same source.
 	current, err := syncSource(queued).
 		Select("id", "name", "repository_id", "branch", "path", "agent_id", "commit", "additional_file_paths",
-			"pending_files_revision", "failed_files_commit", "failed_files_revision", "rolled_back_at",
+			"pending_files_revision", "catch_up_pending", "failed_files_commit", "failed_files_revision", "rolled_back_at",
 			"auto_sync_paused", "compose_settings_disabled").
 		First(ctx)
 	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && !slices.Equal(current.AdditionalFilePaths, queued.AdditionalFilePaths)) {
@@ -202,7 +202,7 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	previousCompose := app.ComposeFile.String()
 	composeChanged := content != previousCompose
 	fileContentsChanged := files != app.AdditionalFiles
-	canSkipDeploy := !fileContentsChanged && app.PendingFilesRevision == "" && app.RolledBackAt == nil &&
+	canSkipDeploy := !fileContentsChanged && app.PendingFilesRevision == "" && !app.CatchUpPending && app.RolledBackAt == nil &&
 		(!composeChanged || (app.SyncStatus == models.Synced && composeconfig.SameWithoutConfig(content, previousCompose)))
 	if canSkipDeploy {
 		now := time.Now()
@@ -261,8 +261,13 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		app.Warnings = "[]"
 		columns = append(columns, "ComposeFile", "PreviousComposeFile", "Warnings")
 	}
+	// Serialize saving and dispatching against concurrent reconnect catch-up so
+	// an older catch-up snapshot cannot overwrite a newer synced revision.
+	unlock := DefaultCatchUp.LockApplication(app.Id)
+
 	// Save the bundle and the settings it supplies before deploying.
 	if err := saveApplication(ctx, source, app, append(columns, settingColumns...), log); err != nil {
+		unlock()
 		if errors.Is(err, errSettingsChangedDuringSync) {
 			completeSupersededSync(ctx, job, requestID, content, files, log)
 			return
@@ -275,9 +280,17 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		hubws.SendAgentSettings(ctx, app.AgentId, log)
 	}
 
-	// The deployer completes the event on dispatch failure; the Agent's deploy
-	// result completes it otherwise, so this path does not write a final status.
-	if err := deployer.TriggerApplicationDeploy(context.Background(), app, content, requestID); err != nil {
+	// The deployer completes the event on dispatch failure or deferral; the
+	// Agent's deploy result completes it otherwise, so this path does not write
+	// a final status.
+	err = application_deployer.TriggerOrDefer(context.Background(), deployer, app, content, requestID)
+	unlock()
+	if err != nil {
+		if errors.Is(err, application_deployer.ErrDeploymentDeferred) {
+			log.Info().Str("applicationId", app.Id).Msg("agent is offline; deferred deployment for catch-up on reconnect")
+			DefaultCatchUp.ScheduleIfReady(app.AgentId)
+			return
+		}
 		log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to trigger application deploy")
 		failSyncJob(*app, log)
 	}
@@ -290,9 +303,10 @@ func syncSource(app models.Application) gorm.ChainInterface[models.Application] 
 }
 
 // A recorded commit is only reconsidered by a poll while it has a pending
-// file revision that the agent has not already failed to deploy.
+// file revision that is neither already waiting for reconnect catch-up nor
+// failed on the agent.
 func pollAlreadyProcessed(app *models.Application, commit string) bool {
-	return app.Commit == commit && (app.PendingFilesRevision == "" ||
+	return app.Commit == commit && (app.CatchUpPending || app.PendingFilesRevision == "" ||
 		(app.FailedFilesCommit == commit && app.FailedFilesRevision == app.PendingFilesRevision))
 }
 

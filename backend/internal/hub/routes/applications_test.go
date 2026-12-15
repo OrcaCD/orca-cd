@@ -2061,3 +2061,105 @@ func TestApplicationAdditionalFileSelection(t *testing.T) {
 		t.Fatalf("deselection did not clear cached files and mark the edit as pending: %+v, %v", stored, err)
 	}
 }
+
+func TestCreateApplicationHandler_OfflineAgentDefersForCatchUp(t *testing.T) {
+	setupTestDBWithApplications(t)
+	repo := seedTestRepository(t, "https://github.com/owner/repo-offline-create")
+	agent := seedTestAgent(t, "agent-offline-create")
+	if _, err := gorm.G[models.Agent](db.DB).Where("id = ?", agent.Id).
+		Update(t.Context(), "status", models.AgentStatusOffline); err != nil {
+		t.Fatalf("mark agent offline: %v", err)
+	}
+
+	nop := zerolog.Nop()
+	hub := websocket.NewHub(&nop)
+	application_deployer.DefaultApplicationDeployer = application_deployer.NewApplicationDeployer(hub, &nop)
+	t.Cleanup(func() { application_deployer.DefaultApplicationDeployer = nil })
+
+	payload := map[string]any{
+		"name":         "Offline Created App",
+		"repositoryId": repo.Id,
+		"agentId":      agent.Id,
+		"branch":       "main",
+		"path":         "compose.yml",
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c, w := makeAuthContext(t, "user-1")
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/applications", bytes.NewReader(data))
+	c.Request.Header.Set("Content-Type", "application/json")
+	CreateApplicationHandler(c)
+
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", w.Code, w.Body.String())
+	}
+	var created applicationResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if !created.CatchUpPending || created.SyncStatus != string(models.OutOfSync) {
+		t.Fatalf("expected catchUpPending=true and out_of_sync, got %+v", created)
+	}
+	if created.LastSyncError != nil {
+		t.Errorf("expected no lastSyncError when deferred, got %q", *created.LastSyncError)
+	}
+
+	event, err := gorm.G[models.ApplicationEvent](db.DB).Where("application_id = ?", created.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("load initial event: %v", err)
+	}
+	if event.Status != models.ApplicationEventDeferred {
+		t.Errorf("initial event status = %q, want deferred", event.Status)
+	}
+
+	// Verify list endpoint exposes catchUpPending as well.
+	listC, listW := makeAuthContext(t, "user-1")
+	listC.Request = httptest.NewRequest(http.MethodGet, "/api/v1/applications", nil)
+	ListApplicationsHandler(listC)
+	if listW.Code != http.StatusOK {
+		t.Fatalf("list status = %d: %s", listW.Code, listW.Body.String())
+	}
+	var listed []applicationListResponse
+	if err := json.Unmarshal(listW.Body.Bytes(), &listed); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if len(listed) != 1 || !listed[0].CatchUpPending || listed[0].AgentStatus != "offline" {
+		t.Fatalf("expected listed app with catchUpPending=true and agentStatus=offline, got %+v", listed)
+	}
+}
+
+func TestUpdateApplicationHandler_MoveClearsCatchUpPending(t *testing.T) {
+	setupTestDBWithApplications(t)
+
+	repo := seedTestRepository(t, "https://github.com/owner/repo-move-catchup")
+	agent1 := seedTestAgent(t, "agent-move-1")
+	agent2 := seedTestAgent(t, "agent-move-2")
+	if _, err := gorm.G[models.Agent](db.DB).Where("id = ?", agent2.Id).
+		Update(t.Context(), "status", models.AgentStatusOnline); err != nil {
+		t.Fatalf("mark agent2 online: %v", err)
+	}
+	app := seedTestApplication(t, repo.Id, agent1.Id, "Move CatchUp App")
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Update(t.Context(), "catch_up_pending", true); err != nil {
+		t.Fatalf("set catch_up_pending: %v", err)
+	}
+	withDeletingAgent(t, agent1.Id, true, "")
+
+	w := updateApplicationAgent(t, app, agent2.Id, "Move CatchUp App")
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var updated applicationResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &updated); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if updated.CatchUpPending {
+		t.Error("expected moving application to another agent to clear catchUpPending")
+	}
+	if updated.AgentStatus != "online" {
+		t.Errorf("agentStatus = %q, want online", updated.AgentStatus)
+	}
+}

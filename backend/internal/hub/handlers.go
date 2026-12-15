@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/applications"
 	application_deployer "github.com/OrcaCD/orca-cd/internal/hub/deployer"
 	"github.com/OrcaCD/orca-cd/internal/hub/mcpserver"
 	"github.com/OrcaCD/orca-cd/internal/hub/middleware"
@@ -275,6 +276,16 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 
 		// Agents cannot connect in demo mode, as the seeded data is read-only
 		if !cfg.Demo {
+			h.SetOnAgentReady(func(agentID string) {
+				applications.DefaultCatchUp.Schedule(agentID)
+			})
+			h.SetOnAgentDisconnected(func(agentID string) {
+				applications.DefaultCatchUp.CancelAgent(agentID)
+			})
+			h.SetOnDeployComplete(func(agentID, applicationID string) {
+				applications.DefaultCatchUp.NotifyDeployComplete(agentID, applicationID)
+			})
+
 			w := websocket.NewWorker(h, &Log)
 			w.Start()
 

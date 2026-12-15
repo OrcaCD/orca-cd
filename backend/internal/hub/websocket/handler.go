@@ -46,6 +46,8 @@ const handshakeTimeout = 15 * time.Second
 const clientMessageQueueSize = 32
 const clientMessageDrainTimeout = 10 * time.Second
 
+const interruptedDisconnectMessage = "agent disconnected before the deployment result was received; queued for automatic catch-up on reconnect"
+
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
 	WriteBufferSize: 4096,
@@ -214,6 +216,7 @@ func WsHandler(h *Hub, log *zerolog.Logger) gin.HandlerFunc {
 			if historyErr := healthhistory.RecordAgentOffline(ctx, claims.Subject, time.Now()); historyErr != nil {
 				log.Error().Err(historyErr).Str("agent_id", claims.Subject).Msg("Failed to record application health history for offline agent")
 			}
+			h.notifyAgentDisconnected(claims.Subject)
 			// Fail any deploy still in progress: the agent that owned it is gone, so
 			// no result will arrive and the app would otherwise spin in syncing.
 			_, syncErr := gorm.G[models.Application](db.DB).
@@ -222,10 +225,13 @@ func WsHandler(h *Hub, log *zerolog.Logger) gin.HandlerFunc {
 			if syncErr != nil {
 				log.Error().Err(syncErr).Str("agent_id", claims.Subject).Msg("Failed to reset applications stuck in syncing status")
 			}
-			failRunningDeploymentEventsForAgent(ctx, claims.Subject, log)
-			if pendingErr := deployments.DiscardPendingForAgent(ctx, claims.Subject); pendingErr != nil {
-				log.Error().Err(pendingErr).Str("agent_id", claims.Subject).Msg("Failed to discard pending deployments after disconnect")
+			if _, pendingErr := deployments.InterruptPendingForAgent(ctx, claims.Subject, interruptedDisconnectMessage); pendingErr != nil {
+				log.Error().Err(pendingErr).Str("agent_id", claims.Subject).Msg("Failed to preserve pending deployments for catch-up after disconnect")
+				if discardErr := deployments.DiscardPendingForAgent(ctx, claims.Subject); discardErr != nil {
+					log.Error().Err(discardErr).Str("agent_id", claims.Subject).Msg("Failed to discard pending deployments after disconnect")
+				}
 			}
+			failRunningDeploymentEventsForAgent(ctx, claims.Subject, log)
 			h.presence.Disconnected(claims.Subject)
 			sse.PublishUpdate(sse.TopicAgents.For(claims.Subject), sse.TopicApplications)
 		}()
@@ -239,7 +245,7 @@ func WsHandler(h *Hub, log *zerolog.Logger) gin.HandlerFunc {
 			log.Error().Err(err).Str("agent_id", claims.Subject).Msg("Failed to update status to online")
 		}
 		h.presence.Connected(claims.Subject)
-		sse.PublishUpdate(sse.TopicAgents.For(claims.Subject))
+		sse.PublishUpdate(sse.TopicAgents.For(claims.Subject), sse.TopicApplications)
 
 		go h.WritePump(client, log)
 
@@ -313,7 +319,11 @@ func handleClientMessage(ctx context.Context, client *Client, msg *messages.Clie
 			log.Error().Err(err).Str("client", client.Id).Msg("Failed to update last_seen")
 		}
 	case *messages.ClientMessage_DeployResult:
-		handleDeployResult(ctx, client.Id, p.DeployResult, log)
+		if handleDeployResult(ctx, client.Id, p.DeployResult, log) {
+			if hub := client.effectiveHub(); hub != nil {
+				hub.notifyDeployComplete(client.Id, p.DeployResult.ApplicationId)
+			}
+		}
 	case *messages.ClientMessage_DeleteResult:
 		if DefaultHub == nil || !DefaultHub.ResolveDeleteResult(client.Id, p.DeleteResult) {
 			log.Warn().Str("client", client.Id).Str("request_id", p.DeleteResult.RequestId).Msg("received delete result for unknown request")
@@ -419,6 +429,7 @@ func handleAgentInfo(parent context.Context, client *Client, info *messages.Agen
 		return
 	}
 	client.SetCapabilities(info.Capabilities)
+	client.SetDockerReady(!info.DockerUnreachable)
 
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
@@ -435,6 +446,11 @@ func handleAgentInfo(parent context.Context, client *Client, info *messages.Agen
 		Select("Version", "DockerVersion", "Status").
 		Updates(ctx, models.Agent{Version: agentVersion, DockerVersion: dockerVersion, Status: status}); err != nil {
 		log.Error().Err(err).Str("agent_id", client.Id).Msg("Failed to store agent info")
+		if !info.DockerUnreachable {
+			if hub := client.effectiveHub(); hub != nil {
+				hub.notifyAgentReady(client.Id)
+			}
+		}
 		return
 	}
 
@@ -457,7 +473,12 @@ func handleAgentInfo(parent context.Context, client *Client, info *messages.Agen
 		agentLog.Warn().Msg("Agent cannot reach its Docker daemon")
 	}
 
-	sse.PublishUpdate(sse.TopicAgents.For(client.Id))
+	sse.PublishUpdate(sse.TopicAgents.For(client.Id), sse.TopicApplications)
+	if !info.DockerUnreachable {
+		if hub := client.effectiveHub(); hub != nil {
+			hub.notifyAgentReady(client.Id)
+		}
+	}
 }
 
 func sanitizeReportedVersion(v string) string {

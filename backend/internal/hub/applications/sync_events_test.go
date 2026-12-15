@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/applicationevents"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	application_deployer "github.com/OrcaCD/orca-cd/internal/hub/deployer"
 	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
+	"github.com/OrcaCD/orca-cd/internal/hub/githubactions"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/notifications"
 	"github.com/OrcaCD/orca-cd/internal/hub/repositories"
@@ -653,5 +656,169 @@ func TestPollRetriesFileRevisionAfterPendingDeploymentIsDiscarded(t *testing.T) 
 	processSyncJob(t.Context(), job, &nop)
 	if !stub.called {
 		t.Fatal("poll did not deploy the pending files at a new commit")
+	}
+}
+
+type offlineDeferringDeployer struct {
+	mu      sync.Mutex
+	commits []string
+	offline bool
+}
+
+func (d *offlineDeferringDeployer) TriggerApplicationDeploy(_ context.Context, app *models.Application, _ string, _ string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.commits = append(d.commits, app.Commit)
+	return nil
+}
+
+func (d *offlineDeferringDeployer) TriggerApplicationDeployOrDefer(ctx context.Context, app *models.Application, composeFile, requestID string) error {
+	d.mu.Lock()
+	offline := d.offline
+	d.commits = append(d.commits, app.Commit)
+	d.mu.Unlock()
+	if !offline {
+		return nil
+	}
+	cleared := ""
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Select("SyncStatus", "LastSyncError", "CatchUpPending").
+		Updates(ctx, models.Application{SyncStatus: models.OutOfSync, LastSyncError: &cleared, CatchUpPending: true}); err != nil {
+		return err
+	}
+	msg := application_deployer.DeferredOfflineMessage
+	_, _ = applicationevents.Complete(ctx, requestID, app.Id, models.ApplicationEventDeferred, &msg)
+	return application_deployer.ErrDeploymentDeferred
+}
+
+func (d *offlineDeferringDeployer) TriggerCatchUpDeploy(ctx context.Context, app *models.Application, composeFile, requestID string) error {
+	return d.TriggerApplicationDeployOrDefer(ctx, app, composeFile, requestID)
+}
+
+func (d *offlineDeferringDeployer) TriggerRollback(context.Context, *models.Application, *models.ApplicationDeployment, string) error {
+	return nil
+}
+
+func TestProcessSyncJob_OfflineDefersWithoutSyncFailedNotificationAndCoalesces(t *testing.T) {
+	setupTestDB(t)
+	repo := seedRepo(t)
+	agent := seedAgent(t)
+	app := seedApp(t, repo.Id, agent.Id, "services:\n  web:\n    image: nginx:1\n")
+
+	deferrer := &offlineDeferringDeployer{offline: true}
+	oldDeployer := application_deployer.DefaultApplicationDeployer
+	application_deployer.DefaultApplicationDeployer = deferrer
+	t.Cleanup(func() { application_deployer.DefaultApplicationDeployer = oldDeployer })
+
+	var notified bool
+	oldNotify := sendApplicationSyncNotification
+	sendApplicationSyncNotification = func(string, models.NotificationEvent, notifications.MessageData, *zerolog.Logger) {
+		notified = true
+	}
+	t.Cleanup(func() { sendApplicationSyncNotification = oldNotify })
+
+	nop := zerolog.Nop()
+	// Commit 1 arrives while agent is offline.
+	processSyncJob(t.Context(), syncJob{
+		Application:        app,
+		Repository:         repo,
+		RepositoryProvider: &mockProvider{fileContent: "services:\n  web:\n    image: nginx:2\n"},
+		Commit:             "commit-2",
+		CommitMessage:      "bump to v2",
+		Origin:             SyncOrigin{Source: models.ApplicationEventSourceRepositoryWebhook},
+	}, &nop)
+
+	if notified {
+		t.Fatal("deferred offline sync must not send a sync.failed notification")
+	}
+	stored, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("load app: %v", err)
+	}
+	if !stored.CatchUpPending || stored.SyncStatus != models.OutOfSync || stored.Commit != "commit-2" {
+		t.Fatalf("unexpected app after offline sync: %+v", stored)
+	}
+
+	// Scheduled poll of the same deferred commit must not spam extra deferred events.
+	eventsBeforePoll := len(loadAppEvents(t, app.Id))
+	processSyncJob(t.Context(), syncJob{
+		Application:        stored,
+		Repository:         repo,
+		RepositoryProvider: &mockProvider{fileContent: "services:\n  web:\n    image: nginx:2\n"},
+		Commit:             "commit-2",
+		Origin:             SyncOrigin{Source: models.ApplicationEventSourceRepositoryPolling},
+	}, &nop)
+	if len(loadAppEvents(t, app.Id)) != eventsBeforePoll {
+		t.Fatal("poll of an already-deferred commit must not record a duplicate event")
+	}
+
+	// Commit 3 does not change compose, yet CatchUpPending=true must prevent marking Synced.
+	processSyncJob(t.Context(), syncJob{
+		Application:        stored,
+		Repository:         repo,
+		RepositoryProvider: &mockProvider{fileContent: "services:\n  web:\n    image: nginx:2\n"},
+		Commit:             "commit-3",
+		CommitMessage:      "readme tweak",
+		Origin:             SyncOrigin{Source: models.ApplicationEventSourceRepositoryWebhook},
+	}, &nop)
+	stored, err = gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("load app after commit-3: %v", err)
+	}
+	if !stored.CatchUpPending || stored.SyncStatus == models.Synced || stored.Commit != "commit-3" {
+		t.Fatalf("unchanged commit while CatchUpPending must stay pending/out_of_sync at commit-3, got %+v", stored)
+	}
+}
+
+func TestProcessSyncJob_GitHubActionsDeferredReportsTriggerFailure(t *testing.T) {
+	setupTestDB(t)
+	if err := db.DB.AutoMigrate(&models.GitHubActionsTrigger{}, &models.GitHubActionsTriggerSkip{}); err != nil {
+		t.Fatalf("migrate github actions triggers: %v", err)
+	}
+	repo := seedRepo(t)
+	agent := seedAgent(t)
+	app := seedApp(t, repo.Id, agent.Id, "services:\n  web:\n    image: nginx:1\n")
+
+	trigger := models.GitHubActionsTrigger{
+		RepositoryId:   repo.Id,
+		Repository:     "owner/repo",
+		RunId:          "run-42",
+		SyncRepo:       true,
+		ApplicationIds: []string{app.Id},
+	}
+	if err := db.DB.Create(&trigger).Error; err != nil {
+		t.Fatalf("seed trigger: %v", err)
+	}
+
+	deferrer := &offlineDeferringDeployer{offline: true}
+	oldDeployer := application_deployer.DefaultApplicationDeployer
+	application_deployer.DefaultApplicationDeployer = deferrer
+	t.Cleanup(func() { application_deployer.DefaultApplicationDeployer = oldDeployer })
+
+	nop := zerolog.Nop()
+	processSyncJob(t.Context(), syncJob{
+		Application:        app,
+		Repository:         repo,
+		RepositoryProvider: &mockProvider{fileContent: "services:\n  web:\n    image: nginx:2\n"},
+		Commit:             "commit-gh",
+		CommitMessage:      "release from CI",
+		Origin: SyncOrigin{
+			Source:    models.ApplicationEventSourceGitHubActions,
+			TriggerID: &trigger.Id,
+		},
+	}, &nop)
+
+	result, err := githubactions.GetResult(t.Context(), trigger.Id, "owner/repo", "run-42")
+	if err != nil {
+		t.Fatalf("githubactions.GetResult: %v", err)
+	}
+	if result.Status != "failed" {
+		t.Fatalf("trigger status = %q, want failed when deployment is deferred offline", result.Status)
+	}
+	if len(result.Applications) != 1 || result.Applications[0].Status != "failed" {
+		t.Fatalf("unexpected application results: %+v", result.Applications)
+	}
+	if len(result.Applications[0].Events) != 1 || result.Applications[0].Events[0].Status != string(models.ApplicationEventDeferred) {
+		t.Fatalf("expected deferred event in trigger result, got %+v", result.Applications[0].Events)
 	}
 }

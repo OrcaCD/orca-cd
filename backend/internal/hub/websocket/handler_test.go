@@ -18,6 +18,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/auth"
 	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
+	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
 	"github.com/OrcaCD/orca-cd/internal/hub/sse"
@@ -1074,6 +1075,40 @@ func TestWsHandler_SendsAgentSettingsOnConnect(t *testing.T) {
 	waitForOffline(t, agent.Id)
 }
 
+func TestHandleAgentInfo_NotifiesReadyOnlyWhenDockerReachable(t *testing.T) {
+	setupHandlerTestEnv(t)
+	log := testLogger()
+	h := NewHub(&log)
+	agent := createTestAgent(t, "key-ready-1")
+
+	client, err := h.Register(agent.Id, nil)
+	if err != nil {
+		t.Fatalf("register client: %v", err)
+	}
+	defer h.Unregister(agent.Id)
+
+	var readyCalls []string
+	h.SetOnAgentReady(func(id string) {
+		readyCalls = append(readyCalls, id)
+	})
+
+	handleAgentInfo(t.Context(), client, &messages.AgentInfo{Version: "v1.0.0", DockerUnreachable: true}, &log)
+	if h.IsAgentReady(agent.Id) {
+		t.Error("expected IsAgentReady=false when Docker is unreachable")
+	}
+	if len(readyCalls) != 0 {
+		t.Errorf("expected no onAgentReady callback while Docker unreachable, got %v", readyCalls)
+	}
+
+	handleAgentInfo(t.Context(), client, &messages.AgentInfo{Version: "v1.0.0", DockerVersion: "28.0.0", DockerUnreachable: false}, &log)
+	if !h.IsAgentReady(agent.Id) {
+		t.Error("expected IsAgentReady=true after Docker becomes reachable")
+	}
+	if len(readyCalls) != 1 || readyCalls[0] != agent.Id {
+		t.Errorf("expected onAgentReady([%s]), got %v", agent.Id, readyCalls)
+	}
+}
+
 func signHandshakeResponse(t *testing.T, keys testAgentKeys, init *messages.KeyExchangeInit, mlkemCiphertext, agentX25519PubKey []byte, agentID string) (signature, mldsaSignature []byte) {
 	t.Helper()
 	payload := wscrypto.AgentResponseSignaturePayload(init.GetMlkemEncapsulationKey(), init.GetX25519PublicKey(), mlkemCiphertext, agentX25519PubKey, agentID)
@@ -1484,5 +1519,96 @@ func TestPerformHandshake_MissingAgentSignature(t *testing.T) {
 	}
 	if session != nil {
 		t.Error("expected nil session on error")
+	}
+}
+
+func TestHub_SendStatusDistinguishesOfflineAndBufferFull(t *testing.T) {
+	log := testLogger()
+	h := NewHub(&log)
+	msg := &messages.ServerMessage{
+		Payload: &messages.ServerMessage_Ping{Ping: &messages.PingRequest{Timestamp: 1}},
+	}
+
+	sent, offline, unsupported := h.SendStatus("missing-agent", msg, "")
+	if sent || !offline || unsupported {
+		t.Fatalf("SendStatus(offline) = (%v, %v, %v), want (false, true, false)", sent, offline, unsupported)
+	}
+
+	client := &Client{
+		Id:   "agent-buf",
+		Send: make(chan *messages.ServerMessage, 1),
+	}
+	h.mu.Lock()
+	h.clients[client.Id] = client
+	h.mu.Unlock()
+
+	sent, offline, unsupported = h.SendStatus(client.Id, msg, "deployment-files")
+	if sent || offline || !unsupported {
+		t.Fatalf("SendStatus(unsupported) = (%v, %v, %v), want (false, false, true)", sent, offline, unsupported)
+	}
+
+	sent, offline, unsupported = h.SendStatus(client.Id, msg, "")
+	if !sent || offline || unsupported {
+		t.Fatalf("SendStatus(first) = (%v, %v, %v), want (true, false, false)", sent, offline, unsupported)
+	}
+
+	sent, offline, unsupported = h.SendStatus(client.Id, msg, "")
+	if sent || offline || unsupported {
+		t.Fatalf("SendStatus(buffer full) = (%v, %v, %v), want (false, false, false)", sent, offline, unsupported)
+	}
+}
+
+func TestHandleClientMessage_DeployResultNotifiesOnlyWhenTracked(t *testing.T) {
+	setupDeployTestEnv(t)
+	log := testLogger()
+	h := NewHub(&log)
+
+	var notified []string
+	h.SetOnDeployComplete(func(agentID, applicationID string) {
+		notified = append(notified, agentID+":"+applicationID)
+	})
+
+	app := seedDeployApp(t, models.Syncing)
+	hubSession, err := wscrypto.NewSession(make([]byte, 32), wscrypto.RoleHub)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	agentSession := newAgentTestSession(t)
+	client := &Client{Id: "agent-1", hub: h, Send: make(chan *messages.ServerMessage, 4), session: hubSession}
+
+	sendEncryptedResult := func(reqID string) {
+		t.Helper()
+		env, encErr := agentSession.Encrypt(&messages.ClientMessage{
+			Payload: &messages.ClientMessage_DeployResult{
+				DeployResult: &messages.DeployResult{
+					RequestId:     reqID,
+					ApplicationId: app.Id,
+					Success:       true,
+				},
+			},
+		})
+		if encErr != nil {
+			t.Fatalf("Encrypt: %v", encErr)
+		}
+		handleClientMessage(t.Context(), client, &messages.ClientMessage{
+			Payload: &messages.ClientMessage_EncryptedPayload{EncryptedPayload: env},
+		}, &log)
+	}
+
+	// Untracked result for an unknown request must not free catch-up slots.
+	expectAsyncNotification(t)
+	sendEncryptedResult("req-bogus")
+	if len(notified) != 0 {
+		t.Fatalf("expected untracked DeployResult not to call onDeployComplete, got %v", notified)
+	}
+
+	// Tracked deployment result calls onDeployComplete.
+	if _, err := deployments.Start(t.Context(), &app, "services: {}\n", "req-real"); err != nil {
+		t.Fatalf("start deployment: %v", err)
+	}
+	expectAsyncNotification(t)
+	sendEncryptedResult("req-real")
+	if len(notified) != 1 || notified[0] != "agent-1:"+app.Id {
+		t.Fatalf("expected onDeployComplete for tracked deploy, got %v", notified)
 	}
 }

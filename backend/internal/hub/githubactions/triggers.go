@@ -164,7 +164,7 @@ func applicationStatus(trigger *models.GitHubActionsTrigger, events []EventResul
 			sawFailure = true
 		}
 		switch event.Status {
-		case failed:
+		case failed, string(models.ApplicationEventDeferred):
 			sawFailure = true
 		case succeeded, string(models.ApplicationEventNoChange):
 			sawSuccess = true
