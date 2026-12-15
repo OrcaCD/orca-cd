@@ -102,7 +102,9 @@ export const getColumns = (
 						aria-label={
 							row.original.status === ApplicationEventStatus.HeldBack
 								? m.applicationHistoryHeldBackDetails()
-								: m.applicationHistoryErrorDetails()
+								: row.original.status === ApplicationEventStatus.Deferred
+									? m.applicationHistoryDeferredDetails()
+									: m.applicationHistoryErrorDetails()
 						}
 						onClick={row.getToggleExpandedHandler()}
 					>

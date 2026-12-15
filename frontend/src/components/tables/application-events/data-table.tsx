@@ -62,7 +62,8 @@ export function ApplicationEventsDataTable({
 										<TableCell colSpan={row.getVisibleCells().length} className="px-4 py-3">
 											<Alert
 												variant={
-													row.original.status === ApplicationEventStatus.HeldBack
+													row.original.status === ApplicationEventStatus.HeldBack ||
+													row.original.status === ApplicationEventStatus.Deferred
 														? "default"
 														: "destructive"
 												}
@@ -70,7 +71,9 @@ export function ApplicationEventsDataTable({
 												<AlertTitle>
 													{row.original.status === ApplicationEventStatus.HeldBack
 														? m.applicationHistoryHeldBackDetails()
-														: m.applicationHistoryErrorDetails()}
+														: row.original.status === ApplicationEventStatus.Deferred
+															? m.applicationHistoryDeferredDetails()
+															: m.applicationHistoryErrorDetails()}
 												</AlertTitle>
 												<AlertDescription className="font-mono text-xs whitespace-pre-wrap break-all">
 													{row.original.errorMessage}

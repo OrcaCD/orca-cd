@@ -1,3 +1,4 @@
+import { AgentStatus } from "./agents";
 import { fetcher } from "./api";
 import type { RepositorySyncType } from "./repositories";
 import type { ApplicationEventSource, ApplicationEvent } from "./application-events";
@@ -7,6 +8,7 @@ export interface Application {
 	icon: string;
 	name: string;
 	syncStatus: SyncStatus;
+	catchUpPending: boolean;
 	healthStatus: HealthStatus;
 	repositoryId: string;
 	repositoryName: string;
@@ -22,6 +24,7 @@ export interface Application {
 	additionalFilePaths: string[];
 	agentId: string;
 	agentName: string;
+	agentStatus: AgentStatus;
 	createdAt: string;
 	updatedAt: string;
 	composeFile: string;
@@ -104,11 +107,13 @@ export interface ApplicationListItem {
 	name: string;
 	icon: string;
 	syncStatus: SyncStatus;
+	catchUpPending: boolean;
 	healthStatus: HealthStatus;
 	repositoryId: string;
 	repositoryName: string;
 	agentId: string;
 	agentName: string;
+	agentStatus: AgentStatus;
 	branch: string;
 	commit: string;
 	lastSyncedAt?: string;
@@ -140,6 +145,27 @@ export enum SyncStatus {
 	OutOfSync = "out_of_sync",
 	Syncing = "syncing",
 	Unknown = "unknown",
+}
+
+export type CatchUpState = "waiting_for_reconnect" | "queued";
+
+// getCatchUpState reports whether an application has a desired revision waiting
+// for automatic catch-up and whether its agent is offline or already connected.
+// Applications with an active sync error keep their normal Out of Sync status so
+// the badge matches the error alert.
+export function getCatchUpState(app: {
+	catchUpPending?: boolean;
+	syncStatus: SyncStatus;
+	agentStatus?: AgentStatus;
+	lastSyncError?: string;
+}): CatchUpState | null {
+	if (!app.catchUpPending || app.syncStatus === SyncStatus.Syncing || app.lastSyncError) {
+		return null;
+	}
+	if (app.agentStatus === AgentStatus.Offline) {
+		return "waiting_for_reconnect";
+	}
+	return "queued";
 }
 
 export enum HealthStatus {

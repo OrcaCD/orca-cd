@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { RelativeTime } from "@/components/relative-time";
 import { ApplicationIdentity, ApplicationActions } from "@/components/resources/application";
 import { ApplicationStatusBadge } from "@/components/badges/application-status-badge";
-import type { ApplicationListItem } from "@/lib/applications";
+import { getCatchUpState, type ApplicationListItem } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { dataTableFeatures } from "../table-features";
 
@@ -18,7 +18,13 @@ export const columns: ColumnDef<typeof dataTableFeatures, ApplicationListItem>[]
 		header: m.columnSyncStatus(),
 		cell: ({ row }) => {
 			const app = row.original;
-			return <ApplicationStatusBadge status={app.syncStatus} type="sync" />;
+			return (
+				<ApplicationStatusBadge
+					status={app.syncStatus}
+					catchUpState={getCatchUpState(app)}
+					type="sync"
+				/>
+			);
 		},
 	},
 	{

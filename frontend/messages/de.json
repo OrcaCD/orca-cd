@@ -1481,5 +1481,21 @@
 	"auditEventPasskeyAdded": "Passkey hinzugefügt",
 	"auditEventPasskeyDeleted": "Passkey gelöscht",
 	"auditEventRolledBack": "Anwendung zurückgesetzt",
-	"auditEventResumedAutoSync": "Auto-Sync fortgesetzt"
+	"auditEventResumedAutoSync": "Auto-Sync fortgesetzt",
+	"statusWaitingForReconnect": "Wartet auf Verbindung",
+	"statusQueuedForCatchUp": "In Warteschlange",
+	"eventSourceAgentReconnect": "Agent wieder verbunden",
+	"applicationInfoLastSyncSourceAgentReconnect": "Durch Agent-Wiederverbindung ausgelöst",
+	"eventStatusDeferred": "Zurückgestellt",
+	"applicationHistoryDeferredDetails": "Warum das Deployment wartet",
+	"applicationsAttentionCatchUpPending": "Wird deployt, sobald {agent} wieder verbunden ist",
+	"applicationsAttentionCatchUpQueued": "Wird automatisch auf {agent} deployt",
+	"catchUpPendingTitle": "Deployment wartet auf Agent-Verbindung",
+	"catchUpPendingDescription": "Commit {commit} wird automatisch deployt, sobald der Agent {agent} wieder verbunden ist.",
+	"catchUpPendingDescriptionNoCommit": "Der neueste Stand wird automatisch deployt, sobald der Agent {agent} wieder verbunden ist.",
+	"catchUpQueuedTitle": "Deployment in Warteschlange",
+	"catchUpQueuedDescription": "Commit {commit} steht zum automatischen Deployment auf Agent {agent} in der Warteschlange.",
+	"catchUpQueuedDescriptionNoCommit": "Der neueste Stand steht zum automatischen Deployment auf Agent {agent} in der Warteschlange.",
+	"catchUpDockerErrorDescription": "Commit {commit} wird automatisch deployt, sobald der Agent {agent} Docker wieder erreichen kann.",
+	"catchUpDockerErrorDescriptionNoCommit": "Der neueste Stand wird automatisch deployt, sobald der Agent {agent} Docker wieder erreichen kann."
 }

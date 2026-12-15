@@ -8,7 +8,11 @@ import { m } from "@/lib/paraglide/messages";
 
 const statusConfig: Record<
 	ApplicationEventStatus,
-	{ label: () => string; variant: "secondary" | "success" | "destructive" | "outline" }
+	{
+		label: () => string;
+		variant: "secondary" | "success" | "destructive" | "outline";
+		className?: string;
+	}
 > = {
 	[ApplicationEventStatus.Running]: {
 		label: () => m.eventStatusRunning(),
@@ -29,6 +33,11 @@ const statusConfig: Record<
 	[ApplicationEventStatus.HeldBack]: {
 		label: () => m.eventStatusHeldBack(),
 		variant: "outline",
+	},
+	[ApplicationEventStatus.Deferred]: {
+		label: () => m.eventStatusDeferred(),
+		variant: "outline",
+		className: "border-amber-500/40 text-amber-700 dark:text-amber-400",
 	},
 };
 
@@ -76,5 +85,9 @@ export function ApplicationEventStatusBadge({
 		return <Badge variant="outline">{status}</Badge>;
 	}
 
-	return <Badge variant={config.variant}>{config.label()}</Badge>;
+	return (
+		<Badge variant={config.variant} className={config.className}>
+			{config.label()}
+		</Badge>
+	);
 }

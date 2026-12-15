@@ -1,5 +1,10 @@
 import { AgentStatus, type Agent } from "@/lib/agents";
-import { HealthStatus, SyncStatus, type ApplicationListItem } from "@/lib/applications";
+import {
+	getCatchUpState,
+	HealthStatus,
+	SyncStatus,
+	type ApplicationListItem,
+} from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 
 export type FleetCategory = "ok" | "syncing" | "outOfSync" | "unhealthy" | "unknown";
@@ -56,7 +61,7 @@ export function getFleetCategory(app: ApplicationListItem): FleetCategory {
 	) {
 		return "unhealthy";
 	}
-	if (app.syncStatus === SyncStatus.OutOfSync) {
+	if (app.syncStatus === SyncStatus.OutOfSync || getCatchUpState(app) !== null) {
 		return "outOfSync";
 	}
 	if (app.syncStatus === SyncStatus.Syncing) {
@@ -92,6 +97,16 @@ const healthIndicators: Partial<Record<HealthStatus, StatusIndicator>> = {
 
 export function getStatusIndicator(app: ApplicationListItem): StatusIndicator {
 	const category = getFleetCategory(app);
+	const catchUpState = getCatchUpState(app);
+	if (category === "outOfSync" && catchUpState) {
+		return {
+			label: () =>
+				catchUpState === "waiting_for_reconnect"
+					? m.statusWaitingForReconnect()
+					: m.statusQueuedForCatchUp(),
+			dotClass: fleetCategoryConfig.outOfSync.dotClass,
+		};
+	}
 	return (
 		(category === "unhealthy" ? healthIndicators[app.healthStatus] : undefined) ??
 		fleetCategoryConfig[category]
@@ -130,7 +145,8 @@ export function getAttentionItems(
 	const items: AttentionItem[] = [];
 	for (const app of apps) {
 		const category = getFleetCategory(app);
-		const agentStatus = agentStatuses.get(app.agentId) ?? AgentStatus.Online;
+		const agentStatus = agentStatuses.get(app.agentId) ?? app.agentStatus ?? AgentStatus.Online;
+		const catchUpState = getCatchUpState({ ...app, agentStatus });
 		if (
 			category !== "unhealthy" &&
 			category !== "outOfSync" &&
@@ -150,10 +166,14 @@ export function getAttentionItems(
 			reason = app.lastSyncError ? `${rolledBack}: ${app.lastSyncError}` : rolledBack;
 		} else if (app.lastSyncError) {
 			reason = app.lastSyncError;
-		} else if (agentStatus === AgentStatus.Offline) {
-			reason = m.applicationsAttentionAgentOffline({ agent: app.agentName });
 		} else if (agentStatus === AgentStatus.Error) {
 			reason = m.applicationsAttentionAgentError({ agent: app.agentName });
+		} else if (catchUpState === "waiting_for_reconnect") {
+			reason = m.applicationsAttentionCatchUpPending({ agent: app.agentName });
+		} else if (catchUpState === "queued") {
+			reason = m.applicationsAttentionCatchUpQueued({ agent: app.agentName });
+		} else if (agentStatus === AgentStatus.Offline) {
+			reason = m.applicationsAttentionAgentOffline({ agent: app.agentName });
 		} else if (app.healthStatus === HealthStatus.Stopped) {
 			reason = m.applicationsAttentionStopped();
 		} else if (app.healthStatus === HealthStatus.Degraded) {
