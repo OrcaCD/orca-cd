@@ -244,7 +244,9 @@ test.describe("Agent token rotation", () => {
 			.getByRole("button", { name: `Actions for ${AGENT_NAME}` })
 			.click();
 
-		await page.getByRole("menu").getByRole("button", { name: "Rotate token" }).click();
+		await page.getByRole("menu").getByRole("menuitem", { name: "Rotate token" }).click();
+		await expect(page).toHaveURL(new RegExp(`/agents/${agentId}/settings/token$`));
+		await page.getByRole("button", { name: "Rotate token" }).click();
 		await page.getByRole("dialog").getByRole("button", { name: "Rotate token" }).click();
 
 		const token = page.locator(`#agent-auth-token-${agentId}`);
@@ -252,6 +254,7 @@ test.describe("Agent token rotation", () => {
 		authToken = await token.inputValue();
 		expect(authToken).not.toBe(oldToken);
 		await page.getByRole("button", { name: "Done" }).click();
+		await expect(token).toHaveCount(0);
 
 		// The hub rejects the old token and the agent aborts
 		startAgent({ hubUrl: HUB_WS_URL, authToken: oldToken });
@@ -266,24 +269,28 @@ test.describe("Agent token rotation", () => {
 });
 
 test.describe("Agent allowed IPs", () => {
-	async function openEditDialog(page: Page) {
+	async function openSettings(page: Page) {
 		await openAgentCard(page);
 		await agentCard(page)
 			.getByRole("button", { name: `Actions for ${AGENT_NAME}` })
 			.click();
-		await page.getByRole("menu").getByRole("button", { name: "Edit" }).click();
-		return page.getByRole("dialog", { name: "Edit Agent" });
+		await page.getByRole("menu").getByRole("menuitem", { name: "Settings" }).click();
+		await expect(page).toHaveURL(new RegExp(`/agents/${agentId}/settings/general$`));
+		const form = page.locator("form").filter({ has: page.getByRole("textbox", { name: "Name" }) });
+		await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue(AGENT_NAME);
+		return form;
 	}
 
-	test("rejects invalid entries in the dialog", async ({ page }) => {
-		const dialog = await openEditDialog(page);
-		await dialog.getByRole("textbox", { name: "Allowed IPs" }).fill("192.0.2.1\nnot-an-ip");
-		await dialog.getByRole("button", { name: "Update" }).click();
+	test("rejects invalid entries on the settings page", async ({ page }) => {
+		const form = await openSettings(page);
+		await form.getByRole("textbox", { name: "Allowed IPs" }).fill("192.0.2.1\nnot-an-ip");
+		await form.getByRole("button", { name: "Save Changes" }).click();
 
 		await expect(
-			dialog.getByText('"not-an-ip" is not a valid IP address or CIDR range'),
+			form.getByText('"not-an-ip" is not a valid IP address or CIDR range'),
 		).toBeVisible();
-		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await form.getByRole("button", { name: "Cancel" }).click();
+		await expect(form.getByRole("textbox", { name: "Allowed IPs" })).toHaveValue("");
 
 		const agent = (await listAgents(page)).find((entry) => entry.id === agentId);
 		expect(agent?.allowedIps).toEqual([]);
@@ -292,10 +299,10 @@ test.describe("Agent allowed IPs", () => {
 	test("disconnects the agent and refuses its reconnects when its IP is not allowed", async ({
 		page,
 	}) => {
-		const dialog = await openEditDialog(page);
-		await dialog.getByRole("textbox", { name: "Allowed IPs" }).fill("192.0.2.1, 198.51.100.0/24");
-		await dialog.getByRole("button", { name: "Update" }).click();
-		await expect(dialog).toHaveCount(0);
+		const form = await openSettings(page);
+		await form.getByRole("textbox", { name: "Allowed IPs" }).fill("192.0.2.1, 198.51.100.0/24");
+		await form.getByRole("button", { name: "Save Changes" }).click();
+		await expect(page.getByText("Agent updated")).toBeVisible();
 
 		const agent = (await listAgents(page)).find((entry) => entry.id === agentId);
 		expect(agent?.allowedIps).toEqual(["192.0.2.1", "198.51.100.0/24"]);
@@ -311,10 +318,10 @@ test.describe("Agent allowed IPs", () => {
 	});
 
 	test("reconnects once the allowed IPs are cleared", async ({ page }) => {
-		const dialog = await openEditDialog(page);
-		await dialog.getByRole("textbox", { name: "Allowed IPs" }).fill("");
-		await dialog.getByRole("button", { name: "Update" }).click();
-		await expect(dialog).toHaveCount(0);
+		const form = await openSettings(page);
+		await form.getByRole("textbox", { name: "Allowed IPs" }).fill("");
+		await form.getByRole("button", { name: "Save Changes" }).click();
+		await expect(page.getByText("Agent updated")).toBeVisible();
 
 		const agent = (await listAgents(page)).find((entry) => entry.id === agentId);
 		expect(agent?.allowedIps).toEqual([]);
@@ -355,7 +362,7 @@ test.describe("Agent details and logs", () => {
 		await openAgentCard(page);
 
 		await page.getByRole("link", { name: AGENT_NAME }).click();
-		await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+		await expect(page).toHaveURL(new RegExp(`/agents/${agentId}/details$`));
 		await expect(page.getByRole("heading", { name: AGENT_NAME })).toBeVisible();
 
 		const logs = page.getByRole("log", { name: "Logs" });
@@ -373,7 +380,7 @@ test.describe("Agent details and logs", () => {
 		const row = page.getByRole("row", { name: new RegExp(AGENT_NAME) });
 		await expect(row).toBeVisible();
 		await row.getByRole("link", { name: AGENT_NAME }).click();
-		await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+		await expect(page).toHaveURL(new RegExp(`/agents/${agentId}/details$`));
 		await expect(logs).toContainText("connected to hub", { timeout: 30_000 });
 
 		// Restore grid layout for subsequent tests
