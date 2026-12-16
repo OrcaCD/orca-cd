@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var applicationHealthLog = logger.New("application-health", false)
+var applicationHealthLog = logger.New("application-health")
 
 // GetApplicationHealthHandler returns the availability statistics of an
 // application for the requested range (24h, 7d or 30d; 24h by default).

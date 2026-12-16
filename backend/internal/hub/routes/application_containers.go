@@ -18,7 +18,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var applicationContainersLog = logger.New("application-containers", false)
+var applicationContainersLog = logger.New("application-containers")
 
 const containerRequestTimeout = 30 * time.Second
 

@@ -30,7 +30,7 @@ var (
 	errOIDCRoleSyncFailed        = errors.New("oidc role sync failed")
 )
 
-var oidcLog = logger.New("oidc", false)
+var oidcLog = logger.New("oidc")
 
 // OIDCAppURL is set during route registration from the server config.
 var OIDCAppURL string

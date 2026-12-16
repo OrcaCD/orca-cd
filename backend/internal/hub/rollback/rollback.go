@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 )
 
-var Log = logger.New("rollback", false)
+var Log = logger.New("rollback")
 
 var ErrDeployerNotInitialized = errors.New("application deployer not initialized")
 

@@ -213,7 +213,7 @@ func parseTokenClaims(authToken string) (agentID string, hubPublicKey ed25519.Pu
 	return claims.Subject, hubPubKey, mldsaKeyHash, nil
 }
 
-var Log = logger.New("agent", false)
+var Log = logger.New("agent")
 
 // senderRef holds an atomic pointer to the current outbound sender so the
 // image poller always uses the latest connection without needing a restart.
@@ -292,7 +292,7 @@ func clearSecretEnv() ([]string, error) {
 }
 
 func Run(cfg Config) error {
-	Log = logger.New("agent", cfg.LogJSON).Level(cfg.LogLevel)
+	logger.Configure(cfg.LogJSON, cfg.LogLevel)
 
 	foundHubSecrets, err := clearSecretEnv()
 	if err != nil {

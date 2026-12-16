@@ -32,7 +32,7 @@ const message = "security event"
 var current atomic.Pointer[zerolog.Logger]
 
 func init() {
-	Init(logger.New("hub", false))
+	Init(logger.New("hub"))
 }
 
 func Init(l zerolog.Logger) {

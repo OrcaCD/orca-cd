@@ -20,7 +20,7 @@ import (
 
 const maxApplicationEventLimit = 100
 
-var applicationEventsLog = logger.New("application-events", false)
+var applicationEventsLog = logger.New("application-events")
 
 const applicationEventSearchCondition = "(type LIKE @search OR source LIKE @search OR status LIKE @search" +
 	" OR actor_name LIKE @search OR commit_hash LIKE @search OR commit_message LIKE @search OR error_message LIKE @search)"

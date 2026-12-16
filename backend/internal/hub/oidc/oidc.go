@@ -26,7 +26,7 @@ const (
 
 var ErrEmailNotVerified = errors.New("email is not verified")
 
-var log = logger.New("oidc", false)
+var log = logger.New("oidc")
 
 type OIDCUser struct {
 	Subject string
