@@ -156,7 +156,12 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 			log.Error().Err(updateErr).Str("applicationId", job.Application.Id).Msg("failed to update application status")
 		} else if rows != 0 {
 			sse.PublishUpdate(sse.TopicApplications.For(job.Application.Id))
-			sendApplicationSyncNotification(job.Application.Id, models.NotificationEventSyncFailed, "Error: sync failed for "+job.Application.Name.String(), log)
+			sendApplicationSyncNotification(job.Application.Id, models.NotificationEventSyncFailed, notifications.MessageData{
+				Message:     "Error: sync failed for " + job.Application.Name.String(),
+				Application: job.Application.Name.String(),
+				Commit:      utils.ShortCommit(job.Commit),
+				Error:       message,
+			}, log)
 		}
 		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, message, log)
 		return

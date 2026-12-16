@@ -10,6 +10,7 @@ import (
 	application_deployer "github.com/OrcaCD/orca-cd/internal/hub/deployer"
 	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/hub/notifications"
 	"github.com/OrcaCD/orca-cd/internal/hub/repositories"
 	"github.com/rs/zerolog"
 	"gorm.io/gorm"
@@ -429,7 +430,7 @@ func TestProcessSyncJobAdditionalFiles(t *testing.T) {
 	provider := &fileSyncProvider{contentByPath: map[string]string{app.Path: compose, "conf/site.txt": "new"}}
 	previousNotifier := sendApplicationSyncNotification
 	var syncFailures int
-	sendApplicationSyncNotification = func(id string, event models.NotificationEvent, _ string, _ *zerolog.Logger) {
+	sendApplicationSyncNotification = func(id string, event models.NotificationEvent, _ notifications.MessageData, _ *zerolog.Logger) {
 		if id == app.Id && event == models.NotificationEventSyncFailed {
 			syncFailures++
 		}
