@@ -60,7 +60,7 @@ func TestSendAgentInfo_AdvertisesCapabilities(t *testing.T) {
 	sendAgentInfo(sender, stubDockerState{ready: true})
 
 	info := receiveAgentInfo(t, sender)
-	want := []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability}
+	want := []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck}
 	if !slices.Equal(info.Capabilities, want) {
 		t.Errorf("capabilities = %v, want %v", info.Capabilities, want)
 	}

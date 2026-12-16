@@ -12,6 +12,9 @@ const (
 	ImageUpdateBlocked ImageUpdateStatus = "blocked"
 	ImageUpdateUpdated ImageUpdateStatus = "updated"
 	ImageUpdateFailed  ImageUpdateStatus = "failed"
+	// ImageUpdateAvailable is a new image an image pull would update to, found
+	// by a check that doesn't pull.
+	ImageUpdateAvailable ImageUpdateStatus = "available"
 )
 
 // ApplicationImageUpdate is the update state of the image of one compose
@@ -39,3 +42,16 @@ type ApplicationImageUpdate struct {
 }
 
 func (ApplicationImageUpdate) TableName() string { return "application_image_updates" }
+
+// ApplicationImageCheck is the outcome of the last image check of an
+// application, kept apart from its images as a check may find none.
+type ApplicationImageCheck struct {
+	ApplicationId string      `gorm:"type:text;primaryKey"`
+	Application   Application `gorm:"foreignKey:ApplicationId;constraint:OnUpdate:CASCADE,OnDelete:CASCADE;"`
+	// CheckedAt is when the last check succeeded, nil before the first one.
+	CheckedAt *time.Time `gorm:"type:timestamp"`
+	// Error is why the last check failed, empty after a success.
+	Error string `gorm:"type:text;not null;default:''"`
+}
+
+func (ApplicationImageCheck) TableName() string { return "application_image_checks" }

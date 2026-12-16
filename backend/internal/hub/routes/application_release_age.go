@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"slices"
 	"sync"
-	"time"
 
 	hubApplications "github.com/OrcaCD/orca-cd/internal/hub/applications"
 	"github.com/OrcaCD/orca-cd/internal/hub/composeconfig"
@@ -421,8 +420,10 @@ type imageUpdateResponse struct {
 }
 
 type imageUpdatesResponse struct {
-	CheckedAt *string               `json:"checkedAt" required:"true" nullable:"true" format:"date-time" doc:"When the images were last checked"`
-	Images    []imageUpdateResponse `json:"images" required:"true"`
+	CheckedAt      *string               `json:"checkedAt" required:"true" nullable:"true" format:"date-time" doc:"When the images were last checked"`
+	CheckRequested bool                  `json:"checkRequested" required:"true" doc:"No image check succeeded yet, so the agent was asked for one. Its result is published as an update of this list."`
+	CheckError     string                `json:"checkError" required:"true" doc:"Why the last image check failed, empty after a success"`
+	Images         []imageUpdateResponse `json:"images" required:"true"`
 }
 
 // ListApplicationImageUpdatesHandler returns the update state of every image
@@ -433,7 +434,8 @@ var ListApplicationImageUpdatesHandler = restapi.Handler(huma.Operation{
 	Path:        "/applications/{id}/image-updates",
 	Summary:     "List the image updates of an application",
 	Description: "Returns the update state of every image of the application as of the last image check, " +
-		"including updates held back by the minimum release age. " + requires(models.ResourceApplication, models.ActionRead),
+		"including updates held back by the minimum release age. Until a check succeeded, the agent is asked to check the images without updating them. " +
+		requires(models.ResourceApplication, models.ActionRead),
 	Tags:     []string{tagApplications},
 	Security: restapi.Authenticated,
 	Errors:   []int{http.StatusNotFound, http.StatusForbidden},
@@ -456,6 +458,10 @@ var ListApplicationImageUpdatesHandler = restapi.Handler(huma.Operation{
 	if err != nil {
 		return nil, internalError()
 	}
+	checks, err := gorm.G[models.ApplicationImageCheck](db.DB).Where("application_id = ?", id).Find(ctx)
+	if err != nil {
+		return nil, internalError()
+	}
 	global, err := releaseage.Global(ctx)
 	if err != nil {
 		return nil, internalError()
@@ -463,12 +469,8 @@ var ListApplicationImageUpdatesHandler = restapi.Handler(huma.Operation{
 	_, inherited := releaseage.MinimumSeconds(&application, global)
 
 	response := imageUpdatesResponse{Images: make([]imageUpdateResponse, 0, len(rows))}
-	var checkedAt time.Time
 	for i := range rows {
 		row := &rows[i]
-		if row.CheckedAt.After(checkedAt) {
-			checkedAt = row.CheckedAt
-		}
 		response.Images = append(response.Images, imageUpdateResponse{
 			Service:            row.Service,
 			Image:              row.Image,
@@ -486,8 +488,12 @@ var ListApplicationImageUpdatesHandler = restapi.Handler(huma.Operation{
 			Reason:             row.Reason,
 		})
 	}
-	if !checkedAt.IsZero() {
-		response.CheckedAt = formatTimestamp(&checkedAt)
+	if len(checks) > 0 {
+		response.CheckedAt = formatTimestamp(checks[0].CheckedAt)
+		response.CheckError = checks[0].Error
+	}
+	if response.CheckedAt == nil && !DemoMode {
+		response.CheckRequested = hubApplications.RequestImageCheck(ctx, &application)
 	}
 	return &struct{ Body imageUpdatesResponse }{Body: response}, nil
 })

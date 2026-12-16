@@ -241,6 +241,10 @@ func TestListApplicationImageUpdatesHandler(t *testing.T) {
 	if err := gorm.G[models.ApplicationImageUpdate](db.DB).CreateInBatches(t.Context(), &rows, 10); err != nil {
 		t.Fatalf("seed image updates: %v", err)
 	}
+	check := models.ApplicationImageCheck{ApplicationId: app.Id, CheckedAt: &checkedAt}
+	if err := gorm.G[models.ApplicationImageCheck](db.DB).Create(t.Context(), &check); err != nil {
+		t.Fatalf("seed image check: %v", err)
+	}
 
 	w := invokeReleaseAgeHandler(t, ListApplicationImageUpdatesHandler, http.MethodGet,
 		"/api/v1/applications/"+app.Id+"/image-updates", "", gin.Params{{Key: "id", Value: app.Id}})
@@ -251,7 +255,7 @@ func TestListApplicationImageUpdatesHandler(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if response.CheckedAt == nil || len(response.Images) != 3 {
+	if response.CheckedAt == nil || *response.CheckedAt != checkedAt.Format(time.RFC3339) || len(response.Images) != 3 {
 		t.Fatalf("unexpected response %+v", response)
 	}
 	sources := map[string]string{}
@@ -306,6 +310,75 @@ func TestListApplicationImageUpdatesHandler_OwnAgeAndUnknownApplication(t *testi
 		"/api/v1/applications/missing/image-updates", "", gin.Params{{Key: "id", Value: "missing"}})
 	if w.Code != http.StatusNotFound {
 		t.Errorf("expected 404 for an unknown application, got %d", w.Code)
+	}
+}
+
+func TestListApplicationImageUpdatesHandler_RequestsTheFirstCheck(t *testing.T) {
+	setupTestDBWithApplications(t)
+	repo := seedTestRepository(t, "https://github.com/owner/repo-image-updates-check")
+	agent := seedTestAgent(t, "agent-image-updates-check")
+	app := seedTestApplication(t, repo.Id, agent.Id, "Image Updates Check App")
+
+	log := zerolog.Nop()
+	hub := websocket.NewHub(&log)
+	websocket.DefaultHub = hub
+	t.Cleanup(func() { websocket.DefaultHub = nil })
+	client, err := hub.Register(agent.Id, nil)
+	if err != nil {
+		t.Fatalf("register agent: %v", err)
+	}
+	client.SetCapabilities([]string{websocket.CapabilityImageCheck})
+
+	list := func() imageUpdatesResponse {
+		w := invokeReleaseAgeHandler(t, ListApplicationImageUpdatesHandler, http.MethodGet,
+			"/api/v1/applications/"+app.Id+"/image-updates", "", gin.Params{{Key: "id", Value: app.Id}})
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+		}
+		var response imageUpdatesResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		return response
+	}
+
+	if response := list(); !response.CheckRequested || response.CheckedAt != nil {
+		t.Fatalf("expected a requested check, got %+v", response)
+	}
+	select {
+	case msg := <-client.Send:
+		if req := msg.GetImageCheckRequest(); req == nil || req.ApplicationId != app.Id {
+			t.Errorf("expected an image check of the application, got %+v", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the image check request")
+	}
+
+	// A failed check is shown, and the next visit tries again.
+	check := models.ApplicationImageCheck{ApplicationId: app.Id, Error: "no compose file"}
+	if err := gorm.G[models.ApplicationImageCheck](db.DB).Create(t.Context(), &check); err != nil {
+		t.Fatalf("seed image check: %v", err)
+	}
+	if response := list(); !response.CheckRequested || response.CheckError != "no compose file" {
+		t.Errorf("expected the failed check, got %+v", response)
+	}
+
+	// A checked application isn't checked again on every visit, even without images.
+	checkedAt := time.Now().UTC()
+	if _, err := gorm.G[models.ApplicationImageCheck](db.DB).Where("application_id = ?", app.Id).Delete(t.Context()); err != nil {
+		t.Fatalf("delete image check: %v", err)
+	}
+	check = models.ApplicationImageCheck{ApplicationId: app.Id, CheckedAt: &checkedAt}
+	if err := gorm.G[models.ApplicationImageCheck](db.DB).Create(t.Context(), &check); err != nil {
+		t.Fatalf("store image check: %v", err)
+	}
+	if response := list(); response.CheckRequested || response.CheckedAt == nil || response.CheckError != "" || len(response.Images) != 0 {
+		t.Errorf("expected the stored check, got %+v", response)
+	}
+	select {
+	case msg := <-client.Send:
+		t.Errorf("expected no further request, got %T", msg.Payload)
+	case <-time.After(50 * time.Millisecond):
 	}
 }
 

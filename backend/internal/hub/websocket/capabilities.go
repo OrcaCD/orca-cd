@@ -10,6 +10,10 @@ const CapabilityContainerMonitoring = "container-monitoring"
 // own Docker container.
 const CapabilityAgentLogs = "agent-logs"
 
+// CapabilityImageCheck is advertised by agents that can check the images of an
+// application without pulling them.
+const CapabilityImageCheck = "image-check"
+
 const (
 	maxReportedCapabilities     = 32
 	maxReportedCapabilityLength = 64
