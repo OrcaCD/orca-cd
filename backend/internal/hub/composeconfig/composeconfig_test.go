@@ -380,6 +380,28 @@ services:
 	}
 }
 
+func TestApply_ServiceReleaseAgeEndsExemption(t *testing.T) {
+	app := defaultApplication()
+	app.ReleaseAgeServiceOverrides = map[string]int64{"web": 0, "db": 0}
+	app.ReleaseAgeExemptServices = []string{"web", "db"}
+
+	changed := mustParse(t, `
+services:
+  web:
+    image: nginx
+    x-orcacd:
+      release-age: 0
+  db:
+    image: postgres
+`).Apply(&app)
+	if !slices.Equal(app.ReleaseAgeExemptServices, []string{"db"}) {
+		t.Errorf("ReleaseAgeExemptServices = %v, want [db]", app.ReleaseAgeExemptServices)
+	}
+	if !slices.Equal(changed, []string{"ReleaseAgeExemptServices"}) {
+		t.Errorf("changed = %v, want [ReleaseAgeExemptServices]", changed)
+	}
+}
+
 func TestParse_ServiceErrors(t *testing.T) {
 	_, err := Parse("services:\n  web:\n    x-orcacd:\n      release-age: soon\n      image-poll: false\n  api:\n    x-orcacd: true\n")
 	if err == nil {
@@ -462,7 +484,7 @@ func TestApply_ImagePollWithoutIntervalUsesDefault(t *testing.T) {
 }
 
 func TestReleaseAgeChanged(t *testing.T) {
-	for _, columns := range [][]string{{"MinimumReleaseAgeSeconds"}, {"Icon", "ReleaseAgeAllowedRegistries"}, {"ReleaseAgeServiceOverrides"}} {
+	for _, columns := range [][]string{{"MinimumReleaseAgeSeconds"}, {"Icon", "ReleaseAgeAllowedRegistries"}, {"ReleaseAgeServiceOverrides"}, {"ReleaseAgeExemptServices"}} {
 		if !ReleaseAgeChanged(columns) {
 			t.Errorf("ReleaseAgeChanged(%v) = false, want true", columns)
 		}

@@ -78,13 +78,11 @@ func AllowedRegistries(app *models.Application, global models.Settings) []string
 }
 
 // ExemptServices returns the services whose override the global minimum
-// doesn't raise. Once x-orcacd sets the age of a service, it no longer is the
-// one an admin allowed.
+// doesn't raise.
 func ExemptServices(app *models.Application) []string {
 	var services []string
 	for _, service := range app.ReleaseAgeExemptServices {
-		_, overridden := app.ReleaseAgeServiceOverrides[service]
-		if overridden && !slices.Contains(app.ManagedSettings, ServiceSettingPrefix+service) {
+		if _, overridden := app.ReleaseAgeServiceOverrides[service]; overridden {
 			services = append(services, service)
 		}
 	}

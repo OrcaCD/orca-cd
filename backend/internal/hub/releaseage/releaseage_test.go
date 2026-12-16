@@ -85,10 +85,9 @@ func TestNormalizeRegistries(t *testing.T) {
 
 func TestExemptServices(t *testing.T) {
 	app := models.Application{
-		ReleaseAgeServiceOverrides: map[string]int64{"web": 0, "db": 0},
-		// api has no override anymore and x-orcacd sets the age of db.
-		ReleaseAgeExemptServices: []string{"web", "db", "api"},
-		ManagedSettings:          []string{ServiceSettingPrefix + "db"},
+		ReleaseAgeServiceOverrides: map[string]int64{"web": 0},
+		// api has no override anymore.
+		ReleaseAgeExemptServices: []string{"web", "api"},
 	}
 	if got := ExemptServices(&app); !slices.Equal(got, []string{"web"}) {
 		t.Errorf("ExemptServices = %v, want [web]", got)
