@@ -50,6 +50,8 @@ type notificationScope struct {
 	joinTable  string
 	foreignKey string
 	exists     func(ctx context.Context, id string) error
+	urlPath    func(id string) string
+	resource   Resource
 }
 
 var (
@@ -59,6 +61,8 @@ var (
 		joinTable:  "application_notifications",
 		foreignKey: "application_id",
 		exists:     resourceExists[models.Application],
+		resource:   ResourceApplications,
+		urlPath:    func(id string) string { return "/applications/" + url.PathEscape(id) },
 	}
 	agentScope = notificationScope{
 		logKey:     "agentId",
@@ -66,6 +70,8 @@ var (
 		joinTable:  "agent_notifications",
 		foreignKey: "agent_id",
 		exists:     resourceExists[models.Agent],
+		resource:   ResourceAgents,
+		urlPath:    func(string) string { return "/agents" },
 	}
 	repositoryScope = notificationScope{
 		logKey:     "repositoryId",
@@ -73,6 +79,8 @@ var (
 		joinTable:  "repository_notifications",
 		foreignKey: "repository_id",
 		exists:     resourceExists[models.Repository],
+		resource:   ResourceRepositories,
+		urlPath:    func(id string) string { return "/repositories/" + url.PathEscape(id) },
 	}
 )
 
@@ -81,21 +89,26 @@ func resourceExists[T any](ctx context.Context, id string) error {
 	return err
 }
 
-func SendForApplication(applicationId string, event models.NotificationEvent, message string, log *zerolog.Logger) {
-	notify(applicationScope, applicationId, event, message, log)
+func SendForApplication(applicationId string, event models.NotificationEvent, data MessageData, log *zerolog.Logger) {
+	notify(applicationScope, applicationId, event, data, log)
 }
 
-func SendForAgent(agentId string, event models.NotificationEvent, message string, log *zerolog.Logger) {
-	notify(agentScope, agentId, event, message, log)
+func SendForAgent(agentId string, event models.NotificationEvent, data MessageData, log *zerolog.Logger) {
+	notify(agentScope, agentId, event, data, log)
 }
 
-func SendForRepository(repositoryId string, event models.NotificationEvent, message string, log *zerolog.Logger) {
-	notify(repositoryScope, repositoryId, event, message, log)
+func SendForRepository(repositoryId string, event models.NotificationEvent, data MessageData, log *zerolog.Logger) {
+	notify(repositoryScope, repositoryId, event, data, log)
 }
 
-func notify(scope notificationScope, resourceId string, event models.NotificationEvent, message string, log *zerolog.Logger) {
-	if strings.TrimSpace(message) == "" {
+func notify(scope notificationScope, resourceId string, event models.NotificationEvent, data MessageData, log *zerolog.Logger) {
+	if strings.TrimSpace(data.Message) == "" {
 		return
+	}
+	data.Event = event
+	data.Error = TruncateDetail(data.Error)
+	if data.URL == "" {
+		data.URL = resourceURL(scope.urlPath(resourceId))
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), notificationQueryTimeout)
@@ -112,6 +125,15 @@ func notify(scope notificationScope, resourceId string, event models.Notificatio
 	}
 
 	for i := range configs {
+		message, err := renderMessage(MessageTemplate(&configs[i], scope.resource), data)
+		if err != nil {
+			log.Warn().
+				Err(err).
+				Str("notificationId", configs[i].Id).
+				Str("event", string(event)).
+				Msg("failed to render notification message template, sending the default text")
+		}
+
 		status := models.NotificationStatusSuccess
 		if err := dispatch(&configs[i], message); err != nil {
 			log.Error().

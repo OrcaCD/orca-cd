@@ -70,18 +70,21 @@ func (e NotificationEvent) IsValid() bool {
 
 type Notification struct {
 	Base
-	Name            crypto.EncryptedString `gorm:"type:text;not null"`
-	Enabled         bool                   `gorm:"not null"`
-	AllApplications bool                   `gorm:"not null"`
-	AllAgents       bool                   `gorm:"not null"`
-	AllRepositories bool                   `gorm:"not null"`
-	Events          []NotificationEvent    `gorm:"type:text;not null;serializer:json"`
-	Status          NotificationStatus     `gorm:"type:text;not null"`
-	Type            NotificationType       `gorm:"type:text;not null"`
-	Config          crypto.EncryptedString `gorm:"type:text;not null"`
-	Applications    []Application          `gorm:"many2many:application_notifications;"`
-	Agents          []Agent                `gorm:"many2many:agent_notifications;"`
-	Repositories    []Repository           `gorm:"many2many:repository_notifications;"`
+	Name                       crypto.EncryptedString  `gorm:"type:text;not null"`
+	Enabled                    bool                    `gorm:"not null"`
+	AllApplications            bool                    `gorm:"not null"`
+	AllAgents                  bool                    `gorm:"not null"`
+	AllRepositories            bool                    `gorm:"not null"`
+	Events                     []NotificationEvent     `gorm:"type:text;not null;serializer:json"`
+	Status                     NotificationStatus      `gorm:"type:text;not null"`
+	Type                       NotificationType        `gorm:"type:text;not null"`
+	Config                     crypto.EncryptedString  `gorm:"type:text;not null"`
+	ApplicationMessageTemplate *crypto.EncryptedString `gorm:"type:text"`
+	AgentMessageTemplate       *crypto.EncryptedString `gorm:"type:text"`
+	RepositoryMessageTemplate  *crypto.EncryptedString `gorm:"type:text"`
+	Applications               []Application           `gorm:"many2many:application_notifications;"`
+	Agents                     []Agent                 `gorm:"many2many:agent_notifications;"`
+	Repositories               []Repository            `gorm:"many2many:repository_notifications;"`
 }
 
 func (n *Notification) SubscribesTo(event NotificationEvent) bool {

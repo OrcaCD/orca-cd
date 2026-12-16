@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/rs/zerolog"
 )
 
 func TestNew_JSONMode_ProducesValidJSON(t *testing.T) {
@@ -54,34 +56,76 @@ func TestNew_JSONMode_IncludesTimestamp(t *testing.T) {
 	}
 }
 
-func TestNew_TextMode_IsNotRawJSON(t *testing.T) {
-	// Output() replaces the ConsoleWriter, so we must capture stderr directly.
-	r, w, err := os.Pipe()
+// captureOutput swaps os.Stdout and os.Stderr while the logger is created and
+// used, because New picks its destinations at construction time.
+func captureOutput(t *testing.T, fn func()) (stdout, stderr string) {
+	t.Helper()
+	outR, outW, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	origStderr := os.Stderr
-	os.Stderr = w
-
-	l := New("agent", false)
-	l.Info().Msg("test message")
-
-	if err := w.Close(); err != nil {
+	errR, errW, err := os.Pipe()
+	if err != nil {
 		t.Fatal(err)
 	}
-	os.Stderr = origStderr
+	origStdout, origStderr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = outW, errW
+	defer func() { os.Stdout, os.Stderr = origStdout, origStderr }()
 
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, r); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Close(); err != nil {
-		t.Fatal(err)
-	}
+	fn()
 
-	out := buf.String()
-	if strings.HasPrefix(strings.TrimSpace(out), "{") {
-		t.Errorf("expected human-readable output, got JSON-like: %s", out)
+	read := func(r, w *os.File) string {
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		if _, err := io.Copy(&buf, r); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	return read(outR, outW), read(errR, errW)
+}
+
+func TestNew_TextMode_IsNotRawJSON(t *testing.T) {
+	stdout, _ := captureOutput(t, func() {
+		l := New("agent", false)
+		l.Info().Msg("test message")
+	})
+
+	if !strings.Contains(stdout, "test message") {
+		t.Fatalf("expected message on stdout, got: %q", stdout)
+	}
+	if strings.HasPrefix(strings.TrimSpace(stdout), "{") {
+		t.Errorf("expected human-readable output, got JSON-like: %s", stdout)
+	}
+}
+
+func TestNew_SplitsOutputByLevel(t *testing.T) {
+	for _, logJSON := range []bool{true, false} {
+		stdout, stderr := captureOutput(t, func() {
+			l := New("hub", logJSON).Level(zerolog.TraceLevel)
+			l.Trace().Msg("trace-msg")
+			l.Debug().Msg("debug-msg")
+			l.Info().Msg("info-msg")
+			l.Log().Msg("nolevel-msg")
+			l.Warn().Msg("warn-msg")
+			l.Error().Msg("error-msg")
+		})
+
+		for _, msg := range []string{"trace-msg", "debug-msg", "info-msg", "nolevel-msg"} {
+			if !strings.Contains(stdout, msg) || strings.Contains(stderr, msg) {
+				t.Errorf("logJSON=%v: expected %q only on stdout\nstdout: %s\nstderr: %s", logJSON, msg, stdout, stderr)
+			}
+		}
+		for _, msg := range []string{"warn-msg", "error-msg"} {
+			if !strings.Contains(stderr, msg) || strings.Contains(stdout, msg) {
+				t.Errorf("logJSON=%v: expected %q only on stderr\nstdout: %s\nstderr: %s", logJSON, msg, stdout, stderr)
+			}
+		}
 	}
 }
 
