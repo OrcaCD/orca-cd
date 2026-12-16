@@ -299,6 +299,7 @@
 	"agentGeneralDescription": "Name, icon and the IP addresses the agent may connect from.",
 	"agentTokenDescription": "The agent authenticates to the hub with this token. Rotate it when it may have leaked or when the agent moves to another host.",
 	"agentTokenRotatedHint": "Set it as AUTH_TOKEN of the agent and restart it.",
+	"agentTokenNoPermission": "You don't have permission to rotate the token of this agent. Ask an administrator for the update permission.",
 	"deleteAgentHint": "Permanently delete this agent and all of its applications.",
 	"copyTokenNow": "Copy this token now. It will not be shown again.",
 	"agentSetupTitle": "Connect agent “{name}”",

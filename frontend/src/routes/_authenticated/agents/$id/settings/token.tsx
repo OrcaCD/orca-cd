@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { KeyRound } from "lucide-react";
+import { KeyRound, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import SuccessAlert from "@/components/alerts/success-alert";
 import CopyButton from "@/components/copy-btn";
@@ -73,6 +73,14 @@ function AgentTokenPage() {
 					</CardAction>
 				)}
 			</CardHeader>
+			{!canUpdate && (
+				<CardContent>
+					<div className="flex items-start gap-3 text-sm text-muted-foreground">
+						<ShieldAlert className="mt-0.5 size-4 shrink-0" />
+						<p>{m.agentTokenNoPermission()}</p>
+					</div>
+				</CardContent>
+			)}
 			{authToken && (
 				<>
 					<Separator />

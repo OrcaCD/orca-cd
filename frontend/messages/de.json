@@ -299,6 +299,7 @@
 	"agentGeneralDescription": "Name, Icon und die IP-Adressen, von denen sich der Agent verbinden darf.",
 	"agentTokenDescription": "Mit diesem Token meldet sich der Agent am Hub an. Rotiere es, wenn es kompromittiert sein könnte oder der Agent auf einen anderen Host umzieht.",
 	"agentTokenRotatedHint": "Setze es als AUTH_TOKEN des Agenten und starte ihn neu.",
+	"agentTokenNoPermission": "Du hast keine Berechtigung, das Token dieses Agents zu rotieren. Frag einen Administrator nach der Update-Berechtigung.",
 	"deleteAgentHint": "Diesen Agenten und alle seine Anwendungen dauerhaft löschen.",
 	"copyTokenNow": "Kopiere dieses Token jetzt. Es wird nicht erneut angezeigt.",
 	"agentSetupTitle": "Agent „{name}“ verbinden",
