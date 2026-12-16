@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AccordionSection } from "@/components/accordion-section";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -141,7 +142,6 @@ export function NotificationSubscriptionFields({
 
 	return (
 		<Field data-invalid={isInvalid}>
-			<Label>{m.notificationEvents()}</Label>
 			<FieldDescription>{m.notificationEventsDescription()}</FieldDescription>
 			<Tabs
 				value={resource}
@@ -161,9 +161,10 @@ export function NotificationSubscriptionFields({
 					})}
 				</TabsList>
 				{notificationResources.map((resource) => (
-					<TabsContent key={resource} value={resource} className="grid gap-3 pt-1">
+					<TabsContent key={resource} value={resource} className="grid gap-1 pt-1">
 						<ResourceSubscriptionFields
 							resource={resource}
+							isInvalid={isInvalid}
 							value={value}
 							onChange={onChange}
 							options={options[resource]}
@@ -179,12 +180,14 @@ export function NotificationSubscriptionFields({
 
 function ResourceSubscriptionFields({
 	resource,
+	isInvalid,
 	value,
 	onChange,
 	options,
 	modal,
 }: {
 	resource: NotificationResource;
+	isInvalid: boolean;
 	value: NotificationSubscription;
 	onChange: (value: NotificationSubscription) => void;
 	options: ResourceOption[] | undefined;
@@ -202,49 +205,53 @@ function ResourceSubscriptionFields({
 
 	return (
 		<>
-			<div className="grid gap-3 rounded-md border p-3">
-				{getNotificationResourceEvents(resource).map((event) => (
-					<div key={event} className="flex items-center gap-2">
-						<Checkbox
-							id={`notification-event-${event}`}
-							checked={value.events.includes(event)}
-							onCheckedChange={(checked) => toggleEvent(event, checked === true)}
-						/>
-						<Label htmlFor={`notification-event-${event}`} className="font-normal">
-							{notificationEventLabels[event]()}
-						</Label>
-					</div>
-				))}
-			</div>
-
-			<div className="flex items-center justify-between gap-4 rounded-md border p-3">
-				<div>
-					<p className="text-sm font-medium">{config.all()}</p>
-					<p className="text-xs text-muted-foreground">{config.allDescription()}</p>
+			<AccordionSection title={m.notificationEvents()} defaultOpen forceOpen={isInvalid}>
+				<div className="grid gap-3 rounded-md border p-3">
+					{getNotificationResourceEvents(resource).map((event) => (
+						<div key={event} className="flex items-center gap-2">
+							<Checkbox
+								id={`notification-event-${event}`}
+								checked={value.events.includes(event)}
+								onCheckedChange={(checked) => toggleEvent(event, checked === true)}
+							/>
+							<Label htmlFor={`notification-event-${event}`} className="font-normal">
+								{notificationEventLabels[event]()}
+							</Label>
+						</div>
+					))}
 				</div>
-				<Switch
-					checked={value[config.allKey]}
-					onCheckedChange={(checked) => onChange({ ...value, [config.allKey]: checked })}
-				/>
-			</div>
+			</AccordionSection>
 
-			{!value[config.allKey] && (
-				<ResourceSelectField
-					label={config.title()}
-					placeholder={config.select()}
-					empty={config.empty()}
-					value={value[config.idsKey]}
-					onChange={(ids) => onChange({ ...value, [config.idsKey]: ids })}
-					options={options}
-					modal={modal}
-				/>
-			)}
+			<AccordionSection title={config.title()} defaultOpen>
+				<div className="grid gap-3">
+					<div className="flex items-center justify-between gap-4 rounded-md border p-3">
+						<div>
+							<p className="text-sm font-medium">{config.all()}</p>
+							<p className="text-xs text-muted-foreground">{config.allDescription()}</p>
+						</div>
+						<Switch
+							checked={value[config.allKey]}
+							onCheckedChange={(checked) => onChange({ ...value, [config.allKey]: checked })}
+						/>
+					</div>
+
+					{!value[config.allKey] && (
+						<ResourceSelectField
+							placeholder={config.select()}
+							empty={config.empty()}
+							value={value[config.idsKey]}
+							onChange={(ids) => onChange({ ...value, [config.idsKey]: ids })}
+							options={options}
+							modal={modal}
+						/>
+					)}
+				</div>
+			</AccordionSection>
 		</>
 	);
 }
 
 function ResourceSelectField({
-	label,
 	placeholder,
 	empty,
 	value,
@@ -252,7 +259,6 @@ function ResourceSelectField({
 	options,
 	modal,
 }: {
-	label: string;
 	placeholder: string;
 	empty: string;
 	value: string[];
@@ -263,46 +269,43 @@ function ResourceSelectField({
 	const anchor = useComboboxAnchor();
 
 	return (
-		<Field>
-			<Label>{label}</Label>
-			<Combobox
-				items={options}
-				multiple
-				autoHighlight
-				value={value}
-				onValueChange={onChange}
-				modal={modal}
-			>
-				<ComboboxChips ref={anchor}>
-					<ComboboxValue>
-						{(values) => (
-							<>
-								{values.map((id: string) => (
-									<ComboboxChip key={id}>
-										{options?.find((option) => option.id === id)?.name ?? id}
-									</ComboboxChip>
-								))}
-								<ComboboxChipsInput placeholder={value.length === 0 ? placeholder : ""} />
-							</>
-						)}
-					</ComboboxValue>
-				</ComboboxChips>
-				<ComboboxContent anchor={anchor}>
-					<ComboboxEmpty>{empty}</ComboboxEmpty>
-					<ComboboxList>
-						{(item: ResourceOption) => (
-							<ComboboxItem key={item.id} value={item.id}>
-								<Item className="p-0">
-									<ItemContent>
-										<ItemTitle className="whitespace-nowrap">{item.name}</ItemTitle>
-										{item.description && <ItemDescription>{item.description}</ItemDescription>}
-									</ItemContent>
-								</Item>
-							</ComboboxItem>
-						)}
-					</ComboboxList>
-				</ComboboxContent>
-			</Combobox>
-		</Field>
+		<Combobox
+			items={options}
+			multiple
+			autoHighlight
+			value={value}
+			onValueChange={onChange}
+			modal={modal}
+		>
+			<ComboboxChips ref={anchor}>
+				<ComboboxValue>
+					{(values) => (
+						<>
+							{values.map((id: string) => (
+								<ComboboxChip key={id}>
+									{options?.find((option) => option.id === id)?.name ?? id}
+								</ComboboxChip>
+							))}
+							<ComboboxChipsInput placeholder={value.length === 0 ? placeholder : ""} />
+						</>
+					)}
+				</ComboboxValue>
+			</ComboboxChips>
+			<ComboboxContent anchor={anchor}>
+				<ComboboxEmpty>{empty}</ComboboxEmpty>
+				<ComboboxList>
+					{(item: ResourceOption) => (
+						<ComboboxItem key={item.id} value={item.id}>
+							<Item className="p-0">
+								<ItemContent>
+									<ItemTitle className="whitespace-nowrap">{item.name}</ItemTitle>
+									{item.description && <ItemDescription>{item.description}</ItemDescription>}
+								</ItemContent>
+							</Item>
+						</ComboboxItem>
+					)}
+				</ComboboxList>
+			</ComboboxContent>
+		</Combobox>
 	);
 }

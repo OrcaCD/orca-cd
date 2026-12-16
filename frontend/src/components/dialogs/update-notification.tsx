@@ -172,37 +172,38 @@ export default function UpdateNotificationDialog({
 							)}
 						/>
 
-						<form.Field
-							name="subscription"
-							validators={{ onSubmit: notificationSubscriptionSchema }}
-							children={(field) => (
-								<NotificationSubscriptionFields
-									value={field.state.value}
-									onChange={field.handleChange}
-									errors={field.state.meta.errors}
-									modal={false}
-									resource={resource}
-									onResourceChange={setResource}
-								/>
-							)}
-						/>
+						<div className="flex flex-col gap-1">
+							<form.Field
+								name="subscription"
+								validators={{ onSubmit: notificationSubscriptionSchema }}
+								children={(field) => (
+									<NotificationSubscriptionFields
+										value={field.state.value}
+										onChange={field.handleChange}
+										errors={field.state.meta.errors}
+										modal={false}
+										resource={resource}
+										onResourceChange={setResource}
+									/>
+								)}
+							/>
 
-						<form.Field
-							name="messageTemplates"
-							validators={{ onSubmit: messageTemplatesSchema }}
-							children={(field) => (
-								<NotificationMessageTemplateFields
-									value={field.state.value}
-									onChange={field.handleChange}
-									onBlur={field.handleBlur}
-									errors={field.state.meta.errors}
-									onTest={handleTestTemplate}
-									isTesting={isTesting || isLoading}
-									resource={resource}
-									onResourceChange={setResource}
-								/>
-							)}
-						/>
+							<form.Field
+								name="messageTemplates"
+								validators={{ onSubmit: messageTemplatesSchema }}
+								children={(field) => (
+									<NotificationMessageTemplateFields
+										value={field.state.value}
+										onChange={field.handleChange}
+										onBlur={field.handleBlur}
+										errors={field.state.meta.errors}
+										onTest={handleTestTemplate}
+										isTesting={isTesting || isLoading}
+										resource={resource}
+									/>
+								)}
+							/>
+						</div>
 
 						<div className="flex flex-wrap gap-2 pt-2">
 							<Button type="submit" disabled={isLoading}>

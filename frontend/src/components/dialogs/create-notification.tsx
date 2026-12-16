@@ -661,7 +661,7 @@ function NotificationEventsStepContent({ form }: { form: NotificationFormApi }) 
 	const [resource, setResource] = useState<NotificationResource>("applications");
 
 	return (
-		<>
+		<div className="flex flex-col gap-1">
 			<form.Field
 				name="subscription"
 				validators={{ onSubmit: notificationBaseSchema.shape.subscription }}
@@ -690,11 +690,10 @@ function NotificationEventsStepContent({ form }: { form: NotificationFormApi }) 
 						onBlur={field.handleBlur}
 						errors={field.state.meta.errors}
 						resource={resource}
-						onResourceChange={setResource}
 					/>
 				)}
 			</form.Field>
-		</>
+		</div>
 	);
 }
 

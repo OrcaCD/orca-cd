@@ -98,10 +98,7 @@ async function submitWizard(dialog: Locator) {
 async function deselectAllEvents(dialog: Locator) {
 	const tabs = { Applications: 9, Agents: 2, Repositories: 2 };
 	for (const [tab, count] of Object.entries(tabs)) {
-		await dialog
-			.getByRole("tab", { name: new RegExp(tab) })
-			.first()
-			.click();
+		await dialog.getByRole("tab", { name: new RegExp(tab) }).click();
 		await expect(dialog.getByRole("checkbox")).toHaveCount(count);
 		for (const checkbox of await dialog.getByRole("checkbox").all()) {
 			await checkbox.uncheck();
@@ -241,7 +238,9 @@ test.describe("Adding a notification", () => {
 
 	test("checks the message template before leaving the events step", async ({ page }) => {
 		const dialog = await startWizard(page, "E2E Template Check", "Webhook");
-		const template = dialog.getByLabel("Message template");
+		const template = dialog.getByLabel("Message template", { exact: true });
+		await expect(template).toHaveCount(0);
+		await dialog.getByRole("button", { name: /Message templates/ }).click();
 
 		await template.fill("{{.Unknown}}");
 		await dialog.getByRole("button", { name: "Next" }).click();
@@ -347,10 +346,7 @@ test.describe("Adding a notification", () => {
 	test("creates a custom notification with only some events", async ({ page }) => {
 		const dialog = await startWizard(page, CUSTOM_NAME, "Custom");
 		await dialog.getByRole("checkbox", { name: "Deployment succeeded" }).uncheck();
-		await dialog
-			.getByRole("tab", { name: /Agents/ })
-			.first()
-			.click();
+		await dialog.getByRole("tab", { name: /Agents/ }).click();
 		await dialog.getByRole("checkbox", { name: "Back online" }).uncheck();
 		await toProviderStep(dialog);
 		await dialog.locator("#customShoutrrrUrl").fill(customConfig(CUSTOM_HOOK));
@@ -557,8 +553,12 @@ test.describe("Editing a notification", () => {
 		await expect(dialog.getByRole("switch").first()).toBeChecked();
 		await expect(dialog.getByRole("checkbox", { name: "Deployment succeeded" })).toBeChecked();
 		await expect(dialog.locator("input[type='url'], input[type='password']")).toHaveCount(0);
+		await expect(dialog.locator("textarea")).toHaveCount(0);
+		await dialog.getByRole("button", { name: /Message templates/ }).click();
 		await expect(dialog.locator("textarea")).toHaveCount(1);
-		await expect(dialog.getByLabel("Message template")).toHaveValue("");
+		const form = dialog.locator("form");
+		expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+		await expect(dialog.getByLabel("Message template", { exact: true })).toHaveValue("");
 		await expect(dialog).not.toContainText(SECRET_HEADER_VALUE);
 		await expect(dialog).not.toContainText(WEBHOOK_HOOK);
 
@@ -595,8 +595,9 @@ test.describe("Editing a notification", () => {
 
 	test("tries and saves a message template per resource type", async ({ page }) => {
 		const dialog = await openEditDialog(page, WEBHOOK_NAME);
-		const template = dialog.getByLabel("Message template");
+		const template = dialog.getByLabel("Message template", { exact: true });
 		const sendTest = dialog.getByRole("button", { name: "Send test with this template" });
+		await dialog.getByRole("button", { name: /Message templates/ }).click();
 
 		await template.fill("{{.Unknown}}");
 		await clearRequests(WEBHOOK_HOOK);
@@ -610,12 +611,11 @@ test.describe("Editing a notification", () => {
 			`${DEFAULT_TEST_MESSAGE} <!here> example-app`,
 		]);
 
-		// Each tab has its own template, tested with sample data of its type.
-		// Switching the template tab also switches the events above.
-		const agentTabs = dialog.getByRole("tab", { name: /Agents/ });
-		await expect(agentTabs).toHaveCount(2);
-		await agentTabs.last().click();
-		await expect(agentTabs.first()).toHaveAttribute("aria-selected", "true");
+		// Each resource type has its own template, tested with sample data of its
+		// type. The tabs above the events also pick the template.
+		const agentTab = dialog.getByRole("tab", { name: /Agents/ });
+		await expect(agentTab).toHaveCount(1);
+		await agentTab.click();
 		await expect(dialog.getByRole("checkbox", { name: "Back online" })).toBeVisible();
 		await expect(template).toHaveValue("");
 		await template.fill("{{.Agent}} is {{.Error}}");
@@ -642,10 +642,10 @@ test.describe("Editing a notification", () => {
 		expect(await waitForMessages(WEBHOOK_HOOK, 1)).toEqual(["example-agent is offline"]);
 
 		const reopened = await openEditDialog(page, WEBHOOK_NAME);
-		await expect(reopened.getByLabel("Message template")).toHaveValue(
+		await expect(reopened.getByLabel("Message template", { exact: true })).toHaveValue(
 			"{{.Message}}{{if .Error}} <!here> {{.Application}}{{end}}",
 		);
-		await reopened.getByLabel("Message template").fill("");
+		await reopened.getByLabel("Message template", { exact: true }).fill("");
 		await reopened.getByRole("button", { name: "Save Changes" }).click();
 		await expect
 			.poll(async () => (await getNotification(page, WEBHOOK_NAME))?.messageTemplates)
