@@ -17,7 +17,7 @@ import (
 func setupImagePollTestEnv(t *testing.T) {
 	t.Helper()
 	setupHandlerTestEnv(t)
-	if err := db.DB.AutoMigrate(&models.Repository{}, &models.Application{}, &models.Notification{}, &models.ApplicationEvent{}, &models.ApplicationDeployment{}, &models.ApplicationImageUpdate{}); err != nil {
+	if err := db.DB.AutoMigrate(&models.Repository{}, &models.Application{}, &models.Notification{}, &models.ApplicationEvent{}, &models.ApplicationDeployment{}, &models.ApplicationImageUpdate{}, &models.ApplicationImageCheck{}); err != nil {
 		t.Fatalf("failed to migrate Application: %v", err)
 	}
 	sse.DefaultBroker = sse.NewBroker(&zerolog_disabled)
@@ -542,6 +542,48 @@ func TestHandleImageUpdatesReport_ReplacesRowsAndKeepsSkipped(t *testing.T) {
 	}
 }
 
+func TestHandleImageUpdatesReport_StoresTheCheckOutcome(t *testing.T) {
+	setupImagePollTestEnv(t)
+	log := testLogger()
+
+	agent := createTestAgent(t, "key-image-check-outcome")
+	app := createTestApplication(t, agent.Id)
+	client := &Client{Id: agent.Id}
+	loadCheck := func() models.ApplicationImageCheck {
+		t.Helper()
+		check, err := gorm.G[models.ApplicationImageCheck](db.DB).Where("application_id = ?", app.Id).First(t.Context())
+		if err != nil {
+			t.Fatalf("load image check: %v", err)
+		}
+		return check
+	}
+
+	checkedAt := time.Now().Add(-time.Minute).Truncate(time.Second)
+	handleImageUpdatesReport(t.Context(), client, &messages.ImageUpdatesReport{
+		ApplicationId: app.Id,
+		CheckedAt:     checkedAt.Unix(),
+		Images:        []*messages.ImageUpdate{{Service: "db", Image: "postgres:17", Status: messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE}},
+	}, &log)
+
+	// A failed check keeps the images and the time of the last successful one.
+	handleImageUpdatesReport(t.Context(), client, &messages.ImageUpdatesReport{ApplicationId: app.Id, ErrorMessage: "no compose file"}, &log)
+	if check := loadCheck(); check.CheckedAt == nil || !check.CheckedAt.Equal(checkedAt) || check.Error != "no compose file" {
+		t.Fatalf("expected the failure next to the last check, got %+v", check)
+	}
+	if count, _ := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*"); count != 1 {
+		t.Fatalf("expected the images of the last check to be kept, got %d", count)
+	}
+
+	// A check without images still counts as a check.
+	handleImageUpdatesReport(t.Context(), client, &messages.ImageUpdatesReport{ApplicationId: app.Id, CheckedAt: time.Now().Unix()}, &log)
+	if check := loadCheck(); check.CheckedAt == nil || !check.CheckedAt.After(checkedAt) || check.Error != "" {
+		t.Fatalf("expected a successful check, got %+v", check)
+	}
+	if count, _ := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*"); count != 0 {
+		t.Fatalf("expected no images, got %d", count)
+	}
+}
+
 func TestHandleImageUpdatesReport_IgnoresOtherAgentsApplications(t *testing.T) {
 	setupImagePollTestEnv(t)
 	log := testLogger()
@@ -598,5 +640,28 @@ func TestHandleClientMessage_ImageUpdatesReportKeepsSkippedServices(t *testing.T
 	}
 	if len(rows) != 1 || rows[0].Status != models.ImageUpdateUpToDate || rows[0].CheckedAt.Before(before) {
 		t.Fatalf("unexpected image updates %+v", rows)
+	}
+}
+
+func TestHandleImageUpdatesReport_KeepsNoImagesWhenTheCheckCantBeStored(t *testing.T) {
+	setupImagePollTestEnv(t)
+	log := testLogger()
+
+	agent := createTestAgent(t, "key-image-check-store-error")
+	app := createTestApplication(t, agent.Id)
+	client := &Client{Id: agent.Id}
+	if err := db.DB.Migrator().DropTable(&models.ApplicationImageCheck{}); err != nil {
+		t.Fatalf("drop image checks: %v", err)
+	}
+
+	handleImageUpdatesReport(t.Context(), client, &messages.ImageUpdatesReport{
+		ApplicationId: app.Id,
+		CheckedAt:     time.Now().Unix(),
+		Images:        []*messages.ImageUpdate{{Service: "db", Image: "postgres:17", Status: messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE}},
+	}, &log)
+	handleImageUpdatesReport(t.Context(), client, &messages.ImageUpdatesReport{ApplicationId: app.Id, ErrorMessage: "no compose file"}, &log)
+
+	if count, _ := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*"); count != 0 {
+		t.Fatalf("expected the images to be rolled back with the check, got %d", count)
 	}
 }

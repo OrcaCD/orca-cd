@@ -4,14 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/hub/releaseage"
 )
 
 // serviceReleaseAgePrefix names the release age of a service in
 // ManagedSettings, followed by the service name.
-const serviceReleaseAgePrefix = "releaseAge.serviceOverrides."
+const serviceReleaseAgePrefix = releaseage.ServiceSettingPrefix
 
 // maxServiceReleaseAges matches the API's limit of service overrides.
 const maxServiceReleaseAges = 100
@@ -78,7 +80,8 @@ func asMap(value any) (map[string]any, bool) {
 
 // applyServices sets the release ages of the services in x-orcacd. Overrides
 // that x-orcacd set before but no longer does are removed, those set through
-// the API stay.
+// the API stay. A service whose age x-orcacd sets loses the exemption from the
+// global minimum an admin gave it, as that was for the age the admin set.
 func (c *Config) applyServices(app *models.Application) []string {
 	overrides := maps.Clone(app.ReleaseAgeServiceOverrides)
 	if overrides == nil {
@@ -91,9 +94,19 @@ func (c *Config) applyServices(app *models.Application) []string {
 		}
 	}
 	maps.Copy(overrides, c.serviceReleaseAges)
-	if maps.Equal(app.ReleaseAgeServiceOverrides, overrides) {
-		return nil
+
+	var changed []string
+	if !maps.Equal(app.ReleaseAgeServiceOverrides, overrides) {
+		app.ReleaseAgeServiceOverrides = overrides
+		changed = append(changed, "ReleaseAgeServiceOverrides")
 	}
-	app.ReleaseAgeServiceOverrides = overrides
-	return []string{"ReleaseAgeServiceOverrides"}
+	exempt := slices.DeleteFunc(slices.Clone(app.ReleaseAgeExemptServices), func(service string) bool {
+		_, set := c.serviceReleaseAges[service]
+		return set
+	})
+	if len(exempt) != len(app.ReleaseAgeExemptServices) {
+		app.ReleaseAgeExemptServices = exempt
+		changed = append(changed, "ReleaseAgeExemptServices")
+	}
+	return changed
 }

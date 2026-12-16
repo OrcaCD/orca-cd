@@ -3,7 +3,6 @@ package routes
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -64,7 +63,7 @@ func setupTestDBWithApplications(t *testing.T) {
 	t.Helper()
 	setupTestDB(t)
 
-	if err := db.DB.AutoMigrate(&models.Agent{}, &models.Repository{}, &models.Application{}, &models.ApplicationEvent{}, &models.ApplicationDeployment{}, &models.Settings{}, &models.ApplicationImageUpdate{}); err != nil {
+	if err := db.DB.AutoMigrate(&models.Agent{}, &models.Repository{}, &models.Application{}, &models.ApplicationEvent{}, &models.ApplicationDeployment{}, &models.Settings{}, &models.ApplicationImageUpdate{}, &models.ApplicationImageCheck{}); err != nil {
 		t.Fatalf("failed to migrate dependencies: %v", err)
 	}
 
@@ -89,7 +88,6 @@ func jsonResponseWithBody(code int, body string) *http.Response {
 }
 
 func mockApplicationRepositoryHTTPClient(composeFile string) func() {
-	encodedComposeFile := base64.StdEncoding.EncodeToString([]byte(composeFile))
 	originalClient := httpclient.Default
 
 	httpclient.Default = &http.Client{
@@ -98,7 +96,9 @@ func mockApplicationRepositoryHTTPClient(composeFile string) func() {
 			case strings.Contains(req.URL.Path, "/git/trees/"):
 				return jsonResponseWithBody(http.StatusOK, `{"tree":[{"path":"services/billing.yml","type":"blob"},{"path":"deployments/prod.yml","type":"blob"},{"path":"deployments/release.yml","type":"blob"},{"path":"deploy.yml","type":"blob"}]}`), nil
 			case strings.Contains(req.URL.Path, "/contents/"):
-				return jsonResponseWithBody(http.StatusOK, `{"content":"`+encodedComposeFile+`","encoding":"base64"}`), nil
+				response := jsonResponseWithBody(http.StatusOK, composeFile)
+				response.Header.Set("Content-Type", "application/vnd.github.raw+json")
+				return response, nil
 			case strings.Contains(req.URL.Path, "/commits/"):
 				return jsonResponseWithBody(http.StatusOK, `{"sha":"`+mockLatestCommitHash+`","commit":{"message":"`+mockLatestCommitMsg+`"}}`), nil
 			default:
@@ -1637,6 +1637,7 @@ func TestDeleteApplicationHandler_Success(t *testing.T) {
 	if count != 0 {
 		t.Error("expected application to be deleted from DB")
 	}
+	assertAuditTargetName(t, "deleted", "application", app.Id, "Delete Me")
 }
 
 func TestDeleteApplicationHandler_AgentOffline_KeepsApp(t *testing.T) {
@@ -2007,5 +2008,56 @@ func TestUpdateApplicationHandler_ResetsWarningsOnlyWhenComposeFileChanges(t *te
 				t.Errorf("Warnings = %q, want %q", updated.Warnings, tt.wantWarnings)
 			}
 		})
+	}
+}
+
+func TestApplicationAdditionalFileSelection(t *testing.T) {
+	setupTestDBWithApplications(t)
+	repo := seedTestRepository(t, "https://github.com/owner/repo-extra-files")
+	agent := seedTestAgent(t, "agent-extra-files")
+	payload := map[string]any{
+		"name": "With files", "repositoryId": repo.Id, "agentId": agent.Id,
+		"branch": "main", "path": "stack/compose.yaml",
+		"additionalFilePaths": []string{"stack/config/site.conf"},
+	}
+	send := func(method, id string) applicationResponse {
+		t.Helper()
+		data, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, w := makeAuthContext(t, "user-1")
+		c.Request = httptest.NewRequest(method, "/api/v1/applications"+id, bytes.NewReader(data))
+		c.Request.Header.Set("Content-Type", "application/json")
+		if method == http.MethodPost {
+			CreateApplicationHandler(c)
+		} else {
+			c.Params = []gin.Param{{Key: "id", Value: strings.TrimPrefix(id, "/")}}
+			UpdateApplicationHandler(c)
+		}
+		if w.Code != http.StatusCreated && w.Code != http.StatusOK {
+			t.Fatalf("%s application: %d %s", method, w.Code, w.Body.String())
+		}
+		var body applicationResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	created := send(http.MethodPost, "")
+	if len(created.AdditionalFilePaths) != 1 || created.AdditionalFilePaths[0] != "stack/config/site.conf" {
+		t.Fatalf("created selection = %v", created.AdditionalFilePaths)
+	}
+	delete(payload, "additionalFilePaths")
+	if unchanged := send(http.MethodPut, "/"+created.Id); len(unchanged.AdditionalFilePaths) != 1 {
+		t.Fatalf("omitting paths changed the selection: %v", unchanged.AdditionalFilePaths)
+	}
+	payload["additionalFilePaths"] = []string{}
+	if cleared := send(http.MethodPut, "/"+created.Id); cleared.AdditionalFilePaths == nil || len(cleared.AdditionalFilePaths) != 0 {
+		t.Fatalf("cleared selection = %#v", cleared.AdditionalFilePaths)
+	}
+	stored, err := gorm.G[models.Application](db.DB).Where("id = ?", created.Id).First(t.Context())
+	if err != nil || stored.AdditionalFiles != "" || stored.PendingFilesRevision == "" {
+		t.Fatalf("deselection did not clear cached files and mark the edit as pending: %+v, %v", stored, err)
 	}
 }

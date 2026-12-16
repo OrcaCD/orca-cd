@@ -15,7 +15,7 @@ export function connectEventStream<T>({
 	eventName: string;
 	finalReasons: ReadonlySet<string>;
 	onData: (data: T) => void;
-	onStatus: (status: StreamStatus, endReason: string | null) => void;
+	onStatus: (status: StreamStatus, endReason: string | null, endError?: string | null) => void;
 }): () => void {
 	let source: EventSource | undefined;
 	let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -31,15 +31,15 @@ export function connectEventStream<T>({
 		retryTimer = undefined;
 	};
 
-	const finish = (endReason: string) => {
+	const finish = (endReason: string, endError: string | null = null) => {
 		finished = true;
 		close();
-		onStatus("ended", endReason);
+		onStatus("ended", endReason, endError);
 	};
 
 	const retry = () => {
 		close();
-		onStatus("connecting", null);
+		onStatus("connecting", null, null);
 		retryTimer = setTimeout(open, Math.min(RETRY_BASE_MS * 2 ** attempts, RETRY_MAX_MS));
 		attempts++;
 	};
@@ -52,15 +52,15 @@ export function connectEventStream<T>({
 
 		const stream = new EventSource(getUrl());
 		source = stream;
-		stream.addEventListener("open", () => onStatus("live", null));
+		stream.addEventListener("open", () => onStatus("live", null, null));
 		stream.addEventListener(eventName, (event) => {
 			attempts = 0;
 			onData(JSON.parse((event as MessageEvent<string>).data) as T);
 		});
 		stream.addEventListener("end", (event) => {
-			const { reason } = JSON.parse(event.data) as { reason: string };
+			const { reason, error } = JSON.parse(event.data) as { reason: string; error?: string };
 			if (finalReasons.has(reason)) {
-				finish(reason);
+				finish(reason, error || null);
 			} else {
 				retry();
 			}
@@ -81,7 +81,7 @@ export function connectEventStream<T>({
 		if (suspended) {
 			suspended = false;
 			attempts = 0;
-			onStatus("connecting", null);
+			onStatus("connecting", null, null);
 			open();
 		}
 	};

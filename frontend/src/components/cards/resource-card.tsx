@@ -116,7 +116,7 @@ export function CardError({ message, className }: { message: string; className?:
 	return (
 		<p
 			className={cn(
-				"flex items-start gap-1.5 text-xs leading-4 text-red-600 dark:text-red-400",
+				"relative flex items-start gap-1.5 text-xs leading-4 text-red-600 dark:text-red-400",
 				className,
 			)}
 			title={message}
@@ -128,62 +128,21 @@ export function CardError({ message, className }: { message: string; className?:
 }
 
 interface ResourceCardProps {
-	icon: ReactNode;
-	title: string;
-	subtitle?: ReactNode;
-	monoSubtitle?: boolean;
-	action?: ReactNode;
+	identity: ReactNode;
+	actions: ReactNode;
 	children: ReactNode;
 	footer: ReactNode;
-	className?: string;
 }
 
-/** Shared shell of the resource cards: identity header, resource specific body and a footer bar. */
-export function ResourceCard({
-	icon,
-	title,
-	subtitle,
-	monoSubtitle = false,
-	action,
-	children,
-	footer,
-	className,
-}: ResourceCardProps) {
+export function ResourceCard({ identity, actions, children, footer }: ResourceCardProps) {
 	return (
-		<Card
-			className={cn(
-				"h-full gap-0 py-0 transition-[box-shadow] duration-200 hover:ring-primary/40 hover:shadow-[0_12px_32px_-16px_oklch(0.3_0.08_250/35%)]",
-				className,
-			)}
-		>
-			<div className="flex items-center gap-3 px-4 pt-4">
-				<div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted ring-1 ring-foreground/5 ring-inset">
-					{icon}
-				</div>
-				<div className="min-w-0 flex-1">
-					<h3
-						className="truncate text-[0.9375rem] leading-snug font-semibold tracking-tight"
-						title={title}
-					>
-						{title}
-					</h3>
-					{subtitle ? (
-						<div
-							className={cn(
-								"mt-0.5 truncate text-xs text-muted-foreground",
-								monoSubtitle && "font-mono text-[0.6875rem]",
-							)}
-						>
-							{subtitle}
-						</div>
-					) : null}
-				</div>
-				{action ? <div className="-mr-1 shrink-0 self-start">{action}</div> : null}
+		<Card className="relative isolate h-full min-w-0 gap-0 py-0 shadow-xs transition-shadow duration-200 hover:shadow-[0_12px_32px_-16px_oklch(0.3_0.08_250/35%)] hover:ring-primary/40 focus-within:ring-primary/50">
+			<div className="flex items-center gap-2 px-4 pt-4">
+				{identity}
+				<div className="relative -mr-1 shrink-0">{actions}</div>
 			</div>
-
-			<div className="flex-1 px-4 pt-5 pb-4">{children}</div>
-
-			<div className="flex min-h-10 items-center justify-between gap-3 border-t px-4 py-2 text-xs text-muted-foreground dark:bg-muted/40">
+			<div className="flex-1 px-4 py-4">{children}</div>
+			<div className="flex min-h-11 items-center justify-between gap-2 border-t bg-muted/35 px-4 py-2 text-xs text-muted-foreground">
 				{footer}
 			</div>
 		</Card>

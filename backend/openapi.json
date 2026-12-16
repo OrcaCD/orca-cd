@@ -30,6 +30,63 @@
         ],
         "type": "object"
       },
+      "AdminDiagnosticsResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "agentIssues": {
+            "$ref": "#/components/schemas/DiagnosticsAgentIssuesResponse"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/DiagnosticsConfigResponse"
+          },
+          "connections": {
+            "$ref": "#/components/schemas/DiagnosticsConnectionsResponse"
+          },
+          "database": {
+            "$ref": "#/components/schemas/DiagnosticsDatabaseResponse"
+          },
+          "demo": {
+            "type": "boolean"
+          },
+          "generatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "maintenance": {
+            "$ref": "#/components/schemas/DiagnosticsMaintenanceResponse"
+          },
+          "process": {
+            "$ref": "#/components/schemas/DiagnosticsProcessResponse"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/DiagnosticsQueueResponse"
+          },
+          "version": {
+            "type": "string"
+          },
+          "workers": {
+            "$ref": "#/components/schemas/DiagnosticsWorkersResponse"
+          }
+        },
+        "required": [
+          "generatedAt",
+          "demo",
+          "version",
+          "commit",
+          "process",
+          "queue",
+          "connections",
+          "database",
+          "workers",
+          "maintenance",
+          "config",
+          "agentIssues"
+        ],
+        "type": "object"
+      },
       "AdminSystemInfoResponse": {
         "additionalProperties": true,
         "properties": {
@@ -211,6 +268,16 @@
             "format": "int64",
             "type": "integer"
           },
+          "capabilities": {
+            "description": "Features reported by the connected agent, empty while offline",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -275,6 +342,7 @@
           "version",
           "dockerVersion",
           "versionStatus",
+          "capabilities",
           "allowedIps",
           "lastIp",
           "createdAt",
@@ -657,6 +725,15 @@
       "ApplicationResponse": {
         "additionalProperties": true,
         "properties": {
+          "additionalFilePaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "agentId": {
             "type": "string"
           },
@@ -828,6 +905,7 @@
           "path",
           "createdAt",
           "updatedAt",
+          "additionalFilePaths",
           "composeFile",
           "imagePollEnabled",
           "imagePollIntervalSeconds",
@@ -881,6 +959,13 @@
               "null"
             ]
           },
+          "apiTokenName": {
+            "description": "Display name of the API token, if it still exists.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -894,7 +979,36 @@
           "id": {
             "type": "string"
           },
+          "targetBuiltIn": {
+            "description": "Built-in role key for built-in role targets, null otherwise.",
+            "enum": [
+              "admin",
+              "user"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetDeleted": {
+            "description": "Whether the target resource no longer exists.",
+            "type": "boolean"
+          },
+          "targetIcon": {
+            "description": "Icon name for applications and agents, or provider key for repositories.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "targetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetName": {
+            "description": "Display name of the target resource, if available.",
             "type": [
               "string",
               "null"
@@ -917,7 +1031,12 @@
           "eventType",
           "targetType",
           "targetId",
-          "apiTokenId"
+          "targetName",
+          "targetIcon",
+          "targetBuiltIn",
+          "targetDeleted",
+          "apiTokenId",
+          "apiTokenName"
         ],
         "type": "object"
       },
@@ -1380,6 +1499,17 @@
       "CreateApplicationRequest": {
         "additionalProperties": true,
         "properties": {
+          "additionalFilePaths": {
+            "description": "Repository file paths under the Compose file directory",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "agentId": {
             "minLength": 1,
             "type": "string"
@@ -1735,6 +1865,607 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DiagnosticsAgentCapabilityIssue": {
+        "additionalProperties": true,
+        "properties": {
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "missing"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsAgentIssue": {
+        "additionalProperties": true,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsAgentIssuesResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "incompatibleAgents": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticsAgentIssue"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "missingCapabilities": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticsAgentCapabilityIssue"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "outdatedAgents": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticsAgentIssue"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "incompatibleAgents",
+          "outdatedAgents",
+          "missingCapabilities"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsConfigResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "allowDowngrade": {
+            "type": "boolean"
+          },
+          "allowedIpsCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proxyHeaderDetected": {
+            "type": "boolean"
+          },
+          "skipAgentVersionCheck": {
+            "type": "boolean"
+          },
+          "trustedProxiesCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "trustedProxiesCount",
+          "allowedIpsCount",
+          "skipAgentVersionCheck",
+          "allowDowngrade",
+          "proxyHeaderDetected"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsConnectionsResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "agentsConnected": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "agentsTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "busiestAgentStreams": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "droppedSseEvents": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "droppedWsMessages": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "logStreams": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "maxStreamsPerAgent": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingContainerInspects": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingContainerLists": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingDeletes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingEnvLists": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingEnvUpdates": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sseBusiestUserStreams": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sseMaxPerUser": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sseStreams": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sseUniqueUsers": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "statsStreams": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agentsConnected",
+          "agentsTotal",
+          "logStreams",
+          "statsStreams",
+          "maxStreamsPerAgent",
+          "busiestAgentStreams",
+          "pendingDeletes",
+          "pendingEnvLists",
+          "pendingEnvUpdates",
+          "pendingContainerLists",
+          "pendingContainerInspects",
+          "droppedWsMessages",
+          "sseStreams",
+          "sseUniqueUsers",
+          "sseBusiestUserStreams",
+          "sseMaxPerUser",
+          "droppedSseEvents"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsDatabaseResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "freelistPages": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pool": {
+            "$ref": "#/components/schemas/DiagnosticsPoolResponse"
+          },
+          "reclaimableBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "schemaDirty": {
+            "type": "boolean"
+          },
+          "schemaVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tables": {
+            "$ref": "#/components/schemas/DiagnosticsTablesResponse"
+          },
+          "walBytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sizeBytes",
+          "walBytes",
+          "freelistPages",
+          "reclaimableBytes",
+          "schemaVersion",
+          "schemaDirty",
+          "pool",
+          "tables"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsHealthGateResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "verifying": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "waitingForOfflineAgent": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "verifying",
+          "waitingForOfflineAgent"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsImagePullDebouncerResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "coalesced": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pending": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending",
+          "coalesced"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsMaintenanceResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "githubTriggersPruner": {
+            "$ref": "#/components/schemas/DiagnosticsPrunerResponse"
+          },
+          "healthHistoryPruner": {
+            "$ref": "#/components/schemas/DiagnosticsPrunerResponse"
+          },
+          "vacuum": {
+            "$ref": "#/components/schemas/DiagnosticsVacuumResponse"
+          }
+        },
+        "required": [
+          "vacuum",
+          "healthHistoryPruner",
+          "githubTriggersPruner"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsPollerResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "activeSyncs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "intervalSeconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastTickAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pollingRepos": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rejectedManualSyncs": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pollingRepos",
+          "activeSyncs",
+          "intervalSeconds",
+          "lastTickAt",
+          "rejectedManualSyncs"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsPoolResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "idle": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inUse": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "maxOpen": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "waitCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "waitDurationMs": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "maxOpen",
+          "open",
+          "inUse",
+          "idle",
+          "waitCount",
+          "waitDurationMs"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsProcessResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "cpus": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "goVersion": {
+            "type": "string"
+          },
+          "goroutines": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "heapAllocBytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sysBytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uptimeSeconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "startedAt",
+          "uptimeSeconds",
+          "goVersion",
+          "cpus",
+          "goroutines",
+          "heapAllocBytes",
+          "sysBytes"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsPrunerResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "intervalSeconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastPrunedRows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastRunAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retentionSeconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "intervalSeconds",
+          "retentionSeconds",
+          "startedAt",
+          "lastRunAt",
+          "lastPrunedRows",
+          "lastError"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsQueueResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "activeWorkers": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "capacity": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dropped": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "jobTimeoutSeconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "processed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "queued": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "workers": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued",
+          "capacity",
+          "workers",
+          "activeWorkers",
+          "processed",
+          "dropped",
+          "jobTimeoutSeconds"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsTablesResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "applicationDeployments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "applicationEvents": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "applicationHealthChanges": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "auditLogs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "githubActionsTriggers": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "applicationEvents",
+          "auditLogs",
+          "applicationHealthChanges",
+          "applicationDeployments",
+          "githubActionsTriggers"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsVacuumResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "intervalSeconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastDurationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastRunAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "intervalSeconds",
+          "startedAt",
+          "lastRunAt",
+          "lastDurationMs",
+          "lastError"
+        ],
+        "type": "object"
+      },
+      "DiagnosticsWorkersResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "healthGate": {
+            "$ref": "#/components/schemas/DiagnosticsHealthGateResponse"
+          },
+          "imagePullDebouncer": {
+            "$ref": "#/components/schemas/DiagnosticsImagePullDebouncerResponse"
+          },
+          "poller": {
+            "$ref": "#/components/schemas/DiagnosticsPollerResponse"
+          }
+        },
+        "required": [
+          "poller",
+          "imagePullDebouncer",
+          "healthGate"
+        ],
         "type": "object"
       },
       "EnvChangeRequest": {
@@ -2098,6 +2829,14 @@
       "ImageUpdatesResponse": {
         "additionalProperties": true,
         "properties": {
+          "checkError": {
+            "description": "Why the last image check failed, empty after a success",
+            "type": "string"
+          },
+          "checkRequested": {
+            "description": "No image check succeeded yet, so the agent was asked for one. Its result is published as an update of this list.",
+            "type": "boolean"
+          },
           "checkedAt": {
             "description": "When the images were last checked",
             "format": "date-time",
@@ -2118,6 +2857,8 @@
         },
         "required": [
           "checkedAt",
+          "checkRequested",
+          "checkError",
           "images"
         ],
         "type": "object"
@@ -2944,6 +3685,16 @@
               "null"
             ]
           },
+          "exemptServices": {
+            "description": "Services whose override an admin set below the global minimum release age or to 0, which the global one doesn't raise",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "minimumSeconds": {
             "description": "The minimum release age of the images, null uses the global one",
             "format": "int64",
@@ -2964,7 +3715,8 @@
         "required": [
           "minimumSeconds",
           "allowedRegistries",
-          "serviceOverrides"
+          "serviceOverrides",
+          "exemptServices"
         ],
         "type": "object"
       },
@@ -3635,6 +4387,14 @@
       "UpdateApplicationRequest": {
         "additionalProperties": true,
         "properties": {
+          "additionalFilePaths": {
+            "description": "Repository file paths under the Compose file directory. Omit to keep the selection. Send an empty array to clear it.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
           "agentId": {
             "minLength": 1,
             "type": "string"
@@ -4030,7 +4790,7 @@
         "additionalProperties": true,
         "properties": {
           "minimumSeconds": {
-            "description": "The minimum release age of the service in seconds, at most 365 days and not below the global one. null removes the override.",
+            "description": "The minimum release age of the service in seconds, at most 365 days. Only admins can set 0 or an age below the global one. null removes the override.",
             "format": "int64",
             "type": [
               "integer",
@@ -4550,6 +5310,66 @@
           }
         ],
         "summary": "List audit log entries",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/admin/diagnostics": {
+      "get": {
+        "description": "Returns a read-only snapshot of hub runtime, database, queues, connections, workers, and maintenance state. Returns sample data in demo mode. Needs an admin, or an API token with the `admin` scope of an admin.",
+        "operationId": "get-diagnostics",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDiagnosticsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired authentication"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Get hub runtime diagnostics",
         "tags": [
           "Admin"
         ]
@@ -6814,7 +7634,7 @@
         ]
       },
       "post": {
-        "description": "Reads the compose file from the latest commit of the branch and starts the first deployment. Settings in x-orcacd of the compose file replace those of the request. Needs read access to the repository and the agent. Answers 422 when the repository can't be read or x-orcacd is invalid. Needs the `application:create` permission.",
+        "description": "Reads the Compose file and any selected additional files from the latest commit of the branch and starts the first deployment. Settings in x-orcacd of the compose file replace those of the request. Needs read access to the repository and the agent. Answers 422 when the repository can't be read or x-orcacd is invalid. Needs the `application:create` permission.",
         "operationId": "create-application",
         "requestBody": {
           "content": {
@@ -7124,7 +7944,7 @@
         ]
       },
       "put": {
-        "description": "Reads the compose file from the latest commit of the branch again. Moving the application to another agent or renaming its compose project removes it from the old agent first, which needs the `application:deploy` permission, as does a new source, which also needs read access to the new repository or agent. Settings in x-orcacd of the compose file replace those of the request, and the request must not change those that came from it before (409). Answers 422 when the repository can't be read or x-orcacd is invalid. Needs the `application:update` permission.",
+        "description": "Reads the Compose file and any selected additional files from the latest commit of the branch again. Moving the application to another agent or renaming its compose project removes it from the old agent first, which needs the `application:deploy` permission, as does a new source, which also needs read access to the new repository or agent. Settings in x-orcacd of the compose file replace those of the request, and the request must not change those that came from it before (409). Answers 422 when the repository can't be read or x-orcacd is invalid. Needs the `application:update` permission.",
         "operationId": "update-application",
         "parameters": [
           {
@@ -7560,7 +8380,7 @@
     },
     "/applications/{id}/deploy": {
       "post": {
-        "description": "Deploys the current compose file again. The deployment runs in the background, its progress shows in the events of the application. Needs the `application:deploy` permission.",
+        "description": "Deploys the current Compose file and any selected additional files again. The deployment runs in the background, its progress shows in the events of the application. Needs the `application:deploy` permission.",
         "operationId": "deploy-application",
         "parameters": [
           {
@@ -8284,7 +9104,7 @@
     },
     "/applications/{id}/image-updates": {
       "get": {
-        "description": "Returns the update state of every image of the application as of the last image check, including updates held back by the minimum release age. Needs the `application:read` permission.",
+        "description": "Returns the update state of every image of the application as of the last image check, including updates held back by the minimum release age. Until a check succeeded, the agent is asked to check the images without updating them. Needs the `application:read` permission.",
         "operationId": "list-application-image-updates",
         "parameters": [
           {
@@ -8660,7 +9480,7 @@
     },
     "/applications/{id}/release-age/services/{service}": {
       "put": {
-        "description": "Sets the minimum release age of the images of one compose service of an application, at most 100 services can have one. Not possible when x-orcacd of the service sets it (409). Needs the `application:update` permission.",
+        "description": "Sets the minimum release age of the images of one compose service of an application, at most 100 services can have one. Only admins can turn it off with 0 or set it below the global minimum, which then doesn't raise it (403). Not possible when x-orcacd of the service sets it (409). Needs the `application:pull_images` permission.",
         "operationId": "update-service-release-age",
         "parameters": [
           {

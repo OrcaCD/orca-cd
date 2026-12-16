@@ -91,8 +91,8 @@ export function ContainerPanel({
 							<p className="text-sm text-muted-foreground">{m.monitoringLogsDriverNone()}</p>
 						) : (
 							<LogsPanel
-								applicationId={applicationId}
-								containerId={container.id}
+								streamKey={`${applicationId}/${container.id}`}
+								baseUrl={`${API_BASE}/applications/${applicationId}/containers/${container.id}/logs/stream`}
 								runId={container.startedAt ?? ""}
 								filter={debouncedFilter}
 								follow={follow}

@@ -212,6 +212,8 @@ export function actionDescription(resource: PermissionResource, action: Permissi
 			return m.permissionAgentUpdateDescription();
 		case "agent.delete":
 			return m.permissionAgentDeleteDescription();
+		case "agent.inspect":
+			return m.permissionAgentInspectDescription();
 		case "notification.update":
 			return m.permissionNotificationUpdateDescription();
 		case "api_token.create":

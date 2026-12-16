@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
+	cerrdefs "github.com/containerd/errdefs"
 	containerapi "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 )
@@ -283,5 +285,178 @@ func TestStreamLogs_EmitErrorStopsReading(t *testing.T) {
 	})
 	if !errors.Is(err, stop) || calls != 1 {
 		t.Errorf("err = %v, calls = %d", err, calls)
+	}
+}
+
+func collectAgentLogs(
+	t *testing.T,
+	cli client.APIClient,
+	files map[string][]byte,
+	req LogsRequest,
+) ([]*messages.LogLine, bool, error) {
+	t.Helper()
+	var lines []*messages.LogLine
+	started := false
+	readFile := func(path string) ([]byte, error) {
+		if data, ok := files[path]; ok {
+			return data, nil
+		}
+		return nil, os.ErrNotExist
+	}
+	err := streamAgentLogs(t.Context(), cli, readFile, req, func() { started = true }, func(line *messages.LogLine) error {
+		lines = append(lines, line)
+		return nil
+	})
+	return lines, started, err
+}
+
+func TestStreamAgentLogs_ReadsOwnContainerOnly(t *testing.T) {
+	const otherAgentID = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+	var body bytes.Buffer
+	body.Write(muxFrame(1, "2026-01-02T03:04:05Z agent connected\n"))
+	body.Write(muxFrame(2, "2026-01-02T03:04:06Z agent warning\n"))
+
+	cli := &fakeLogsAPI{
+		results: map[string]client.ContainerInspectResult{
+			testContainerID: {
+				Container: containerapi.InspectResponse{
+					ID:     testContainerID,
+					Config: &containerapi.Config{Tty: false},
+				},
+			},
+			otherAgentID: {
+				Container: containerapi.InspectResponse{
+					ID:     otherAgentID,
+					Config: &containerapi.Config{Tty: false},
+				},
+			},
+		},
+		body: &body,
+	}
+	files := map[string][]byte{
+		"/proc/self/cgroup": []byte("0::/system.slice/docker-" + testContainerID + ".scope\n"),
+	}
+
+	since := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	lines, started, err := collectAgentLogs(t, cli, files, LogsRequest{Tail: 50, Since: since, Follow: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !started {
+		t.Fatal("started was not called")
+	}
+	if len(cli.logsCalls) != 1 || cli.logsCalls[0] != testContainerID {
+		t.Fatalf("logsCalls = %v, want [%s]", cli.logsCalls, testContainerID)
+	}
+	if cli.logsOpts.Tail != "50" || !cli.logsOpts.Follow || cli.logsOpts.Since == "" {
+		t.Errorf("logsOpts = %+v", cli.logsOpts)
+	}
+	if len(lines) != 2 || lines[0].Text != "agent connected" || lines[1].Text != "agent warning" {
+		t.Errorf("lines = %v", lines)
+	}
+	if lines[1].Stream != messages.LogStream_LOG_STREAM_STDERR {
+		t.Errorf("second line stream = %v", lines[1].Stream)
+	}
+}
+
+func TestStreamAgentLogs_NotContainerized(t *testing.T) {
+	cli := &fakeLogsAPI{body: strings.NewReader("")}
+	files := map[string][]byte{
+		"/proc/self/cgroup":    []byte("0::/user.slice/user-1000.slice/session-2.scope\n"),
+		"/proc/self/mountinfo": []byte("29 1 8:1 / / rw,relatime - ext4 /dev/sda rw\n"),
+	}
+
+	_, started, err := collectAgentLogs(t, cli, files, LogsRequest{Tail: 100})
+	if !errors.Is(err, ErrLogsUnavailable) {
+		t.Fatalf("err = %v, want ErrLogsUnavailable", err)
+	}
+	if !strings.Contains(err.Error(), "not running in a Docker container") {
+		t.Errorf("err = %v", err)
+	}
+	if started || len(cli.logsCalls) != 0 {
+		t.Error("logs must not be opened when the agent is not containerized")
+	}
+}
+
+func TestStreamAgentLogs_RejectsMismatchedInspectedID(t *testing.T) {
+	cli := &fakeLogsAPI{
+		results: map[string]client.ContainerInspectResult{
+			testContainerID: {
+				Container: containerapi.InspectResponse{
+					ID: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+				},
+			},
+		},
+		body: strings.NewReader(""),
+	}
+	files := map[string][]byte{
+		"/proc/self/cgroup": []byte("0::/docker/" + testContainerID + "\n"),
+	}
+
+	_, started, err := collectAgentLogs(t, cli, files, LogsRequest{Tail: 100})
+	if !errors.Is(err, ErrLogsUnavailable) {
+		t.Fatalf("err = %v, want ErrLogsUnavailable", err)
+	}
+	if started || len(cli.logsCalls) != 0 {
+		t.Error("logs must not be opened for a mismatched container")
+	}
+}
+
+func TestStreamAgentLogs_LogDriverNone(t *testing.T) {
+	cli := &fakeLogsAPI{
+		results: map[string]client.ContainerInspectResult{
+			testContainerID: {
+				Container: containerapi.InspectResponse{
+					ID: testContainerID,
+					HostConfig: &containerapi.HostConfig{
+						LogConfig: containerapi.LogConfig{Type: "none"},
+					},
+				},
+			},
+		},
+		body: strings.NewReader(""),
+	}
+	files := map[string][]byte{
+		"/proc/self/cgroup": []byte("0::/docker/" + testContainerID + "\n"),
+	}
+
+	_, started, err := collectAgentLogs(t, cli, files, LogsRequest{Tail: 100})
+	if !errors.Is(err, ErrLogsUnavailable) {
+		t.Fatalf("err = %v, want ErrLogsUnavailable", err)
+	}
+	if started || len(cli.logsCalls) != 0 {
+		t.Error("logs must not be opened when logging driver is none")
+	}
+}
+
+func TestStreamAgentLogs_UnsupportedLoggingDriver(t *testing.T) {
+	cli := &fakeLogsAPI{
+		results: map[string]client.ContainerInspectResult{
+			testContainerID: {
+				Container: containerapi.InspectResponse{
+					ID: testContainerID,
+				},
+			},
+		},
+		logsErr: cerrdefs.ErrNotImplemented,
+	}
+	files := map[string][]byte{
+		"/proc/self/cgroup": []byte("0::/docker/" + testContainerID + "\n"),
+	}
+
+	_, started, err := collectAgentLogs(t, cli, files, LogsRequest{Tail: 100})
+	if !errors.Is(err, ErrLogsUnavailable) {
+		t.Fatalf("err = %v, want ErrLogsUnavailable", err)
+	}
+	if started {
+		t.Error("started must not be called on open failure")
+	}
+}
+
+func TestStreamAgentLogs_DaemonUnreachable(t *testing.T) {
+	c := &Client{}
+	err := c.StreamAgentLogs(t.Context(), LogsRequest{Tail: 100}, func() {}, func(*messages.LogLine) error { return nil })
+	if !errors.Is(err, ErrDaemonUnreachable) {
+		t.Fatalf("err = %v, want ErrDaemonUnreachable", err)
 	}
 }

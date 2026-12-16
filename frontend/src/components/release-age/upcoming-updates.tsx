@@ -1,19 +1,14 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, Info, LoaderCircle } from "lucide-react";
 import ErrorAlert from "@/components/alerts/error-alert";
 import { ManagedSettingHint } from "@/components/applications/managed-setting-hint";
 import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
+import {
+	ServiceReleaseAge,
+	ServiceReleaseAgeSwitch,
+} from "@/components/release-age/service-release-age";
 import { RelativeTime } from "@/components/relative-time";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -24,51 +19,41 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { toast } from "@/components/ui/toast";
 import { useNow } from "@/hooks/use-now";
 import { useFetch } from "@/lib/api";
-import { isManaged, updateServiceReleaseAge, type Application } from "@/lib/applications";
+import { useAuth } from "@/lib/auth";
+import { isManaged, type Application } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
 import {
-	dayInSeconds,
 	effectiveMinimumSeconds,
 	formatReleaseAge,
 	ImageUpdateStatus,
-	shortDigest,
+	imageVersionLabel,
 	usesGlobalMinimum,
 	type GlobalReleaseAgeSettings,
 	type ImageUpdate,
 	type ImageUpdates,
 } from "@/lib/release-age";
-import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/_authenticated/applications/$id/image-updates")({
-	component: ImageUpdatesPage,
-	head: () => ({
-		meta: [
-			{
-				title: `${m.pageApplications()} - ${m.upcomingUpdatesTitle()}`,
-			},
-		],
-	}),
-});
-
-const presetAges = [0, 1, 3, 7, 14, 30].map((days) => days * dayInSeconds);
-const inheritValue = "inherit";
-
-function ImageUpdatesPage() {
-	const { id } = Route.useParams();
-	const { data: application, mutate: mutateApplication } = useFetch<Application>(
-		`/applications/${id}`,
-	);
+// UpcomingUpdates lists the update state of every service image. The minimum
+// release age of each service can be raised above the global one here.
+export function UpcomingUpdates({
+	application,
+	onUpdated,
+}: {
+	application: Application | undefined;
+	onUpdated: (application: Application) => Promise<unknown>;
+}) {
 	const { data: global, error: globalError } =
 		useFetch<GlobalReleaseAgeSettings>("/settings/release-age");
 	const { data: updates, error: updatesError } = useFetch<ImageUpdates>(
-		`/applications/${id}/image-updates`,
+		application ? `/applications/${application.id}/image-updates` : null,
 	);
 	const { can } = usePermissions();
-	const canUpdate = can("application", "update", id);
+	const { auth } = useAuth();
+	const canOverride =
+		application !== undefined && can("application", "pull_images", application.id);
 
 	const loadError = updatesError ?? globalError;
 	const policy =
@@ -94,114 +79,144 @@ function ImageUpdatesPage() {
 					)}
 				</div>
 				{policy && (
-					<p className="text-muted-foreground flex flex-wrap items-center gap-1 text-sm">
+					<p className="text-muted-foreground text-sm">
 						{m.upcomingUpdatesPolicy({ age: formatReleaseAge(policy.age) })}
-						{policy.inherited && <span>({m.upcomingUpdatesPolicyGlobal()})</span>}
-						{canUpdate && (
-							<Link
-								to="/applications/$id/settings/image-polling"
-								params={{ id }}
-								className="inline-flex items-center gap-1 font-medium underline-offset-4 hover:text-foreground hover:underline"
-							>
-								{m.upcomingUpdatesChangePolicy()}
-								<ArrowRight className="h-3 w-3" />
-							</Link>
-						)}
+						{policy.inherited && <span> ({m.upcomingUpdatesPolicyGlobal()})</span>}
 					</p>
 				)}
 			</CardHeader>
 			<Separator />
-			<CardContent>
+			<CardContent className="space-y-4">
+				{updates?.checkError && (
+					<ErrorAlert title={m.upcomingUpdatesCheckFailed()} description={updates.checkError} />
+				)}
 				{loadError ? (
 					<ErrorAlert
 						title={m.upcomingUpdatesLoadFailed()}
 						description={loadError instanceof Error ? loadError.message : undefined}
 					/>
-				) : !updates || !policy || !global ? (
+				) : !application || !updates || !policy || !global ? (
 					<Skeleton className="h-32 w-full" />
 				) : updates.images.length === 0 ? (
-					<p className="text-muted-foreground py-6 text-center text-sm">
-						{m.upcomingUpdatesEmpty()}
-					</p>
+					<EmptyUpdates
+						checked={updates.checkedAt !== null}
+						checking={updates.checkRequested && !updates.checkError}
+					/>
 				) : (
 					<div className="overflow-x-auto">
-						<Table>
+						<Table className="min-w-5xl table-fixed">
 							<TableHeader>
 								<TableRow>
 									<TableHead>{m.upcomingUpdatesImage()}</TableHead>
 									<TableHead>{m.upcomingUpdatesVersion()}</TableHead>
 									<TableHead>{m.upcomingUpdatesPushed()}</TableHead>
 									<TableHead>{m.upcomingUpdatesStatus()}</TableHead>
-									<TableHead>{m.upcomingUpdatesMinimumAge()}</TableHead>
+									<TableHead className="w-60">{m.upcomingUpdatesMinimumAge()}</TableHead>
+									<TableHead className="w-24">{m.upcomingUpdatesWait()}</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{updates.images.map((image) => (
-									<TableRow key={image.service}>
-										<TableCell className="max-w-72">
-											<div className="font-medium">{image.service}</div>
-											<div
-												className="text-muted-foreground truncate font-mono text-xs"
-												title={image.image}
-											>
-												{image.image}
-											</div>
-										</TableCell>
-										<TableCell>
-											<VersionCell image={image} />
-										</TableCell>
-										<TableCell>
-											<PushedCell image={image} />
-										</TableCell>
-										<TableCell>
-											<StatusCell image={image} />
-										</TableCell>
-										<TableCell>
-											<MinimumAgeSelect
-												applicationId={id}
-												image={image}
-												override={application?.releaseAge.serviceOverrides[image.service]}
-												appAge={policy.age}
-												globalAge={global.minimumSeconds}
-												disabled={
-													!canUpdate ||
-													isManaged(application, `releaseAge.serviceOverrides.${image.service}`)
-												}
-												onUpdated={(updated) => mutateApplication(updated, { revalidate: false })}
-											/>
-											{isManaged(application, `releaseAge.serviceOverrides.${image.service}`) && (
-												<ManagedSettingHint />
-											)}
-										</TableCell>
-									</TableRow>
-								))}
+								{updates.images.map((image) => {
+									const managed = isManaged(
+										application,
+										`releaseAge.serviceOverrides.${image.service}`,
+									);
+									return (
+										<TableRow key={image.service}>
+											<TableCell>
+												<div className="font-medium">{image.service}</div>
+												<div
+													className="text-muted-foreground truncate font-mono text-xs"
+													title={image.image}
+												>
+													{image.image}
+												</div>
+											</TableCell>
+											<TableCell>
+												<VersionCell image={image} />
+											</TableCell>
+											<TableCell>
+												<PushedCell image={image} />
+											</TableCell>
+											<TableCell>
+												<StatusCell image={image} />
+											</TableCell>
+											<TableCell className="whitespace-normal">
+												<ServiceReleaseAge
+													applicationId={application.id}
+													service={image.service}
+													override={application.releaseAge.serviceOverrides[image.service]}
+													appAge={policy.age}
+													globalAge={global.minimumSeconds}
+													isAdmin={auth.profile?.isAdmin ?? false}
+													disabled={!canOverride || managed}
+													onUpdated={onUpdated}
+												/>
+												{managed && <ManagedSettingHint />}
+											</TableCell>
+											<TableCell>
+												<ServiceReleaseAgeSwitch
+													applicationId={application.id}
+													service={image.service}
+													override={application.releaseAge.serviceOverrides[image.service]}
+													isAdmin={auth.profile?.isAdmin ?? false}
+													disabled={!canOverride || managed}
+													onUpdated={onUpdated}
+												/>
+											</TableCell>
+										</TableRow>
+									);
+								})}
 							</TableBody>
 						</Table>
 					</div>
 				)}
+
+				<div className="flex gap-2 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+					<Info className="mt-0.5 h-4 w-4 shrink-0" />
+					<div className="space-y-1">
+						<p>{m.releaseAgePushTimeInfo()}</p>
+						<p>
+							{m.releaseAgeServiceInfo()}{" "}
+							<code className="font-mono text-foreground">x-orcacd</code>
+						</p>
+					</div>
+				</div>
 			</CardContent>
 		</Card>
 	);
 }
 
-function versionLabel(version: string, digest: string): string {
-	return version || shortDigest(digest) || "–";
+function EmptyUpdates({ checked, checking }: { checked: boolean; checking: boolean }) {
+	if (checking) {
+		return (
+			<p className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-sm">
+				<LoaderCircle className="h-4 w-4 motion-safe:animate-spin" />
+				{m.upcomingUpdatesChecking()}
+			</p>
+		);
+	}
+	return (
+		<p className="text-muted-foreground py-6 text-center text-sm">
+			{checked ? m.upcomingUpdatesNoImages() : m.upcomingUpdatesEmpty()}
+		</p>
+	);
 }
 
 // Versions come from a label the publisher sets, so they can be of any length.
 function VersionCell({ image }: { image: ImageUpdate }) {
-	const current = versionLabel(image.currentVersion, image.currentDigest);
+	const current = imageVersionLabel(image.image, image.currentVersion, image.currentDigest);
 	if (!image.newDigest) {
 		return (
-			<span className="block max-w-40 truncate font-mono text-xs" title={current}>
+			<span className="block truncate font-mono text-xs" title={current}>
 				{current}
 			</span>
 		);
 	}
-	const next = versionLabel(image.newVersion, image.newDigest);
+	const next = imageVersionLabel(image.image, image.newVersion, image.newDigest);
 	return (
 		<span
-			className="inline-flex max-w-72 items-center gap-1 font-mono text-xs"
+			className="flex items-center gap-1 font-mono text-xs"
 			title={`${current} → ${next}\n${image.newDigest}`}
 		>
 			<span className="text-muted-foreground truncate">{current}</span>
@@ -241,7 +256,7 @@ function StatusCell({ image }: { image: ImageUpdate }) {
 			const progress =
 				eligible > pushed ? Math.min(1, Math.max(0, (now - pushed) / (eligible - pushed))) : 1;
 			return (
-				<div className="w-44 space-y-1.5" title={image.reason}>
+				<div className="space-y-1.5" title={image.reason}>
 					<Badge
 						variant="outline"
 						className="border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400"
@@ -271,12 +286,21 @@ function StatusCell({ image }: { image: ImageUpdate }) {
 				</div>
 			);
 		}
+		case ImageUpdateStatus.Available:
+			return (
+				<Badge
+					variant="outline"
+					className="border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400"
+				>
+					{m.imageUpdateStatusAvailable()}
+				</Badge>
+			);
 		case ImageUpdateStatus.Updated:
 			return <Badge variant="success">{m.imageUpdateStatusUpdated()}</Badge>;
 		case ImageUpdateStatus.Blocked:
 		case ImageUpdateStatus.Failed:
 			return (
-				<div className="max-w-64 space-y-1">
+				<div className="space-y-1">
 					<Badge variant="destructive">
 						{image.status === ImageUpdateStatus.Blocked
 							? m.imageUpdateStatusBlocked()
@@ -292,86 +316,4 @@ function StatusCell({ image }: { image: ImageUpdate }) {
 		default:
 			return <Badge variant="outline">{m.imageUpdateStatusUpToDate()}</Badge>;
 	}
-}
-
-function MinimumAgeSelect({
-	applicationId,
-	image,
-	override,
-	appAge,
-	globalAge,
-	disabled,
-	onUpdated,
-}: {
-	applicationId: string;
-	image: ImageUpdate;
-	override: number | undefined;
-	appAge: number;
-	// The least age a service can have.
-	globalAge: number;
-	disabled: boolean;
-	onUpdated: (application: Application) => Promise<unknown>;
-}) {
-	const [saving, setSaving] = useState(false);
-
-	const allowed = presetAges.filter((seconds) => seconds >= globalAge);
-	if (!allowed.includes(globalAge)) {
-		allowed.unshift(globalAge);
-	}
-	const ages =
-		override === undefined || allowed.includes(override) ? allowed : [...allowed, override];
-	const items = [
-		{ value: inheritValue, label: m.releaseAgeInherit({ age: formatReleaseAge(appAge) }) },
-		...ages.map((seconds) => ({ value: String(seconds), label: formatReleaseAge(seconds) })),
-	];
-
-	async function change(value: string | null) {
-		if (value === null) {
-			return;
-		}
-		setSaving(true);
-		try {
-			const updated = await updateServiceReleaseAge(
-				applicationId,
-				image.service,
-				value === inheritValue ? null : Number(value),
-			);
-			await onUpdated(updated);
-			toast.add({
-				type: "success",
-				title: m.releaseAgeServiceUpdated(),
-				description: m.releaseAgeAppliesNextCheck(),
-			});
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedSaveApplication(),
-			});
-		} finally {
-			setSaving(false);
-		}
-	}
-
-	return (
-		<Select
-			items={items}
-			value={override === undefined ? inheritValue : String(override)}
-			onValueChange={change}
-			disabled={saving || disabled}
-		>
-			<SelectTrigger
-				className={cn("w-44", override === undefined && "text-muted-foreground")}
-				aria-label={m.releaseAgeServiceLabel({ service: image.service })}
-			>
-				<SelectValue />
-			</SelectTrigger>
-			<SelectContent>
-				{items.map((item) => (
-					<SelectItem key={item.value} value={item.value}>
-						{item.label}
-					</SelectItem>
-				))}
-			</SelectContent>
-		</Select>
-	);
 }

@@ -61,7 +61,13 @@ test.describe("signed out", () => {
 	});
 
 	test("the data requires a login", async ({ page }) => {
-		for (const path of ["/auth/profile", "/applications", "/admin/users", "/admin/system-info"]) {
+		for (const path of [
+			"/auth/profile",
+			"/applications",
+			"/admin/users",
+			"/admin/system-info",
+			"/admin/diagnostics",
+		]) {
 			const { status } = await demoApi(page, "GET", path);
 			expect(status, path).toBe(401);
 		}
@@ -231,9 +237,8 @@ test.describe("signed in", () => {
 		await expect(page.getByRole("switch", { name: "Enable image polling" })).toBeDisabled();
 		await expect(page.getByText("Set in the compose file with").first()).toBeVisible();
 
-		await page.goto(`/applications/${WEB_APP.id}/image-updates`);
 		await expect(page.getByText("ghcr.io/orcacd/demo-app:1.4.2")).toBeVisible();
-		await expect(page.getByText("Set in the compose file with")).toBeVisible();
+		await expect(page.getByLabel("Minimum release age of web", { exact: true })).toBeDisabled();
 
 		await page.goto(`/applications/${WEB_APP.id}/settings/rollback`);
 		await expect(page.getByRole("switch", { name: "Automatic rollback" })).toBeEnabled();
@@ -331,6 +336,18 @@ test.describe("signed in", () => {
 		expect(body.port).toBe(REDACTED);
 		expect(body.trustedProxies).toEqual([REDACTED]);
 		expect(body.allowedIps).toEqual([REDACTED]);
+	});
+
+	test("the diagnostics page shows sample data in demo mode", async ({ page }) => {
+		const { status, body } = await demoApi(page, "GET", "/admin/diagnostics");
+		expect(status).toBe(200);
+		expect(body.demo).toBe(true);
+		expect(body.process.goVersion).toBe("go1.27.0");
+
+		await page.goto("/admin/diagnostics");
+		await expect(page.getByText("Sample data")).toBeVisible();
+		await expect(page.getByText("No issues detected")).toBeVisible();
+		await expect(page.getByText("Hub process")).toBeVisible();
 	});
 
 	test("changes are rejected and leave the data untouched", async ({ page }) => {

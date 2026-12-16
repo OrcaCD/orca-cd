@@ -61,7 +61,9 @@ function notificationCard(page: Page, name: string) {
 }
 
 async function openCardMenu(page: Page, name: string) {
-	await notificationCard(page, name).getByRole("button", { name: "Card actions" }).click();
+	await notificationCard(page, name)
+		.getByRole("button", { name: `Actions for ${name}` })
+		.click();
 }
 
 async function openNotifications(page: Page) {

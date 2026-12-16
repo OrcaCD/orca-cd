@@ -903,7 +903,7 @@ test.describe("Audit log", () => {
 		expect(JSON.stringify(await entries())).not.toMatch(/rotated-e2e|legacy-e2e|visible-e2e/);
 
 		await gotoApp(page, "/admin/audit-log");
-		await expect(page.getByText("UPDATED-ENVIRONMENT").first()).toBeVisible();
+		await expect(page.getByText("Environment updated").first()).toBeVisible();
 	});
 });
 

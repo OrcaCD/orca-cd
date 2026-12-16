@@ -62,6 +62,27 @@ export function formatRelativeTime(value: string | Date, now = Date.now()): stri
 	return formatter.format(seconds, "second");
 }
 
+const dayInMs = 24 * 60 * 60 * 1000;
+
+export function startOfDay(date: Date): number {
+	return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+export function formatDay(date: Date, now = new Date()): string {
+	const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / dayInMs);
+	if (daysAgo === 0 || daysAgo === 1) {
+		const label = relativeTimeFormatter(getLocale()).format(-daysAgo, "day");
+		return label.charAt(0).toUpperCase() + label.slice(1);
+	}
+
+	return new Intl.DateTimeFormat(getLocale(), {
+		weekday: "long",
+		day: "numeric",
+		month: "long",
+		year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
+	}).format(date);
+}
+
 /** Formats an interval in its largest whole unit, e.g. 300 → "5m", 7200 → "2h", 90 → "90s". */
 export function formatInterval(seconds: number): string {
 	if (seconds > 0 && seconds % 3600 === 0) {

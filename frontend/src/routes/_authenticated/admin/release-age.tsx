@@ -6,9 +6,15 @@ import ErrorAlert from "@/components/alerts/error-alert";
 import { RegistryListInput } from "@/components/release-age/registry-list-input";
 import { ReleaseAgeInput } from "@/components/release-age/release-age-input";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldError, FieldGroup } from "@/components/ui/field";
-import { Label } from "@/components/ui/label";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
@@ -98,27 +104,28 @@ function GlobalReleaseAgeForm({
 				<CardDescription>{m.adminReleaseAgeDescription()}</CardDescription>
 			</CardHeader>
 			<Separator />
-			<CardContent>
-				<form
-					onSubmit={async (e) => {
-						e.preventDefault();
-						await form.handleSubmit();
-					}}
-				>
+			<form
+				onSubmit={async (e) => {
+					e.preventDefault();
+					await form.handleSubmit();
+				}}
+			>
+				<CardContent>
 					<FieldGroup className="max-w-xl">
 						<form.Field name="minimumSeconds">
 							{(field) => {
 								const isInvalid = !field.state.meta.isValid;
 								return (
 									<Field data-invalid={isInvalid}>
-										<Label htmlFor={field.name}>{m.releaseAgeMinimum()}</Label>
+										<FieldLabel htmlFor={field.name}>{m.releaseAgeMinimum()}</FieldLabel>
 										<ReleaseAgeInput
 											id={field.name}
 											seconds={field.state.value}
+											invalid={isInvalid}
 											onBlur={field.handleBlur}
 											onChange={(seconds) => field.handleChange(seconds)}
 										/>
-										<p className="text-muted-foreground text-xs">{m.releaseAgeMinimumHint()}</p>
+										<FieldDescription>{m.releaseAgeMinimumHint()}</FieldDescription>
 										{isInvalid && <FieldError errors={field.state.meta.errors} />}
 									</Field>
 								);
@@ -128,12 +135,10 @@ function GlobalReleaseAgeForm({
 						<form.Field name="allowedRegistries">
 							{(field) => (
 								<Field>
-									<Label htmlFor="global-release-age-registry">
+									<FieldLabel htmlFor="global-release-age-registry">
 										{m.releaseAgeAllowedRegistries()}
-									</Label>
-									<p className="text-muted-foreground text-xs">
-										{m.adminReleaseAgeRegistriesHint()}
-									</p>
+									</FieldLabel>
+									<FieldDescription>{m.adminReleaseAgeRegistriesHint()}</FieldDescription>
 									<RegistryListInput
 										id="global-release-age-registry"
 										value={field.state.value}
@@ -142,23 +147,22 @@ function GlobalReleaseAgeForm({
 								</Field>
 							)}
 						</form.Field>
-
-						<div className="flex flex-wrap gap-2 pt-2">
-							<Button type="submit" disabled={isSubmitting}>
-								{isSubmitting ? m.savingDots() : m.saveChanges()}
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => form.reset()}
-								disabled={isSubmitting}
-							>
-								{m.cancel()}
-							</Button>
-						</div>
 					</FieldGroup>
-				</form>
-			</CardContent>
+				</CardContent>
+				<CardFooter className="mt-(--card-spacing) justify-end gap-2">
+					<Button type="submit" disabled={isSubmitting}>
+						{isSubmitting ? m.savingDots() : m.saveChanges()}
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => form.reset()}
+						disabled={isSubmitting}
+					>
+						{m.cancel()}
+					</Button>
+				</CardFooter>
+			</form>
 		</Card>
 	);
 }

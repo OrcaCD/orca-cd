@@ -19,12 +19,14 @@ import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
 import { Route as AuthenticatedAdminApiTokensRouteImport } from './routes/_authenticated/admin/api-tokens'
 import { Route as AuthenticatedAdminAuditLogRouteImport } from './routes/_authenticated/admin/audit-log'
+import { Route as AuthenticatedAdminDiagnosticsRouteImport } from './routes/_authenticated/admin/diagnostics'
 import { Route as AuthenticatedAdminOidcProvidersRouteImport } from './routes/_authenticated/admin/oidc-providers'
 import { Route as AuthenticatedAdminReleaseAgeRouteImport } from './routes/_authenticated/admin/release-age'
 import { Route as AuthenticatedAdminRolesRouteImport } from './routes/_authenticated/admin/roles'
 import { Route as AuthenticatedAdminSystemInfoRouteImport } from './routes/_authenticated/admin/system-info'
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated/admin/users'
 import { Route as AuthenticatedAgentsIndexRouteImport } from './routes/_authenticated/agents/index'
+import { Route as AuthenticatedAgentsIdRouteImport } from './routes/_authenticated/agents/$id'
 import { Route as AuthenticatedApplicationsIndexRouteImport } from './routes/_authenticated/applications/index'
 import { Route as AuthenticatedApplicationsIdRouteImport } from './routes/_authenticated/applications/$id'
 import { Route as AuthenticatedNotificationsIndexRouteImport } from './routes/_authenticated/notifications/index'
@@ -38,7 +40,6 @@ import { Route as AuthenticatedApplicationsIdIndexRouteImport } from './routes/_
 import { Route as AuthenticatedApplicationsIdDetailsRouteImport } from './routes/_authenticated/applications/$id/details'
 import { Route as AuthenticatedApplicationsIdHealthRouteImport } from './routes/_authenticated/applications/$id/health'
 import { Route as AuthenticatedApplicationsIdHistoryRouteImport } from './routes/_authenticated/applications/$id/history'
-import { Route as AuthenticatedApplicationsIdImageUpdatesRouteImport } from './routes/_authenticated/applications/$id/image-updates'
 import { Route as AuthenticatedApplicationsIdMonitoringRouteImport } from './routes/_authenticated/applications/$id/monitoring'
 import { Route as AuthenticatedRepositoriesIdIndexRouteImport } from './routes/_authenticated/repositories/$id/index'
 import { Route as AuthenticatedApplicationsIdSettingsIndexRouteImport } from './routes/_authenticated/applications/$id/settings/index'
@@ -102,6 +103,12 @@ const AuthenticatedAdminAuditLogRoute =
     path: '/audit-log',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
+const AuthenticatedAdminDiagnosticsRoute =
+  AuthenticatedAdminDiagnosticsRouteImport.update({
+    id: '/diagnostics',
+    path: '/diagnostics',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
 const AuthenticatedAdminOidcProvidersRoute =
   AuthenticatedAdminOidcProvidersRouteImport.update({
     id: '/oidc-providers',
@@ -136,6 +143,11 @@ const AuthenticatedAgentsIndexRoute =
     path: '/agents/',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedAgentsIdRoute = AuthenticatedAgentsIdRouteImport.update({
+  id: '/agents/$id',
+  path: '/agents/$id',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedApplicationsIndexRoute =
   AuthenticatedApplicationsIndexRouteImport.update({
     id: '/applications/',
@@ -214,12 +226,6 @@ const AuthenticatedApplicationsIdHistoryRoute =
     path: '/history',
     getParentRoute: () => AuthenticatedApplicationsIdRoute,
   } as any)
-const AuthenticatedApplicationsIdImageUpdatesRoute =
-  AuthenticatedApplicationsIdImageUpdatesRouteImport.update({
-    id: '/image-updates',
-    path: '/image-updates',
-    getParentRoute: () => AuthenticatedApplicationsIdRoute,
-  } as any)
 const AuthenticatedApplicationsIdMonitoringRoute =
   AuthenticatedApplicationsIdMonitoringRouteImport.update({
     id: '/monitoring',
@@ -296,11 +302,13 @@ export interface FileRoutesByFullPath {
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/admin/api-tokens': typeof AuthenticatedAdminApiTokensRoute
   '/admin/audit-log': typeof AuthenticatedAdminAuditLogRoute
+  '/admin/diagnostics': typeof AuthenticatedAdminDiagnosticsRoute
   '/admin/oidc-providers': typeof AuthenticatedAdminOidcProvidersRoute
   '/admin/release-age': typeof AuthenticatedAdminReleaseAgeRoute
   '/admin/roles': typeof AuthenticatedAdminRolesRoute
   '/admin/system-info': typeof AuthenticatedAdminSystemInfoRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/agents/$id': typeof AuthenticatedAgentsIdRoute
   '/applications/$id': typeof AuthenticatedApplicationsIdRouteWithChildren
   '/repositories/$id': typeof AuthenticatedRepositoriesIdRouteWithChildren
   '/settings/api-tokens': typeof AuthenticatedSettingsApiTokensRoute
@@ -315,7 +323,6 @@ export interface FileRoutesByFullPath {
   '/applications/$id/details': typeof AuthenticatedApplicationsIdDetailsRoute
   '/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
-  '/applications/$id/image-updates': typeof AuthenticatedApplicationsIdImageUpdatesRoute
   '/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
   '/applications/$id/': typeof AuthenticatedApplicationsIdIndexRoute
   '/repositories/$id/': typeof AuthenticatedRepositoriesIdIndexRoute
@@ -336,11 +343,13 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/admin/api-tokens': typeof AuthenticatedAdminApiTokensRoute
   '/admin/audit-log': typeof AuthenticatedAdminAuditLogRoute
+  '/admin/diagnostics': typeof AuthenticatedAdminDiagnosticsRoute
   '/admin/oidc-providers': typeof AuthenticatedAdminOidcProvidersRoute
   '/admin/release-age': typeof AuthenticatedAdminReleaseAgeRoute
   '/admin/roles': typeof AuthenticatedAdminRolesRoute
   '/admin/system-info': typeof AuthenticatedAdminSystemInfoRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/agents/$id': typeof AuthenticatedAgentsIdRoute
   '/settings/api-tokens': typeof AuthenticatedSettingsApiTokensRoute
   '/settings/profile': typeof AuthenticatedSettingsProfileRoute
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
@@ -353,7 +362,6 @@ export interface FileRoutesByTo {
   '/applications/$id/details': typeof AuthenticatedApplicationsIdDetailsRoute
   '/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
-  '/applications/$id/image-updates': typeof AuthenticatedApplicationsIdImageUpdatesRoute
   '/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
   '/applications/$id': typeof AuthenticatedApplicationsIdIndexRoute
   '/repositories/$id': typeof AuthenticatedRepositoriesIdIndexRoute
@@ -378,11 +386,13 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/admin/api-tokens': typeof AuthenticatedAdminApiTokensRoute
   '/_authenticated/admin/audit-log': typeof AuthenticatedAdminAuditLogRoute
+  '/_authenticated/admin/diagnostics': typeof AuthenticatedAdminDiagnosticsRoute
   '/_authenticated/admin/oidc-providers': typeof AuthenticatedAdminOidcProvidersRoute
   '/_authenticated/admin/release-age': typeof AuthenticatedAdminReleaseAgeRoute
   '/_authenticated/admin/roles': typeof AuthenticatedAdminRolesRoute
   '/_authenticated/admin/system-info': typeof AuthenticatedAdminSystemInfoRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
+  '/_authenticated/agents/$id': typeof AuthenticatedAgentsIdRoute
   '/_authenticated/applications/$id': typeof AuthenticatedApplicationsIdRouteWithChildren
   '/_authenticated/repositories/$id': typeof AuthenticatedRepositoriesIdRouteWithChildren
   '/_authenticated/settings/api-tokens': typeof AuthenticatedSettingsApiTokensRoute
@@ -397,7 +407,6 @@ export interface FileRoutesById {
   '/_authenticated/applications/$id/details': typeof AuthenticatedApplicationsIdDetailsRoute
   '/_authenticated/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/_authenticated/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
-  '/_authenticated/applications/$id/image-updates': typeof AuthenticatedApplicationsIdImageUpdatesRoute
   '/_authenticated/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
   '/_authenticated/applications/$id/': typeof AuthenticatedApplicationsIdIndexRoute
   '/_authenticated/repositories/$id/': typeof AuthenticatedRepositoriesIdIndexRoute
@@ -422,11 +431,13 @@ export interface FileRouteTypes {
     | '/oauth/authorize'
     | '/admin/api-tokens'
     | '/admin/audit-log'
+    | '/admin/diagnostics'
     | '/admin/oidc-providers'
     | '/admin/release-age'
     | '/admin/roles'
     | '/admin/system-info'
     | '/admin/users'
+    | '/agents/$id'
     | '/applications/$id'
     | '/repositories/$id'
     | '/settings/api-tokens'
@@ -441,7 +452,6 @@ export interface FileRouteTypes {
     | '/applications/$id/details'
     | '/applications/$id/health'
     | '/applications/$id/history'
-    | '/applications/$id/image-updates'
     | '/applications/$id/monitoring'
     | '/applications/$id/'
     | '/repositories/$id/'
@@ -462,11 +472,13 @@ export interface FileRouteTypes {
     | '/'
     | '/admin/api-tokens'
     | '/admin/audit-log'
+    | '/admin/diagnostics'
     | '/admin/oidc-providers'
     | '/admin/release-age'
     | '/admin/roles'
     | '/admin/system-info'
     | '/admin/users'
+    | '/agents/$id'
     | '/settings/api-tokens'
     | '/settings/profile'
     | '/settings/security'
@@ -479,7 +491,6 @@ export interface FileRouteTypes {
     | '/applications/$id/details'
     | '/applications/$id/health'
     | '/applications/$id/history'
-    | '/applications/$id/image-updates'
     | '/applications/$id/monitoring'
     | '/applications/$id'
     | '/repositories/$id'
@@ -503,11 +514,13 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/_authenticated/admin/api-tokens'
     | '/_authenticated/admin/audit-log'
+    | '/_authenticated/admin/diagnostics'
     | '/_authenticated/admin/oidc-providers'
     | '/_authenticated/admin/release-age'
     | '/_authenticated/admin/roles'
     | '/_authenticated/admin/system-info'
     | '/_authenticated/admin/users'
+    | '/_authenticated/agents/$id'
     | '/_authenticated/applications/$id'
     | '/_authenticated/repositories/$id'
     | '/_authenticated/settings/api-tokens'
@@ -522,7 +535,6 @@ export interface FileRouteTypes {
     | '/_authenticated/applications/$id/details'
     | '/_authenticated/applications/$id/health'
     | '/_authenticated/applications/$id/history'
-    | '/_authenticated/applications/$id/image-updates'
     | '/_authenticated/applications/$id/monitoring'
     | '/_authenticated/applications/$id/'
     | '/_authenticated/repositories/$id/'
@@ -616,6 +628,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminAuditLogRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
+    '/_authenticated/admin/diagnostics': {
+      id: '/_authenticated/admin/diagnostics'
+      path: '/diagnostics'
+      fullPath: '/admin/diagnostics'
+      preLoaderRoute: typeof AuthenticatedAdminDiagnosticsRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
     '/_authenticated/admin/oidc-providers': {
       id: '/_authenticated/admin/oidc-providers'
       path: '/oidc-providers'
@@ -656,6 +675,13 @@ declare module '@tanstack/react-router' {
       path: '/agents'
       fullPath: '/agents/'
       preLoaderRoute: typeof AuthenticatedAgentsIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/agents/$id': {
+      id: '/_authenticated/agents/$id'
+      path: '/agents/$id'
+      fullPath: '/agents/$id'
+      preLoaderRoute: typeof AuthenticatedAgentsIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/applications/': {
@@ -749,13 +775,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedApplicationsIdHistoryRouteImport
       parentRoute: typeof AuthenticatedApplicationsIdRoute
     }
-    '/_authenticated/applications/$id/image-updates': {
-      id: '/_authenticated/applications/$id/image-updates'
-      path: '/image-updates'
-      fullPath: '/applications/$id/image-updates'
-      preLoaderRoute: typeof AuthenticatedApplicationsIdImageUpdatesRouteImport
-      parentRoute: typeof AuthenticatedApplicationsIdRoute
-    }
     '/_authenticated/applications/$id/monitoring': {
       id: '/_authenticated/applications/$id/monitoring'
       path: '/monitoring'
@@ -839,6 +858,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminApiTokensRoute: typeof AuthenticatedAdminApiTokensRoute
   AuthenticatedAdminAuditLogRoute: typeof AuthenticatedAdminAuditLogRoute
+  AuthenticatedAdminDiagnosticsRoute: typeof AuthenticatedAdminDiagnosticsRoute
   AuthenticatedAdminOidcProvidersRoute: typeof AuthenticatedAdminOidcProvidersRoute
   AuthenticatedAdminReleaseAgeRoute: typeof AuthenticatedAdminReleaseAgeRoute
   AuthenticatedAdminRolesRoute: typeof AuthenticatedAdminRolesRoute
@@ -850,6 +870,7 @@ interface AuthenticatedAdminRouteChildren {
 const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminApiTokensRoute: AuthenticatedAdminApiTokensRoute,
   AuthenticatedAdminAuditLogRoute: AuthenticatedAdminAuditLogRoute,
+  AuthenticatedAdminDiagnosticsRoute: AuthenticatedAdminDiagnosticsRoute,
   AuthenticatedAdminOidcProvidersRoute: AuthenticatedAdminOidcProvidersRoute,
   AuthenticatedAdminReleaseAgeRoute: AuthenticatedAdminReleaseAgeRoute,
   AuthenticatedAdminRolesRoute: AuthenticatedAdminRolesRoute,
@@ -884,7 +905,6 @@ interface AuthenticatedApplicationsIdRouteChildren {
   AuthenticatedApplicationsIdDetailsRoute: typeof AuthenticatedApplicationsIdDetailsRoute
   AuthenticatedApplicationsIdHealthRoute: typeof AuthenticatedApplicationsIdHealthRoute
   AuthenticatedApplicationsIdHistoryRoute: typeof AuthenticatedApplicationsIdHistoryRoute
-  AuthenticatedApplicationsIdImageUpdatesRoute: typeof AuthenticatedApplicationsIdImageUpdatesRoute
   AuthenticatedApplicationsIdMonitoringRoute: typeof AuthenticatedApplicationsIdMonitoringRoute
   AuthenticatedApplicationsIdIndexRoute: typeof AuthenticatedApplicationsIdIndexRoute
   AuthenticatedApplicationsIdSettingsEnvironmentRoute: typeof AuthenticatedApplicationsIdSettingsEnvironmentRoute
@@ -902,8 +922,6 @@ const AuthenticatedApplicationsIdRouteChildren: AuthenticatedApplicationsIdRoute
       AuthenticatedApplicationsIdHealthRoute,
     AuthenticatedApplicationsIdHistoryRoute:
       AuthenticatedApplicationsIdHistoryRoute,
-    AuthenticatedApplicationsIdImageUpdatesRoute:
-      AuthenticatedApplicationsIdImageUpdatesRoute,
     AuthenticatedApplicationsIdMonitoringRoute:
       AuthenticatedApplicationsIdMonitoringRoute,
     AuthenticatedApplicationsIdIndexRoute:
@@ -956,6 +974,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRouteWithChildren
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRouteWithChildren
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedAgentsIdRoute: typeof AuthenticatedAgentsIdRoute
   AuthenticatedApplicationsIdRoute: typeof AuthenticatedApplicationsIdRouteWithChildren
   AuthenticatedRepositoriesIdRoute: typeof AuthenticatedRepositoriesIdRouteWithChildren
   AuthenticatedAgentsIndexRoute: typeof AuthenticatedAgentsIndexRoute
@@ -968,6 +987,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRouteWithChildren,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRouteWithChildren,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedAgentsIdRoute: AuthenticatedAgentsIdRoute,
   AuthenticatedApplicationsIdRoute:
     AuthenticatedApplicationsIdRouteWithChildren,
   AuthenticatedRepositoriesIdRoute:

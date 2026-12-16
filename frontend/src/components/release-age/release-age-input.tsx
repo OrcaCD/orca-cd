@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -8,16 +9,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { m } from "@/lib/paraglide/messages";
-import { dayInSeconds, hourInSeconds } from "@/lib/release-age";
-
-type Unit = "hours" | "days";
-
-const unitSeconds: Record<Unit, number> = { hours: hourInSeconds, days: dayInSeconds };
-
-// Whole days are shown as days, anything else as hours.
-function unitFor(seconds: number): Unit {
-	return seconds % dayInSeconds === 0 ? "days" : "hours";
-}
+import { unitFor, unitSeconds, type ReleaseAgeUnit as Unit } from "@/lib/release-age";
 
 // ReleaseAgeInput edits an age in seconds as a number of hours or days.
 export function ReleaseAgeInput({
@@ -26,12 +18,14 @@ export function ReleaseAgeInput({
 	onChange,
 	onBlur,
 	disabled,
+	invalid,
 }: {
 	id: string;
 	seconds: number;
 	onChange: (seconds: number) => void;
 	onBlur?: () => void;
 	disabled?: boolean;
+	invalid?: boolean;
 }) {
 	// The unit picked for the age this input set. When the age changes from
 	// outside, e.g. on Cancel or a change by someone else, the unit follows it.
@@ -50,15 +44,16 @@ export function ReleaseAgeInput({
 	}
 
 	return (
-		<div className="flex gap-2">
+		<ButtonGroup>
 			<Input
 				id={id}
 				type="number"
 				min={0}
 				step="any"
-				className="w-28"
+				className="w-28 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 				value={amount}
 				disabled={disabled}
+				aria-invalid={invalid}
 				onBlur={onBlur}
 				onChange={(e) => change(Number(e.target.value), unit)}
 			/>
@@ -83,6 +78,6 @@ export function ReleaseAgeInput({
 					<SelectItem value="days">{m.releaseAgeUnitDays()}</SelectItem>
 				</SelectContent>
 			</Select>
-		</div>
+		</ButtonGroup>
 	);
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/agent/docker"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/composewarnings"
+	"github.com/OrcaCD/orca-cd/internal/shared/deployfiles"
 	"github.com/OrcaCD/orca-cd/internal/shared/wscrypto"
 	"github.com/OrcaCD/orca-cd/internal/shared/wsreject"
 	"github.com/OrcaCD/orca-cd/internal/version"
@@ -53,6 +54,7 @@ type containerManager interface {
 type pollerHandler interface {
 	ApplySettings(apps []docker.AppPollConfig)
 	TriggerNow(appID, appName, requestID string, deleteOld bool, policy docker.ReleaseAgePolicy)
+	CheckNow(appID, appName string, policy docker.ReleaseAgePolicy)
 }
 
 type serviceImageReporter interface {
@@ -275,6 +277,8 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 	case *messages.ServerMessage_PullImagesRequest:
 		setImageRetention(deployer, p.PullImagesRequest.ApplicationId, p.PullImagesRequest.ImageRetention)
 		go executePullImages(poller, p.PullImagesRequest)
+	case *messages.ServerMessage_ImageCheckRequest:
+		go executeImageCheck(poller, p.ImageCheckRequest)
 	case *messages.ServerMessage_EnvListRequest:
 		go executeEnvList(ctx, sender, deployer, p.EnvListRequest)
 	case *messages.ServerMessage_EnvUpdateRequest:
@@ -285,6 +289,8 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 		go executeContainerInspect(ctx, sender, deployer, p.ContainerInspectRequest)
 	case *messages.ServerMessage_ContainerLogsRequest:
 		streams.StartLogs(ctx, sender, deployer, p.ContainerLogsRequest)
+	case *messages.ServerMessage_AgentLogsRequest:
+		streams.StartAgentLogs(ctx, sender, deployer, p.AgentLogsRequest)
 	case *messages.ServerMessage_ContainerStatsRequest:
 		streams.StartStats(ctx, sender, deployer, p.ContainerStatsRequest)
 	case *messages.ServerMessage_StreamCancel:
@@ -300,7 +306,10 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 // daemon is reachable to the hub so it can display them and warn about
 // outdated or broken agents.
 func sendAgentInfo(sender outboundSender, dockerState dockerStateProvider) {
-	info := &messages.AgentInfo{Version: version.Version, Capabilities: []string{capabilityContainerMonitoring}}
+	info := &messages.AgentInfo{
+		Version:      version.Version,
+		Capabilities: []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck},
+	}
 	if dockerState != nil {
 		info.DockerVersion = dockerState.ServerVersion()
 		info.DockerUnreachable = !dockerState.Ready()
@@ -366,6 +375,16 @@ func executePullImages(poller pollerHandler, req *messages.PullImagesRequest) {
 		docker.ReleaseAgePolicyFromProto(req.ReleaseAge, req.WebhookImages))
 }
 
+// capabilityImageCheck tells the hub that the agent handles ImageCheckRequest.
+const capabilityImageCheck = "image-check"
+
+func executeImageCheck(poller pollerHandler, req *messages.ImageCheckRequest) {
+	if poller == nil {
+		return
+	}
+	poller.CheckNow(req.ApplicationId, req.ApplicationName, docker.ReleaseAgePolicyFromProto(req.ReleaseAge, nil))
+}
+
 // appExecLocks serializes Deploy/Remove calls per application ID. The hub has
 // no cross-request guarantee that only one deploy is ever in flight for a
 // given application (e.g. a duplicated webhook delivery can dispatch two
@@ -410,10 +429,18 @@ func executeDeployment(ctx context.Context, sender outboundSender, deployer depl
 	defer cancel()
 
 	pins, imageIDs := pinnedImages(req.PinnedImages)
+	var files map[string][]byte
+	if req.AdditionalFiles != nil {
+		files = req.AdditionalFiles.Files
+		if files == nil {
+			files = map[string][]byte{}
+		}
+	}
 	warnings, err := deployer.DeployWithWarnings(deployCtx, docker.DeployRequest{
 		ApplicationID:   req.ApplicationId,
 		ApplicationName: req.ApplicationName,
 		ComposeFile:     req.ComposeFile,
+		AdditionalFiles: files,
 		DeleteOldImages: req.DeleteOldImages,
 		PinnedImages:    pins,
 		PinnedImageIDs:  imageIDs,

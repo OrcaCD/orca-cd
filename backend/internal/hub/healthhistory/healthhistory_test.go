@@ -306,4 +306,15 @@ func TestStartPruner(t *testing.T) {
 	stop()
 	// Stopping again must not block or panic.
 	stop()
+
+	stats := PrunerStats()
+	if stats.StartedAt == nil || stats.LastRunAt == nil {
+		t.Fatalf("expected pruner timestamps to be recorded, got %+v", stats)
+	}
+	if stats.LastPrunedRows != 1 {
+		t.Errorf("expected LastPrunedRows=1, got %d", stats.LastPrunedRows)
+	}
+	if stats.LastError != "" {
+		t.Errorf("expected empty LastError, got %q", stats.LastError)
+	}
 }

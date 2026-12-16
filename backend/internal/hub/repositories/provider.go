@@ -23,7 +23,7 @@ type Provider interface {
 	ListBranches(ctx context.Context, repo *models.Repository) ([]string, error)
 	// Lists repository tree entries for a branch.
 	ListTree(ctx context.Context, repo *models.Repository, branch string) ([]TreeEntry, error)
-	// Returns decoded file content for a repository file at the given ref.
+	// Returns the file bytes at the given ref in a string that may contain invalid UTF-8.
 	GetFileContent(ctx context.Context, repo *models.Repository, ref string, path string) (string, error)
 	// Returns latest commit metadata for the given branch.
 	GetLatestCommit(ctx context.Context, repo *models.Repository, branch string) (CommitInfo, error)
@@ -38,14 +38,22 @@ var errProviderPageLimit = fmt.Errorf("provider returned more than %d pages of r
 
 // decodeJSON decodes a provider response body, rejecting bodies larger than maxProviderResponseBytes.
 func decodeJSON(body io.Reader, v any) error {
-	data, err := io.ReadAll(io.LimitReader(body, maxProviderResponseBytes+1))
+	data, err := readProviderResponse(body)
 	if err != nil {
 		return err
 	}
-	if len(data) > maxProviderResponseBytes {
-		return fmt.Errorf("response exceeds %d bytes", maxProviderResponseBytes)
-	}
 	return json.Unmarshal(data, v)
+}
+
+func readProviderResponse(body io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, maxProviderResponseBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxProviderResponseBytes {
+		return nil, fmt.Errorf("response exceeds %d bytes", maxProviderResponseBytes)
+	}
+	return data, nil
 }
 
 type CommitInfo struct {

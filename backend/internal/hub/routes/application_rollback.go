@@ -75,10 +75,13 @@ var RollbackApplicationHandler = restapi.Handler(huma.Operation{
 		if errors.Is(err, application_deployer.ErrAgentOffline) {
 			return nil, huma.Error409Conflict("agent is offline; cannot roll back application")
 		}
+		if errors.Is(err, application_deployer.ErrAgentFileSyncUnsupported) {
+			return nil, huma.Error409Conflict(err.Error())
+		}
 		return nil, huma.Error500InternalServerError("failed to trigger rollback")
 	}
 
-	utils.RecordAuditLog(c, "rolled-back", "application", id)
+	utils.RecordAuditLog(c, "rolled-back", "application", id, application.Name.String())
 	sse.PublishUpdate(sse.TopicApplications.For(id))
 	return restapi.Message("rollback started"), nil
 })
@@ -118,7 +121,12 @@ var ResumeApplicationAutoSyncHandler = restapi.Handler(huma.Operation{
 		return restapi.Message("auto-sync is not paused"), nil
 	}
 
-	utils.RecordAuditLog(c, "resumed-auto-sync", "application", id)
+	var appName string
+	if app, err := gorm.G[models.Application](db.DB).Select("name").Where("id = ?", id).First(ctx); err == nil {
+		appName = app.Name.String()
+	}
+
+	utils.RecordAuditLog(c, "resumed-auto-sync", "application", id, appName)
 	sse.PublishUpdate(sse.TopicApplications.For(id))
 	return restapi.Message("auto-sync resumed"), nil
 })
@@ -193,7 +201,7 @@ var UpdateRollbackSettingsHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(c, "updated", "application", id)
+	utils.RecordAuditLog(c, "updated", "application", id, application.Name.String())
 	sse.PublishUpdate(sse.TopicApplications.For(id))
 	// The images kept for rollbacks depend on the settings.
 	sendAgentSettings(c, application.AgentId)

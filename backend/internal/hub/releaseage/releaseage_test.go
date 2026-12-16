@@ -82,3 +82,17 @@ func TestNormalizeRegistries(t *testing.T) {
 		}
 	}
 }
+
+func TestExemptServices(t *testing.T) {
+	app := models.Application{
+		ReleaseAgeServiceOverrides: map[string]int64{"web": 0},
+		// api has no override anymore.
+		ReleaseAgeExemptServices: []string{"web", "api"},
+	}
+	if got := ExemptServices(&app); !slices.Equal(got, []string{"web"}) {
+		t.Errorf("ExemptServices = %v, want [web]", got)
+	}
+	if got := Policy(&app, models.Settings{}).EnforcedExemptServices; !slices.Equal(got, []string{"web"}) {
+		t.Errorf("Policy exempt services = %v, want [web]", got)
+	}
+}

@@ -505,6 +505,68 @@ func TestImagePoller_TriggerNow(t *testing.T) {
 	}
 }
 
+func TestImagePoller_CheckNow_ReportsImagesWithoutPulling(t *testing.T) {
+	origCheck, origCheckAndPull := checkImages, checkAndPullImages
+	t.Cleanup(func() { checkImages, checkAndPullImages = origCheck, origCheckAndPull })
+
+	checkAndPullImages = func(context.Context, *Client, string, string, bool, ReleaseAgePolicy) (bool, []*messages.ImageUpdate, error) {
+		t.Error("a check must not pull")
+		return false, nil, nil
+	}
+	checkImages = func(_ context.Context, _ *Client, _, _ string, policy ReleaseAgePolicy) ([]*messages.ImageUpdate, error) {
+		if policy.MinimumAge != time.Hour {
+			t.Errorf("expected the policy of the request, got %+v", policy)
+		}
+		return []*messages.ImageUpdate{{Service: "web", Status: messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE}}, nil
+	}
+
+	sender := &stubMessageSender{}
+	p := newTestPoller(t, sender)
+	p.CheckNow("app-1", "billing", ReleaseAgePolicy{MinimumAge: time.Hour})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for len(sender.received()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	msgs := sender.received()
+	if len(msgs) != 1 {
+		t.Fatalf("expected one message, got %d", len(msgs))
+	}
+	report := msgs[0].GetImageUpdatesReport()
+	if report == nil || report.ApplicationId != "app-1" || len(report.Images) != 1 || report.Images[0].Service != "web" {
+		t.Errorf("expected the image updates of app-1, got %+v", msgs[0])
+	}
+}
+
+func TestImagePoller_CheckNow_AlwaysAnswers(t *testing.T) {
+	origCheck := checkImages
+	t.Cleanup(func() { checkImages = origCheck })
+
+	tests := map[string]struct {
+		images    []*messages.ImageUpdate
+		err       error
+		wantError string
+	}{
+		"no registry images": {},
+		"failed check":       {err: errors.New("no compose file"), wantError: "no compose file"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			checkImages = func(context.Context, *Client, string, string, ReleaseAgePolicy) ([]*messages.ImageUpdate, error) {
+				return tt.images, tt.err
+			}
+			sender := &stubMessageSender{}
+			p := newTestPoller(t, sender)
+			p.CheckNow("app-1", "billing", ReleaseAgePolicy{})
+
+			report := awaitReports(t, sender, 1)[0].GetImageUpdatesReport()
+			if report == nil || report.ApplicationId != "app-1" || len(report.Images) != 0 || report.ErrorMessage != tt.wantError {
+				t.Errorf("expected a report with error %q, got %+v", tt.wantError, report)
+			}
+		})
+	}
+}
+
 func TestImagePoller_TriggerNow_PassesDeleteOldWithoutPollSettings(t *testing.T) {
 	origCheck := checkAndPullImages
 	t.Cleanup(func() { checkAndPullImages = origCheck })

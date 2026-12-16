@@ -177,8 +177,10 @@ test.describe("API tokens", () => {
 			await gotoApp(page, "/admin/audit-log");
 			await page.getByLabel("Search audit log").fill(id);
 			// The search is debounced, so the counts wait for the filtered list
-			await expect(page.getByText("FIRST-USED-API-TOKEN")).toHaveCount(1);
-			await expect(page.getByRole("button", { name: "API token", exact: true })).toHaveCount(1);
+			await expect(page.getByText("API token first used")).toHaveCount(1);
+			await expect(
+				page.getByRole("button", { name: `via API token (${name})`, exact: true }),
+			).toHaveCount(1);
 
 			await gotoApp(page, "/admin/api-tokens");
 			await expect(tokenRow(page, name)).toContainText("You");

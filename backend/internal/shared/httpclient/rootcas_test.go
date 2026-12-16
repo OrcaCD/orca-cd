@@ -2,6 +2,7 @@ package httpclient
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
@@ -10,8 +11,11 @@ import (
 	"testing"
 )
 
-func resetTLSClientConfig(t *testing.T) {
-	t.Cleanup(func() { safeTransport.TLSClientConfig = nil })
+func preserveTLSClientConfig(t *testing.T) *tls.Config {
+	t.Helper()
+	original := safeTransport.TLSClientConfig
+	t.Cleanup(func() { safeTransport.TLSClientConfig = original })
+	return original
 }
 
 func TestTrustExtraCACerts_TrustsCertificate(t *testing.T) {
@@ -22,7 +26,7 @@ func TestTrustExtraCACerts_TrustsCertificate(t *testing.T) {
 
 	parseAllowedInternalIPs("127.0.0.1")
 	t.Cleanup(func() { parseAllowedInternalIPs("") })
-	resetTLSClientConfig(t)
+	preserveTLSClientConfig(t)
 
 	if resp, err := Get(context.Background(), server.URL); err == nil {
 		_ = resp.Body.Close()
@@ -49,18 +53,18 @@ func TestTrustExtraCACerts_TrustsCertificate(t *testing.T) {
 }
 
 func TestTrustExtraCACerts_MissingFile(t *testing.T) {
-	resetTLSClientConfig(t)
+	original := preserveTLSClientConfig(t)
 
 	if err := TrustExtraCACerts(filepath.Join(t.TempDir(), "missing.pem")); err == nil {
 		t.Error("expected an error for a missing file")
 	}
-	if safeTransport.TLSClientConfig != nil {
+	if safeTransport.TLSClientConfig != original {
 		t.Error("expected the TLS config to stay unchanged")
 	}
 }
 
 func TestTrustExtraCACerts_NoCertificates(t *testing.T) {
-	resetTLSClientConfig(t)
+	original := preserveTLSClientConfig(t)
 
 	path := filepath.Join(t.TempDir(), "empty.pem")
 	if err := os.WriteFile(path, []byte("not a certificate"), 0o600); err != nil {
@@ -69,7 +73,7 @@ func TestTrustExtraCACerts_NoCertificates(t *testing.T) {
 	if err := TrustExtraCACerts(path); err == nil {
 		t.Error("expected an error for a file without certificates")
 	}
-	if safeTransport.TLSClientConfig != nil {
+	if safeTransport.TLSClientConfig != original {
 		t.Error("expected the TLS config to stay unchanged")
 	}
 }

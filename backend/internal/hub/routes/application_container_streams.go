@@ -15,6 +15,7 @@ import (
 
 	"github.com/OrcaCD/orca-cd/internal/hub/auth"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/hub/rbac"
 	"github.com/OrcaCD/orca-cd/internal/hub/websocket"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/danielgtaylor/huma/v2"
@@ -388,6 +389,18 @@ func serveContainerEvents(c *gin.Context, spec containerStreamSpec) {
 	defer stream.Close()
 	defer release()
 
+	streamSSEEvents(c, claims, perms, stream, models.ResourceApplication, spec.action, application.Id)
+}
+
+func streamSSEEvents(
+	c *gin.Context,
+	claims *auth.UserClaims,
+	perms *rbac.Permissions,
+	stream *websocket.Stream,
+	resource models.PermissionResource,
+	action models.PermissionAction,
+	resourceID string,
+) {
 	if !startEventStream(c) {
 		return
 	}
@@ -417,7 +430,7 @@ func serveContainerEvents(c *gin.Context, spec containerStreamSpec) {
 				return
 			}
 			perms = reloadPermissions(c.Request.Context(), claims.Subject, perms)
-			if !perms.Can(models.ResourceApplication, spec.action, application.Id) {
+			if !perms.Can(resource, action, resourceID) {
 				writeUnauthorizedEvent(c)
 				return
 			}
@@ -510,6 +523,8 @@ func streamEndReason(reason messages.StreamEndReason) string {
 		return "limit"
 	case messages.StreamEndReason_STREAM_END_REASON_NOT_FOUND:
 		return "not_found"
+	case messages.StreamEndReason_STREAM_END_REASON_UNAVAILABLE:
+		return "unavailable"
 	default:
 		return "error"
 	}

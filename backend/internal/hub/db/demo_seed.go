@@ -582,6 +582,12 @@ func seedDemoImageUpdates(ctx context.Context, tx *gorm.DB) error {
 			return err
 		}
 	}
+	for _, appID := range []string{"demo-app-web", "demo-app-monitoring"} {
+		check := models.ApplicationImageCheck{ApplicationId: appID, CheckedAt: &checkedAt}
+		if err := gorm.G[models.ApplicationImageCheck](tx, clause.OnConflict{DoNothing: true}).Create(ctx, &check); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

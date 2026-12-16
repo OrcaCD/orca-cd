@@ -331,6 +331,7 @@ func TestAdminDeleteOIDCProviderHandler_Success(t *testing.T) {
 	if err == nil {
 		t.Error("expected provider to be deleted from DB")
 	}
+	assertAuditTargetName(t, "deleted", "oidc-provider", p.Id, "Delete Me")
 }
 
 func TestAdminDeleteOIDCProviderHandler_NotFound(t *testing.T) {

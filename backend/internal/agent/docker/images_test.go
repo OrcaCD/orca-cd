@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	composetypes "github.com/compose-spec/compose-go/v2/types"
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/docker/cli/cli/command"
@@ -216,6 +217,12 @@ func TestCheckAndPullImages_StaleImages(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(appDir, composeFileName), []byte("services:\n  app:\n    image: ghcr.io/org/app:latest\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
+	const filesRevision = "previous-deployment-files"
+	if err := storeDeploymentFilesManifest(appDir, deploymentFilesManifest{
+		Paths: []string{"config/app.conf"}, Revision: filesRevision,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	loadProject = func(_ context.Context, _ api.Compose, opts api.ProjectLoadOptions) (*composetypes.Project, error) {
 		return makeProject("ghcr.io/org/app:latest"), nil
@@ -233,10 +240,13 @@ func TestCheckAndPullImages_StaleImages(t *testing.T) {
 		pullCalled = true
 		return nil
 	}
-	upProject = func(_ context.Context, _ api.Compose, _ *composetypes.Project, opts api.UpOptions) error {
+	upProject = func(_ context.Context, _ api.Compose, project *composetypes.Project, opts api.UpOptions) error {
 		upCalled = true
 		upRecreate = opts.Create.Recreate
 		upSkipProviders = opts.Create.SkipProviders
+		if got := project.Services["a"].Labels[deploymentFilesLabel]; got != filesRevision {
+			t.Errorf("managed files revision after image pull = %q, want %q", got, filesRevision)
+		}
 		return nil
 	}
 
@@ -258,6 +268,68 @@ func TestCheckAndPullImages_StaleImages(t *testing.T) {
 	}
 	if !upSkipProviders {
 		t.Error("expected compose up to skip provider services")
+	}
+}
+
+func TestCheckImages_ReportsUpdatesWithoutPulling(t *testing.T) {
+	saveRestoreVars(t)
+	c := newTestClient(t)
+	c.deploymentsDir = t.TempDir()
+
+	appDir := filepath.Join(c.deploymentsDir, "billing")
+	if err := os.MkdirAll(appDir, 0o750); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, composeFileName), []byte("services:\n  a:\n    image: ghcr.io/org/app:latest\n  b:\n    image: ghcr.io/org/db:16\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	loadProject = func(_ context.Context, _ api.Compose, _ api.ProjectLoadOptions) (*composetypes.Project, error) {
+		return makeProject("ghcr.io/org/app:latest", "ghcr.io/org/db:16"), nil
+	}
+	getRemoteDigest = func(_ context.Context, _ command.Cli, imageRef string) (string, error) {
+		if imageRef == "ghcr.io/org/app:latest" {
+			return "sha256:newdigest", nil
+		}
+		return "sha256:dbdigest", nil
+	}
+	getLocalDigests = func(_ context.Context, _ client.APIClient, imageRef string) ([]string, error) {
+		if imageRef == "ghcr.io/org/app:latest" {
+			return []string{"ghcr.io/org/app@sha256:olddigest"}, nil
+		}
+		return []string{"ghcr.io/org/db@sha256:dbdigest"}, nil
+	}
+	pullProject = func(context.Context, api.Compose, *composetypes.Project, api.PullOptions) error {
+		t.Error("a check must not pull")
+		return nil
+	}
+	upProject = func(context.Context, api.Compose, *composetypes.Project, api.UpOptions) error {
+		t.Error("a check must not redeploy")
+		return nil
+	}
+
+	images, err := c.CheckImages(t.Context(), "app-123", "billing", ReleaseAgePolicy{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(images) != 2 {
+		t.Fatalf("expected 2 images, got %d", len(images))
+	}
+	if images[0].Image != "ghcr.io/org/app:latest" || images[0].Status != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE || images[0].NewDigest != "sha256:newdigest" {
+		t.Errorf("expected an available update of the app image, got %+v", images[0])
+	}
+	if images[1].Image != "ghcr.io/org/db:16" || images[1].Status != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UP_TO_DATE {
+		t.Errorf("expected the db image to be up to date, got %+v", images[1])
+	}
+}
+
+func TestCheckImages_MissingComposeFile(t *testing.T) {
+	c := newTestClient(t)
+	c.deploymentsDir = t.TempDir()
+
+	images, err := c.CheckImages(t.Context(), "app-123", "myapp", ReleaseAgePolicy{})
+	if err == nil || images != nil {
+		t.Fatalf("expected an error and no images without a compose file, got %v, %v", images, err)
 	}
 }
 

@@ -67,6 +67,7 @@ type agentResponse struct {
 	Version       *string                    `json:"version" required:"true" nullable:"true"`
 	DockerVersion *string                    `json:"dockerVersion" required:"true" nullable:"true"`
 	VersionStatus version.AgentCompatibility `json:"versionStatus" required:"true"`
+	Capabilities  []string                   `json:"capabilities" required:"true" doc:"Features reported by the connected agent, empty while offline"`
 	AllowedIPs    []string                   `json:"allowedIps" required:"true" doc:"IP addresses and CIDR ranges the agent may connect from. Empty allows any."`
 	LastIP        *string                    `json:"lastIp" required:"true" nullable:"true"`
 	CreatedAt     string                     `json:"createdAt" required:"true" format:"date-time"`
@@ -114,6 +115,10 @@ func toAgentStatus(status models.AgentStatus) string {
 }
 
 func toAgentResponse(agent *models.Agent, appsCount int64) agentResponse {
+	capabilities := []string{}
+	if websocket.DefaultHub != nil {
+		capabilities = websocket.DefaultHub.Capabilities(agent.Id)
+	}
 	response := agentResponse{
 		Id:            agent.Id,
 		Icon:          agent.Icon,
@@ -121,6 +126,7 @@ func toAgentResponse(agent *models.Agent, appsCount int64) agentResponse {
 		Status:        toAgentStatus(agent.Status),
 		AppsCount:     appsCount,
 		VersionStatus: version.CheckAgentCompatibility(version.Version, agent.Version),
+		Capabilities:  capabilities,
 		AllowedIPs:    append([]string{}, agent.AllowedIPs...),
 		CreatedAt:     agent.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:     agent.UpdatedAt.Format(time.RFC3339),
@@ -306,7 +312,7 @@ var CreateAgentHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "created", "agent", agent.Id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "created", "agent", agent.Id, agent.Name.String())
 	sse.PublishUpdate(sse.TopicAgents.For(agent.Id))
 
 	return &agentWithTokenOutput{Body: agentWithTokenResponse{
@@ -373,7 +379,7 @@ var UpdateAgentHandler = restapi.Handler(huma.Operation{
 		}
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "updated", "agent", id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "updated", "agent", id, agent.Name.String())
 	sse.PublishUpdate(sse.TopicAgents.For(id))
 
 	return &agentOutput{Body: toAgentResponse(&agent, appsCount)}, nil
@@ -426,7 +432,7 @@ var RotateAgentTokenHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(restapi.GinContext(ctx), "rotated-token", "agent", agent.Id)
+	utils.RecordAuditLog(restapi.GinContext(ctx), "rotated-token", "agent", agent.Id, agent.Name.String())
 	sse.PublishUpdate(sse.TopicAgents.For(agent.Id))
 
 	return &agentWithTokenOutput{Body: agentWithTokenResponse{
@@ -454,6 +460,14 @@ var DeleteAgentHandler = restapi.Handler(huma.Operation{
 		return nil, err
 	}
 
+	agent, err := gorm.G[models.Agent](db.DB).Select("id", "name").Where("id = ?", id).First(ctx)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, huma.Error404NotFound("agent not found")
+		}
+		return nil, internalError()
+	}
+
 	rowsAffected, err := gorm.G[models.Agent](db.DB).Where("id = ?", id).Delete(ctx)
 	if err != nil {
 		return nil, internalError()
@@ -467,7 +481,7 @@ var DeleteAgentHandler = restapi.Handler(huma.Operation{
 		websocket.DefaultHub.BeginDisconnect(client)
 	}
 
-	utils.RecordAuditLog(c, "deleted", "agent", id)
+	utils.RecordAuditLog(c, "deleted", "agent", id, agent.Name.String())
 
 	// Its applications were deleted with it
 	sse.PublishUpdate(sse.TopicAgents, sse.TopicApplications)

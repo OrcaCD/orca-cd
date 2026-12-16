@@ -74,7 +74,9 @@ async function addRepositoryViaWizard(
 
 async function openCardMenu(page: Page, suffix: string) {
 	await page.goto("/repositories");
-	await repositoryCard(page, suffix).getByRole("button", { name: "Card actions" }).click();
+	await repositoryCard(page, suffix)
+		.getByRole("button", { name: `Actions for ${fullName(suffix)}` })
+		.click();
 }
 
 test.afterAll(async ({ browser }) => {
@@ -406,7 +408,7 @@ test.describe("Repository list", () => {
 		await page.reload();
 		await expect(row).toBeVisible();
 
-		await row.getByRole("button", { name: "Open menu" }).click();
+		await row.getByRole("button", { name: `Actions for ${fullName("table")}` }).click();
 		await page.getByRole("menuitem", { name: "Sync" }).click();
 		await expect(page.getByText("Sync triggered")).toBeVisible();
 		await expect(row.getByText("Success", { exact: true })).toBeVisible();

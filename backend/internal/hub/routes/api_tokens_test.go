@@ -360,6 +360,7 @@ func TestRevokeAPITokenHandler(t *testing.T) {
 	if countAuditLogs(t, "revoked-api-token", "user", user.Id) != 1 {
 		t.Error("expected an audit log entry for the owner")
 	}
+	assertAuditTargetName(t, "revoked-api-token", "user", user.Id, "User")
 
 	w = serveAPITokenRequest(t, &user, http.MethodDelete, "/api/v1/api-tokens/"+own.Id, nil)
 	if w.Code != http.StatusNotFound {
@@ -411,6 +412,7 @@ func TestAdminRevokeAPITokenHandler(t *testing.T) {
 	if countAuditLogs(t, "revoked-api-token", "user", user.Id) != 1 {
 		t.Error("expected an audit log entry for the owner")
 	}
+	assertAuditTargetName(t, "revoked-api-token", "user", user.Id, "User")
 
 	w = serveAPITokenRequest(t, &admin, http.MethodDelete, "/api/v1/admin/api-tokens/unknown", nil)
 	if w.Code != http.StatusNotFound {

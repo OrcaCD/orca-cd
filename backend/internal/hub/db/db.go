@@ -221,10 +221,25 @@ func runMigrations(db *gorm.DB) error {
 	return nil
 }
 
+const vacuumInterval = 24 * time.Hour
+
+var vacuumTracker struct {
+	mu             sync.RWMutex
+	startedAt      *time.Time
+	lastRunAt      *time.Time
+	lastDurationMs int64
+	lastError      string
+}
+
 func StartVacuumScheduler() (stop func()) {
+	now := time.Now().UTC()
+	vacuumTracker.mu.Lock()
+	vacuumTracker.startedAt = &now
+	vacuumTracker.mu.Unlock()
+
 	done := make(chan struct{})
 	go func() {
-		ticker := time.NewTicker(24 * time.Hour)
+		ticker := time.NewTicker(vacuumInterval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -242,14 +257,26 @@ func StartVacuumScheduler() (stop func()) {
 }
 
 func IncrementalVacuum() error {
+	start := time.Now()
 	logger.Debug().Msg("Running PRAGMA incremental_vacuum(200) and wal_checkpoint(PASSIVE)")
-	if err := DB.Exec("PRAGMA incremental_vacuum(200)").Error; err != nil {
-		return err
+	err := DB.Exec("PRAGMA incremental_vacuum(200)").Error
+	if err == nil {
+		err = DB.Exec("PRAGMA wal_checkpoint(PASSIVE)").Error
 	}
-	if err := DB.Exec("PRAGMA wal_checkpoint(PASSIVE)").Error; err != nil {
-		return err
+
+	finished := time.Now().UTC()
+	durationMs := time.Since(start).Milliseconds()
+	vacuumTracker.mu.Lock()
+	vacuumTracker.lastRunAt = &finished
+	vacuumTracker.lastDurationMs = durationMs
+	if err != nil {
+		vacuumTracker.lastError = err.Error()
+	} else {
+		vacuumTracker.lastError = ""
 	}
-	return nil
+	vacuumTracker.mu.Unlock()
+
+	return err
 }
 
 func Close() error {

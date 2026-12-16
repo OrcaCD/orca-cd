@@ -15,7 +15,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-var _ containerStreamer = (*agentdocker.Client)(nil)
+var (
+	_ containerStreamer = (*agentdocker.Client)(nil)
+	_ agentLogStreamer  = (*agentdocker.Client)(nil)
+)
 
 type logsFunc func(ctx context.Context, req agentdocker.LogsRequest, started func(), emit func(*messages.LogLine) error) error
 type statsFunc func(ctx context.Context, appID, containerID string, started func(), emit func(*messages.ContainerStatsSample) error) error
@@ -23,12 +26,17 @@ type statsFunc func(ctx context.Context, appID, containerID string, started func
 type stubStreamer struct {
 	stubDeployer
 
-	logs  logsFunc
-	stats statsFunc
+	logs      logsFunc
+	agentLogs logsFunc
+	stats     statsFunc
 }
 
 func (s *stubStreamer) StreamLogs(ctx context.Context, req agentdocker.LogsRequest, started func(), emit func(*messages.LogLine) error) error {
 	return s.logs(ctx, req, started, emit)
+}
+
+func (s *stubStreamer) StreamAgentLogs(ctx context.Context, req agentdocker.LogsRequest, started func(), emit func(*messages.LogLine) error) error {
+	return s.agentLogs(ctx, req, started, emit)
 }
 
 func (s *stubStreamer) StreamStats(ctx context.Context, appID, containerID string, started func(), emit func(*messages.ContainerStatsSample) error) error {
@@ -66,6 +74,10 @@ func newStreamSender() *stubSender {
 
 func logRequest(id string) *messages.ContainerLogsRequest {
 	return &messages.ContainerLogsRequest{RequestId: id, ApplicationId: "app-1", ContainerId: "c1", Tail: 100}
+}
+
+func agentLogRequest(id string) *messages.AgentLogsRequest {
+	return &messages.AgentLogsRequest{RequestId: id, Tail: 100, Follow: true}
 }
 
 func statsRequest(id string) *messages.ContainerStatsRequest {
@@ -749,6 +761,61 @@ func TestStreamManager_UnsupportedDeployer(t *testing.T) {
 
 	m.StartStats(t.Context(), sender, &stubDeployer{}, statsRequest("r2"))
 	expectEnd(t, sender, "r2", messages.StreamEndReason_STREAM_END_REASON_ERROR)
+
+	m.StartAgentLogs(t.Context(), sender, &stubDeployer{}, agentLogRequest("r3"))
+	expectEnd(t, sender, "r3", messages.StreamEndReason_STREAM_END_REASON_ERROR)
+}
+
+func TestStreamManager_AgentLogsRoundTripAndOptions(t *testing.T) {
+	m, _ := newTestStreamManager()
+	sender := newStreamSender()
+	since := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+
+	var gotReq agentdocker.LogsRequest
+	streamer := &stubStreamer{agentLogs: func(_ context.Context, req agentdocker.LogsRequest, started func(), emit func(*messages.LogLine) error) error {
+		gotReq = req
+		started()
+		if err := emit(logLine("agent booted")); err != nil {
+			return err
+		}
+		return emit(logLine("ready"))
+	}}
+
+	m.StartAgentLogs(t.Context(), sender, streamer, &messages.AgentLogsRequest{
+		RequestId:   "agent-r1",
+		Tail:        100_000,
+		SinceUnixMs: since.UnixMilli(),
+		Follow:      true,
+	})
+
+	expectStarted(t, sender, "agent-r1")
+	lines, _, end := readLogs(t, sender, "agent-r1")
+	if end.Reason != messages.StreamEndReason_STREAM_END_REASON_CONTAINER_GONE {
+		t.Fatalf("end = %v", end)
+	}
+	if len(lines) != 2 || lines[0].Text != "agent booted" || lines[1].Text != "ready" {
+		t.Errorf("lines = %v", lines)
+	}
+	if gotReq.Tail != maxFollowTail || !gotReq.Follow || !gotReq.Since.Equal(since) {
+		t.Errorf("gotReq = %+v", gotReq)
+	}
+	waitForStreamCount(t, m, 0)
+}
+
+func TestStreamManager_AgentLogsUnavailable(t *testing.T) {
+	m, _ := newTestStreamManager()
+	sender := newStreamSender()
+	streamer := &stubStreamer{agentLogs: func(context.Context, agentdocker.LogsRequest, func(), func(*messages.LogLine) error) error {
+		return fmt.Errorf("%w: agent is not running in a Docker container", agentdocker.ErrLogsUnavailable)
+	}}
+
+	m.StartAgentLogs(t.Context(), sender, streamer, agentLogRequest("agent-unavail"))
+
+	end := expectEnd(t, sender, "agent-unavail", messages.StreamEndReason_STREAM_END_REASON_UNAVAILABLE)
+	if end.ErrorMessage != "agent is not running in a Docker container" {
+		t.Errorf("error message = %q", end.ErrorMessage)
+	}
+	waitForStreamCount(t, m, 0)
 }
 
 func TestStreamManager_StatsSamples(t *testing.T) {
@@ -825,6 +892,9 @@ func TestHandleServerMessage_RoutesStreamMessages(t *testing.T) {
 		blockUntilDone(ctx, started)
 		close(stopped)
 		return ctx.Err()
+	}, agentLogs: func(ctx context.Context, _ agentdocker.LogsRequest, started func(), _ func(*messages.LogLine) error) error {
+		blockUntilDone(ctx, started)
+		return ctx.Err()
 	}, stats: func(context.Context, string, string, func(), func(*messages.ContainerStatsSample) error) error {
 		return errors.New("stats unavailable")
 	}}
@@ -857,4 +927,9 @@ func TestHandleServerMessage_RoutesStreamMessages(t *testing.T) {
 
 	send(&messages.ServerMessage{Payload: &messages.ServerMessage_ContainerStatsRequest{ContainerStatsRequest: statsRequest("r2")}})
 	expectEnd(t, sender, "r2", messages.StreamEndReason_STREAM_END_REASON_ERROR)
+
+	send(&messages.ServerMessage{Payload: &messages.ServerMessage_AgentLogsRequest{AgentLogsRequest: agentLogRequest("r3")}})
+	expectStarted(t, sender, "r3")
+	send(&messages.ServerMessage{Payload: &messages.ServerMessage_StreamCancel{StreamCancel: &messages.StreamCancel{RequestId: "r3"}}})
+	expectEnd(t, sender, "r3", messages.StreamEndReason_STREAM_END_REASON_CANCELLED)
 }

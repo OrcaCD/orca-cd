@@ -44,10 +44,12 @@ type keyRotationSecrets struct {
 type keyRotationResult struct {
 	Agents        int
 	Applications  int
+	Deployments   int
 	Repositories  int
 	Notifications int
 	OIDCProviders int
 	Passkeys      int
+	AuditLogs     int
 }
 
 type encryptedModelSchema struct {
@@ -59,7 +61,7 @@ type encryptedModelSchema struct {
 }
 
 func (r keyRotationResult) Total() int {
-	return r.Agents + r.Applications + r.Repositories + r.Notifications + r.OIDCProviders + r.Passkeys
+	return r.Agents + r.Applications + r.Deployments + r.Repositories + r.Notifications + r.OIDCProviders + r.Passkeys + r.AuditLogs
 }
 
 func newKeyCmd() *cobra.Command {
@@ -235,6 +237,11 @@ func rotateDatabaseEncryptionKeyWithSecrets(ctx context.Context, secrets keyRota
 		}); err != nil {
 			return err
 		}
+		if err := rotateEncryptedModel[models.ApplicationDeployment](ctx, tx, secrets, "application deployments", func(rows int) {
+			result.Deployments += rows
+		}); err != nil {
+			return err
+		}
 		if err := rotateEncryptedModel[models.Repository](ctx, tx, secrets, "repositories", func(rows int) {
 			result.Repositories += rows
 		}); err != nil {
@@ -252,6 +259,9 @@ func rotateDatabaseEncryptionKeyWithSecrets(ctx context.Context, secrets keyRota
 		}
 
 		if err := rotateEncryptedModel[models.Passkey](ctx, tx, secrets, "passkeys", func(rows int) { result.Passkeys += rows }); err != nil {
+			return err
+		}
+		if err := rotateEncryptedModel[models.AuditLog](ctx, tx, secrets, "audit logs", func(rows int) { result.AuditLogs += rows }); err != nil {
 			return err
 		}
 		return nil
@@ -303,12 +313,13 @@ func encryptedModelSchemaFor[T any](tx *gorm.DB) (encryptedModelSchema, error) {
 	}
 
 	encryptedStringType := reflect.TypeFor[crypto.EncryptedString]()
+	encryptedBlobType := reflect.TypeFor[crypto.EncryptedBlob]()
 	encryptedFields := make([]*schema.Field, 0)
 	for _, field := range stmt.Schema.Fields {
 		if field.DBName == "" || !field.Updatable {
 			continue
 		}
-		if field.IndirectFieldType == encryptedStringType {
+		if field.IndirectFieldType == encryptedStringType || field.IndirectFieldType == encryptedBlobType {
 			encryptedFields = append(encryptedFields, field)
 		}
 	}
@@ -424,6 +435,10 @@ func hasRotatableEncryptedValue(value any) bool {
 		return v != ""
 	case *crypto.EncryptedString:
 		return v != nil && *v != ""
+	case crypto.EncryptedBlob:
+		return v != ""
+	case *crypto.EncryptedBlob:
+		return v != nil && *v != ""
 	default:
 		return value != nil
 	}
@@ -439,10 +454,12 @@ func renderKeyRotateResult(out io.Writer, result keyRotationResult) {
 		labelStyle.Render("Rows re-encrypted:") + " " + valueStyle.Render(fmt.Sprintf("%d", result.Total())),
 		labelStyle.Render("Agents:") + " " + valueStyle.Render(fmt.Sprintf("%d", result.Agents)),
 		labelStyle.Render("Applications:") + " " + valueStyle.Render(fmt.Sprintf("%d", result.Applications)),
+		labelStyle.Render("Deployment snapshots:") + " " + valueStyle.Render(fmt.Sprintf("%d", result.Deployments)),
 		labelStyle.Render("Repositories:") + " " + valueStyle.Render(fmt.Sprintf("%d", result.Repositories)),
 		labelStyle.Render("Notifications:") + " " + valueStyle.Render(fmt.Sprintf("%d", result.Notifications)),
 		labelStyle.Render("Passkeys:") + " " + valueStyle.Render(fmt.Sprintf("%d", result.Passkeys)),
 		labelStyle.Render("OIDC providers:") + " " + valueStyle.Render(fmt.Sprintf("%d", result.OIDCProviders)),
+		labelStyle.Render("Audit logs:") + " " + valueStyle.Render(fmt.Sprintf("%d", result.AuditLogs)),
 		"",
 		noteStyle.Render("Restart the hub with the new APP_SECRET."),
 	}, "\n")

@@ -1126,6 +1126,9 @@ type stubPoller struct {
 	triggeredDel   bool
 	applyCh        chan struct{}
 	triggerCh      chan struct{}
+	checkedAppID   string
+	checkedPolicy  agentdocker.ReleaseAgePolicy
+	checkCh        chan struct{}
 }
 
 func (p *stubPoller) ApplySettings(apps []agentdocker.AppPollConfig) {
@@ -1144,6 +1147,14 @@ func (p *stubPoller) TriggerNow(appID, appName, requestID string, deleteOld bool
 	p.triggeredDel = deleteOld
 	if p.triggerCh != nil {
 		p.triggerCh <- struct{}{}
+	}
+}
+
+func (p *stubPoller) CheckNow(appID, _ string, policy agentdocker.ReleaseAgePolicy) {
+	p.checkedAppID = appID
+	p.checkedPolicy = policy
+	if p.checkCh != nil {
+		p.checkCh <- struct{}{}
 	}
 }
 
@@ -1285,6 +1296,45 @@ func TestHandleServerMessage_PullImagesRequest(t *testing.T) {
 	}
 }
 
+func TestHandleServerMessage_ImageCheckRequest(t *testing.T) {
+	session, err := wscrypto.NewSession(make([]byte, 32), wscrypto.RoleAgent)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+
+	poller := &stubPoller{checkCh: make(chan struct{}, 1), triggerCh: make(chan struct{}, 1)}
+	env, err := newHubTestSession(t).Encrypt(&messages.ServerMessage{
+		Payload: &messages.ServerMessage_ImageCheckRequest{
+			ImageCheckRequest: &messages.ImageCheckRequest{
+				ApplicationId:   "app-2",
+				ApplicationName: "billing",
+				ReleaseAge:      &messages.ReleaseAgePolicy{MinimumSeconds: 3600},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Encrypt: %v", err)
+	}
+
+	handleServerMessage(context.Background(), &messages.ServerMessage{
+		Payload: &messages.ServerMessage_EncryptedPayload{EncryptedPayload: env},
+	}, session, &stubSender{}, nil, poller, newStreamManager())
+
+	select {
+	case <-poller.checkCh:
+	case <-poller.triggerCh:
+		t.Fatal("an image check must not pull the images")
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for CheckNow call")
+	}
+	if poller.checkedAppID != "app-2" {
+		t.Errorf("expected appID %q, got %q", "app-2", poller.checkedAppID)
+	}
+	if poller.checkedPolicy.MinimumAge != time.Hour {
+		t.Errorf("expected the release age of the request, got %+v", poller.checkedPolicy)
+	}
+}
+
 func TestApplyAgentSettings_NilPoller(t *testing.T) {
 	// Must not panic when poller is nil.
 	applyAgentSettings(nil, &messages.AgentSettings{
@@ -1301,6 +1351,11 @@ func TestExecutePullImages_NilPoller(t *testing.T) {
 		ApplicationId:   "app-1",
 		ApplicationName: "myapp",
 	})
+}
+
+func TestExecuteImageCheck_NilPoller(t *testing.T) {
+	// Must not panic when poller is nil.
+	executeImageCheck(nil, &messages.ImageCheckRequest{ApplicationId: "app-1", ApplicationName: "myapp"})
 }
 
 func TestExecuteDeployment_NilDeployer(t *testing.T) {
@@ -1379,6 +1434,39 @@ func TestExecuteDeploymentOnlyHashesComposeAfterAnalysis(t *testing.T) {
 				}
 			case <-time.After(2 * time.Second):
 				t.Fatal("timed out waiting for deploy result")
+			}
+		})
+	}
+}
+
+func TestExecuteDeploymentPreservesAdditionalFilesPresence(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		files *messages.DeploymentFiles
+		want  map[string][]byte
+	}{
+		{name: "absent preserves files"},
+		{name: "present empty clears files", files: &messages.DeploymentFiles{}, want: map[string][]byte{}},
+		{
+			name:  "present files replace selection",
+			files: &messages.DeploymentFiles{Files: map[string][]byte{"app.conf": []byte("test")}},
+			want:  map[string][]byte{"app.conf": []byte("test")},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			wire, err := proto.Marshal(&messages.DeployRequest{ApplicationId: "app-1", AdditionalFiles: tt.files})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var req messages.DeployRequest
+			if err := proto.Unmarshal(wire, &req); err != nil {
+				t.Fatal(err)
+			}
+			deployer := &stubDeployer{reqCh: make(chan agentdocker.DeployRequest, 1)}
+			executeDeployment(t.Context(), &stubSender{}, deployer, &req)
+			got := (<-deployer.reqCh).AdditionalFiles
+			if (got == nil) != (tt.want == nil) || !maps.EqualFunc(got, tt.want, bytes.Equal) {
+				t.Fatalf("additional files = %#v, want %#v", got, tt.want)
 			}
 		})
 	}

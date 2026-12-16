@@ -308,7 +308,7 @@ func TestRunMigrations_RolesKeepExistingAccess(t *testing.T) {
 		}
 		for _, action := range actions {
 			// Added with roles in place, so the user role has to opt in.
-			if resource != models.ResourceApplication || action != models.ActionInspect {
+			if action != models.ActionInspect {
 				want++
 			}
 		}
@@ -425,6 +425,26 @@ func TestRunMigrations_ApplicationsTableSchema(t *testing.T) {
 	for _, col := range required {
 		if !cols[col] {
 			t.Errorf("applications table missing column %q", col)
+		}
+	}
+}
+
+func TestRunMigrations_AdditionalFileBlobs(t *testing.T) {
+	gormDB := openTestDB(t)
+	if err := runMigrations(gormDB); err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := gormDB.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"applications", "application_deployments"} {
+		var columnType, defaultValue string
+		err := sqlDB.QueryRowContext(t.Context(),
+			"SELECT type, dflt_value FROM pragma_table_info(?) WHERE name = 'additional_files'", table).
+			Scan(&columnType, &defaultValue)
+		if err != nil || columnType != "BLOB" || defaultValue != "X''" {
+			t.Errorf("%s additional_files schema = %s DEFAULT %s, error = %v", table, columnType, defaultValue, err)
 		}
 	}
 }
@@ -769,6 +789,28 @@ func TestRunMigrations_AuditLogsAPITokenId(t *testing.T) {
 	}
 	if columnNames(t, sqlDB, "audit_logs")["api_token_id"] {
 		t.Error("expected api_token_id to be dropped")
+	}
+}
+
+func TestRunMigrations_AuditLogsTargetName(t *testing.T) {
+	gormDB := openTestDB(t)
+	if err := runMigrations(gormDB); err != nil {
+		t.Fatalf("runMigrations() error: %v", err)
+	}
+	sqlDB, err := gormDB.DB()
+	if err != nil {
+		t.Fatalf("failed to get sql.DB: %v", err)
+	}
+
+	if !columnNames(t, sqlDB, "audit_logs")["target_name"] {
+		t.Fatal("audit_logs table missing column \"target_name\"")
+	}
+
+	if err := newTestMigrator(t, sqlDB).Migrate(60); err != nil {
+		t.Fatalf("failed to migrate down to version 60: %v", err)
+	}
+	if columnNames(t, sqlDB, "audit_logs")["target_name"] {
+		t.Error("expected target_name to be dropped")
 	}
 }
 
@@ -1119,6 +1161,7 @@ func TestSeedDemoData_SeedsNewerEntities(t *testing.T) {
 		"audit logs":         {&models.AuditLog{}, 9},
 		"api tokens":         {&models.APIToken{}, 4},
 		"image updates":      {&models.ApplicationImageUpdate{}, 3},
+		"image checks":       {&models.ApplicationImageCheck{}, 2},
 		"settings":           {&models.Settings{}, 1},
 	}
 	for name, c := range counts {

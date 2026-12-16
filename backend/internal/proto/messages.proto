@@ -45,6 +45,8 @@ message ServerMessage {
     ContainerStatsRequest container_stats_request = 13;
     StreamCancel stream_cancel = 14;
     StreamKeepAlive stream_keep_alive = 15;
+    AgentLogsRequest agent_logs_request = 16;
+    ImageCheckRequest image_check_request = 17;
   }
 }
 
@@ -86,6 +88,14 @@ message DeployRequest {
   // runs the exact images of an earlier deployment.
   repeated ServiceImage pinned_images = 6;
   ImageRetention image_retention = 7;
+  // Absent leaves the agent's managed files alone. Present replaces the whole
+  // set, including an empty set when files were deselected.
+  DeploymentFiles additional_files = 8;
+}
+
+message DeploymentFiles {
+  // Destinations relative to the deployed Compose file.
+  map<string, bytes> files = 1;
 }
 
 // ImageRetention adjusts which old images are deleted for an application that
@@ -164,6 +174,9 @@ message ReleaseAgePolicy {
   // allowed_registries lower. Only enforced_exempt_registries skip it.
   int64 enforced_minimum_seconds = 4;
   repeated string enforced_exempt_registries = 5;
+  // Services an admin let wait less than enforced_minimum_seconds, so it
+  // doesn't raise their age.
+  repeated string enforced_exempt_services = 6;
 }
 
 message PullImagesRequest {
@@ -176,6 +189,14 @@ message PullImagesRequest {
   // Limits the pull to these images, e.g. the ones an image pull webhook
   // announced. They still wait for the release age.
   repeated string webhook_images = 7;
+}
+
+// ImageCheckRequest compares the images of an application with their
+// registries without pulling them. The agent answers with an ImageUpdatesReport.
+message ImageCheckRequest {
+  string application_id = 1;
+  string application_name = 2;
+  ReleaseAgePolicy release_age = 3;
 }
 
 message PullImagesResult {
@@ -209,6 +230,8 @@ enum ImageUpdateStatus {
   // Not checked by this run, e.g. not announced by an image pull webhook.
   IMAGE_UPDATE_STATUS_SKIPPED = 5;
   IMAGE_UPDATE_STATUS_FAILED = 6;
+  // A new image an image pull would update to, found by an ImageCheckRequest.
+  IMAGE_UPDATE_STATUS_AVAILABLE = 7;
 }
 
 // ImageUpdate is the update state of the image of one compose service.
@@ -240,6 +263,9 @@ message ImageUpdatesReport {
   string application_id = 1;
   int64 checked_at = 2;
   repeated ImageUpdate images = 3;
+  // The check failed before it saw any image. images is empty then and the
+  // hub keeps the state of the previous check.
+  string error_message = 4;
 }
 
 enum HealthStatus {
@@ -274,7 +300,7 @@ message AgentInfo {
   string version = 1;
   string docker_version = 2;
   bool docker_unreachable = 3;
-  // Supported features, e.g. "container-monitoring".
+  // Supported features, e.g. "container-monitoring", "agent-logs".
   repeated string capabilities = 4;
 }
 
@@ -427,6 +453,17 @@ message ContainerLogsRequest {
   int64 max_bytes = 7;
 }
 
+message AgentLogsRequest {
+  string request_id = 1;
+  // -1 for all lines, 0 for none.
+  int32 tail = 2;
+  int64 since_unix_ms = 3;
+  bool follow = 4;
+  // Cap for non-follow reads, 0 for the agent default. It cuts off the newest
+  // lines, use tail or since to read the end of a large log.
+  int64 max_bytes = 5;
+}
+
 message ContainerStatsRequest {
   string request_id = 1;
   string application_id = 2;
@@ -489,6 +526,9 @@ enum StreamEndReason {
   STREAM_END_REASON_LIMIT = 5;
   STREAM_END_REASON_ERROR = 6;
   STREAM_END_REASON_NOT_FOUND = 7;
+  // Logs cannot be read for this target, e.g. the agent runs outside Docker
+  // or its logging driver does not support reading.
+  STREAM_END_REASON_UNAVAILABLE = 8;
 }
 
 message StreamEnd {

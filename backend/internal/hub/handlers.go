@@ -48,6 +48,14 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 		Commit:                 version.Commit,
 		BuildDate:              version.BuildDate,
 	})
+	routes.SetAdminDiagnosticsConfig(routes.AdminDiagnosticsConfig{
+		TrustedProxiesCount:   len(cfg.TrustedProxies),
+		AllowedIPsCount:       len(cfg.AllowedIPs),
+		SkipAgentVersionCheck: cfg.SkipAgentVersionCheck,
+		AllowDowngrade:        cfg.AllowDowngrade,
+		Version:               version.Version,
+		Commit:                version.Commit,
+	})
 	routes.SetRepositoriesConfig(cfg.AppURL)
 	routes.SetGitHubActionsConfig(cfg.AppURL)
 	notifications.SetAppURL(cfg.AppURL)
@@ -157,7 +165,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			protected.POST("/applications/:id/resume-auto-sync", app(models.ActionRollback), routes.ResumeApplicationAutoSyncHandler)
 			protected.PUT("/applications/:id/rollback/settings", app(models.ActionUpdate), routes.UpdateRollbackSettingsHandler)
 			protected.PUT("/applications/:id/release-age/settings", app(models.ActionUpdate), routes.UpdateReleaseAgeSettingsHandler)
-			protected.PUT("/applications/:id/release-age/services/:service", app(models.ActionUpdate), routes.UpdateServiceReleaseAgeHandler)
+			protected.PUT("/applications/:id/release-age/services/:service", app(models.ActionPullImages), routes.UpdateServiceReleaseAgeHandler)
 			protected.GET("/applications/:id/image-updates", app(models.ActionRead), routes.ListApplicationImageUpdatesHandler)
 			protected.GET("/settings/release-age", routes.GetReleaseAgeSettingsHandler)
 			protected.PUT("/applications/:id", app(models.ActionUpdate), routes.UpdateApplicationHandler)
@@ -186,6 +194,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			protected.GET("/agents", routes.ListAgentsHandler)
 			protected.POST("/agents", agent(models.ActionCreate), routes.CreateAgentHandler)
 			protected.GET("/agents/:id", agent(models.ActionRead), routes.GetAgentHandler)
+			session.GET("/agents/:id/logs/stream", agent(models.ActionInspect), containerRateLimit, routes.AgentLogsStreamHandler)
 			protected.PUT("/agents/:id", agent(models.ActionUpdate), routes.UpdateAgentHandler)
 			protected.POST("/agents/:id/rotate-token", agent(models.ActionUpdate), routes.RotateAgentTokenHandler)
 			protected.DELETE("/agents/:id", agent(models.ActionDelete), routes.DeleteAgentHandler)
@@ -230,6 +239,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 		admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireAdmin())
 		{
 			admin.GET("/system-info", routes.AdminSystemInfoHandler)
+			admin.GET("/diagnostics", routes.AdminDiagnosticsHandler)
 			admin.PUT("/settings/release-age", routes.AdminUpdateReleaseAgeSettingsHandler)
 
 			admin.GET("/audit-logs", routes.AdminListAuditLogsHandler)

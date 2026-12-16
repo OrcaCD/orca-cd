@@ -263,7 +263,7 @@ var LogoutAllHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	utils.RecordAuditLog(c, "revoked-sessions", "user", user.Id)
+	utils.RecordAuditLog(c, "revoked-sessions", "user", user.Id, user.Name)
 
 	auth.ClearAuthCookie(c)
 	return restapi.Message("logged out everywhere"), nil

@@ -19,6 +19,7 @@ export interface Application {
 	lastSyncError?: string;
 	lastSyncSource?: ApplicationEventSource;
 	path: string;
+	additionalFilePaths: string[];
 	agentId: string;
 	agentName: string;
 	createdAt: string;
@@ -73,6 +74,8 @@ export interface ReleaseAgeSettings {
 	allowedRegistries: string[];
 	// serviceOverrides overrides minimumSeconds per compose service.
 	serviceOverrides: Record<string, number>;
+	// exemptServices are services an admin let wait less than the global minimum, or not at all.
+	exemptServices: string[];
 }
 
 export interface RollbackSettings {
@@ -161,6 +164,7 @@ interface CreateApplicationRequest {
 	agentId: string;
 	branch: string;
 	path: string;
+	additionalFilePaths?: string[];
 	imagePollEnabled: boolean;
 	imagePollIntervalSeconds: number;
 	deleteOldImages: boolean;
@@ -174,6 +178,7 @@ interface UpdateApplicationRequest {
 	agentId: string;
 	branch: string;
 	path: string;
+	additionalFilePaths?: string[];
 	imagePollEnabled: boolean;
 	imagePollIntervalSeconds: number;
 	deleteOldImages: boolean;
@@ -258,13 +263,6 @@ export function resumeApplicationAutoSync(id: string): Promise<DeployApplication
 
 export function updateRollbackSettings(id: string, data: RollbackSettings): Promise<Application> {
 	return fetcher<Application>(`/applications/${id}/rollback/settings`, "PUT", data);
-}
-
-export function updateReleaseAgeSettings(
-	id: string,
-	data: Omit<ReleaseAgeSettings, "serviceOverrides">,
-): Promise<Application> {
-	return fetcher<Application>(`/applications/${id}/release-age/settings`, "PUT", data);
 }
 
 // updateServiceReleaseAge overrides the minimum release age of one compose service, null removes the override.

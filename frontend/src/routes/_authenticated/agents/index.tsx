@@ -2,36 +2,26 @@ import UpsertAgentDialog from "@/components/dialogs/upsert-agent";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import {
 	EmptyState,
+	ResourceGrid,
 	ResourceGridSkeleton,
 	ResourceTableSkeleton,
 } from "@/components/collection-states";
-import { SearchField } from "@/components/search-field";
+import { ResourceToolbar } from "@/components/resource-toolbar";
 import { useFetch } from "@/lib/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { m } from "@/lib/paraglide/messages";
-import { useCanOnApplicationsOf, usePermissions } from "@/lib/permissions";
+import { usePermissions } from "@/lib/permissions";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
-import { EllipsisVertical, Plus, Server, Trash2 } from "lucide-react";
-import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
+import { Plus, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AgentCard } from "@/components/cards/agent-card";
-import {
-	DropdownMenuGroup,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { DialogDropdownMenu, DialogDropdownMenuContent } from "@/components/dialog-dropdown-menu";
-import { deleteAgent, type Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents";
 import type { ApplicationListItem } from "@/lib/applications";
 import { groupBy, toSearchableText } from "@/lib/utils";
-import { toast } from "@/components/ui/toast";
-import { AgentsDataTable } from "@/components/tables/agents/data-table";
+import { ResourceTable } from "@/components/tables/resource-table";
 import { columns } from "@/components/tables/agents/columns";
 import OutdatedAgentsAlert from "@/components/alerts/outdated-agents-alert";
 import { usePreferredLayout } from "@/lib/layout-preference";
-import { LayoutToggleGroup } from "@/components/layout-toggle-group";
-import RotateAgentTokenDialog from "@/components/dialogs/rotate-agent-token";
 import { useSharedDialog } from "@/hooks/use-shared-dialog";
 
 export const Route = createFileRoute("/_authenticated/agents/")({
@@ -64,21 +54,7 @@ function RouteComponent() {
 		dialogProps: addAgentDialog,
 	} = useSharedDialog();
 	const { can } = usePermissions();
-	const canOnApplicationsOf = useCanOnApplicationsOf("agentId");
 	const canCreate = can("agent", "create");
-
-	async function handleDeleteCard(agent: Agent) {
-		try {
-			await deleteAgent(agent.id);
-			const agentIdentifier = agent?.name?.trim() || agent.id;
-			toast.add({ type: "success", title: m.agentDeleted({ name: agentIdentifier }) });
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedDeleteAgent(),
-			});
-		}
-	}
 
 	const deferredSearchQuery = useDeferredValue(searchQuery);
 	const filteredAgents = useMemo(() => {
@@ -120,29 +96,20 @@ function RouteComponent() {
 
 			<div className="space-y-4">
 				{(data?.length !== 0 || searchQuery.length > 0) && (
-					<div className="flex items-center gap-2 sm:gap-3">
-						<SearchField
-							value={searchQuery}
-							onChange={setSearchQuery}
-							inputRef={searchInputRef}
-							label={m.searchAgentsLabel()}
-							placeholder={m.searchAgents()}
-							className="flex-1"
-						/>
-
-						<div className="flex shrink-0 gap-2">
-							<LayoutToggleGroup viewMode={viewMode} setViewMode={setViewMode} />
-						</div>
-					</div>
+					<ResourceToolbar
+						viewMode={viewMode}
+						setViewMode={setViewMode}
+						value={searchQuery}
+						onChange={setSearchQuery}
+						inputRef={searchInputRef}
+						label={m.searchAgentsLabel()}
+						placeholder={m.searchAgents()}
+					/>
 				)}
 
 				{isLoading ? (
 					viewMode === "grid" ? (
-						<ResourceGridSkeleton
-							kind="agent"
-							label={m.loadingAgents()}
-							className="sm:grid-cols-2 xl:grid-cols-3"
-						/>
+						<ResourceGridSkeleton kind="agent" label={m.loadingAgents()} />
 					) : (
 						<ResourceTableSkeleton label={m.loadingAgents()} />
 					)
@@ -178,65 +145,22 @@ function RouteComponent() {
 						}
 					/>
 				) : viewMode === "grid" ? (
-					<>
-						<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-							{filteredAgents.map((agent) => {
-								const canUpdate = can("agent", "update", agent.id);
-								const canDelete =
-									can("agent", "delete", agent.id) &&
-									canOnApplicationsOf(agent.id, "delete", agent.appsCount);
-								return (
-									<AgentCard
-										key={agent.id}
-										agent={agent}
-										apps={applicationsByAgent && (applicationsByAgent.get(agent.id) ?? [])}
-										action={
-											canUpdate || canDelete ? (
-												<DialogDropdownMenu>
-													<DropdownMenuTrigger
-														render={
-															<Button variant="ghost" size="icon" className="h-8 w-8">
-																<EllipsisVertical className="h-4 w-4" />
-																<span className="sr-only">{m.cardActions()}</span>
-															</Button>
-														}
-													></DropdownMenuTrigger>
-													<DialogDropdownMenuContent align="end" className="w-fit">
-														<DropdownMenuGroup>
-															<DropdownMenuLabel>{m.actions()}</DropdownMenuLabel>
-															{canUpdate && (
-																<>
-																	<UpsertAgentDialog agent={agent} asDropdownItem />
-																	<RotateAgentTokenDialog agent={agent} />
-																</>
-															)}
-															{canUpdate && canDelete && <DropdownMenuSeparator />}
-															{canDelete && (
-																<ConfirmationDialog
-																	onConfirm={() => handleDeleteCard(agent)}
-																	title={m.deleteAgentCardTitle()}
-																	description={m.deleteAgentCardDescription({ name: agent.name })}
-																	triggerText={
-																		<>
-																			<Trash2 className="h-4 w-4" />
-																			{m.delete()}
-																		</>
-																	}
-																	asDropdownItem
-																/>
-															)}
-														</DropdownMenuGroup>
-													</DialogDropdownMenuContent>
-												</DialogDropdownMenu>
-											) : undefined
-										}
-									/>
-								);
-							})}
-						</div>
-					</>
+					<ResourceGrid>
+						{filteredAgents.map((agent) => (
+							<AgentCard
+								key={agent.id}
+								agent={agent}
+								apps={applicationsByAgent && (applicationsByAgent.get(agent.id) ?? [])}
+							/>
+						))}
+					</ResourceGrid>
 				) : (
-					<AgentsDataTable columns={columns} data={filteredAgents} />
+					<ResourceTable
+						columns={columns}
+						data={filteredAgents}
+						initialVisibility={{ createdAt: false, updatedAt: false }}
+						total={m.cardScopeAgents({ count: filteredAgents.length })}
+					/>
 				)}
 			</div>
 		</PageContainer>
