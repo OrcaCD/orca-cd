@@ -46,10 +46,6 @@ async function seedApplication(page: Page) {
 	appId = created.body.id as string;
 }
 
-function releaseAgeCard(page: Page) {
-	return page.locator('[data-slot="card"]').filter({ hasText: "Minimum Release Age" });
-}
-
 test.describe("Release age", () => {
 	test.beforeEach(async ({ page }) => {
 		// A previous run may have left a global minimum behind.
@@ -70,12 +66,12 @@ test.describe("Release age", () => {
 	test("the upcoming updates show the minimum release age before the first check", async ({
 		page,
 	}) => {
-		await gotoApp(page, `/applications/${appId}/image-updates`);
+		await gotoApp(page, `/applications/${appId}/settings/image-polling`);
 		await expect(page.getByText("Minimum release age: Off")).toBeVisible();
 		await expect(page.getByText("No image check yet.", { exact: false })).toBeVisible();
 	});
 
-	test("applications can't go below the global minimum", async ({ page }) => {
+	test("admins can let a service wait less than the global minimum", async ({ page }) => {
 		await gotoApp(page, "/admin/release-age");
 		await page.getByLabel("Minimum age").fill("2");
 		await page.getByRole("button", { name: "Save Changes" }).click();
@@ -85,57 +81,39 @@ test.describe("Release age", () => {
 		});
 
 		await gotoApp(page, `/applications/${appId}/settings/image-polling`);
-		const card = releaseAgeCard(page);
-		await expect(card.getByText("Currently 2 days.", { exact: false })).toBeVisible();
+		await expect(page.getByText("Minimum release age: 2 days")).toBeVisible();
 
-		// Turning off the global default starts from the global minimum, not from "Off".
-		await card.getByRole("switch", { name: "Use the global default" }).click();
-		const age = card.getByLabel("Minimum age");
-		await expect(age).toHaveValue("2");
-
-		await age.fill("1");
-		await card.getByRole("button", { name: "Save Changes" }).click();
-		await expect(
-			card.getByText("The minimum age must be at least the global minimum of 2 days"),
-		).toBeVisible();
-
-		expect(
-			(
-				await api(page, "PUT", `/applications/${appId}/release-age/settings`, {
-					minimumSeconds: day,
-					allowedRegistries: [],
-				})
-			).status,
-		).toBe(400);
-
-		await age.fill("3");
-		await card.getByRole("button", { name: "Save Changes" }).click();
-		await expectToast(page, "Application updated");
+		const setService = (minimumSeconds: number) =>
+			api(page, "PUT", `/applications/${appId}/release-age/services/web`, { minimumSeconds });
+		expect((await setService(day)).status).toBe(200);
 		expect((await api(page, "GET", `/applications/${appId}`)).body).toMatchObject({
-			releaseAge: { minimumSeconds: 3 * day },
+			releaseAge: { serviceOverrides: { web: day }, exemptServices: ["web"] },
+		});
+		expect((await setService(3 * day)).status).toBe(200);
+		expect((await api(page, "GET", `/applications/${appId}`)).body).toMatchObject({
+			releaseAge: { serviceOverrides: { web: 3 * day }, exemptServices: [] },
 		});
 	});
 
-	test("the age input keeps the unit of the saved age", async ({ page }) => {
-		const updated = await api(page, "PUT", `/applications/${appId}/release-age/settings`, {
+	test("the global age input keeps the unit of the saved age", async ({ page }) => {
+		const updated = await api(page, "PUT", "/admin/settings/release-age", {
 			minimumSeconds: 36 * 60 * 60,
 			allowedRegistries: [],
 		});
 		expect(updated.status).toBe(200);
 
-		await gotoApp(page, `/applications/${appId}/settings/image-polling`);
-		const card = releaseAgeCard(page);
-		const age = card.getByLabel("Minimum age");
+		await gotoApp(page, "/admin/release-age");
+		const age = page.getByLabel("Minimum age");
 		await expect(age).toHaveValue("36");
 
 		// A fraction of a day is shown as it is saved, not rounded.
-		await card.getByLabel("Unit").click();
+		await page.getByLabel("Unit").click();
 		await page.getByRole("option", { name: "days", exact: true }).click();
 		await age.fill("0.5");
 		await expect(age).toHaveValue("0.5");
 
 		// Cancel goes back to the saved age in hours.
-		await card.getByRole("button", { name: "Cancel" }).click();
+		await page.getByRole("button", { name: "Cancel" }).click();
 		await expect(age).toHaveValue("36");
 	});
 });
