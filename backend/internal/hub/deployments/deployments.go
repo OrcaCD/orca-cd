@@ -486,17 +486,17 @@ func DiscardAllPending(ctx context.Context) error {
 	})
 }
 
-// InterruptPendingForAgent marks eligible applications with an in-flight
-// deployment on agentID for automatic catch-up, defers their linked running
-// events with message, and discards all pending deployments for that agent.
-// It returns the IDs of applications marked for catch-up.
+// InterruptPendingForAgent marks applications with an in-flight deployment on
+// agentID for automatic catch-up, defers their linked running events with
+// message, and discards all pending deployments for that agent. It returns the
+// IDs of applications marked for catch-up.
 func InterruptPendingForAgent(ctx context.Context, agentID, message string) ([]string, error) {
 	return interruptPending(ctx, agentID, message)
 }
 
-// InterruptAllPending marks eligible applications with an in-flight deployment
-// across all agents for automatic catch-up, defers their linked running events
-// with message, and discards all pending deployments. Used at hub startup.
+// InterruptAllPending marks applications with an in-flight deployment across
+// all agents for automatic catch-up, defers their linked running events with
+// message, and discards all pending deployments. Used at hub startup.
 func InterruptAllPending(ctx context.Context, message string) ([]string, error) {
 	return interruptPending(ctx, "", message)
 }
@@ -519,66 +519,45 @@ func interruptPending(ctx context.Context, agentID, message string) ([]string, e
 			return nil
 		}
 
-		appIDs := make([]string, 0, len(pending))
-		for i := range pending {
-			if !slices.Contains(appIDs, pending[i].ApplicationId) {
-				appIDs = append(appIDs, pending[i].ApplicationId)
-			}
-		}
-
 		// Every pending deployment row represents an intentional forward
 		// deployment (rollbacks discard pending rows before dispatching), so
-		// all interrupted pending deployments are eligible for catch-up.
-		eligibleApps, err := gorm.G[models.Application](tx).
-			Select("id").
-			Where("id IN ?", appIDs).
-			Find(ctx)
-		if err != nil {
+		// all interrupted pending deployments are queued for catch-up.
+		deferredAppIDs = make([]string, 0, len(pending))
+		deploymentIDs := make([]string, 0, len(pending))
+		for i := range pending {
+			deploymentIDs = append(deploymentIDs, pending[i].Id)
+			if !slices.Contains(deferredAppIDs, pending[i].ApplicationId) {
+				deferredAppIDs = append(deferredAppIDs, pending[i].ApplicationId)
+			}
+		}
+
+		cleared := ""
+		if _, err := gorm.G[models.Application](tx).
+			Where("id IN ?", deferredAppIDs).
+			Select("CatchUpPending", "LastSyncError").
+			Updates(ctx, models.Application{CatchUpPending: true, LastSyncError: &cleared}); err != nil {
 			return err
 		}
-		if len(eligibleApps) > 0 {
-			eligibleSet := make(map[string]struct{}, len(eligibleApps))
-			deferredAppIDs = make([]string, 0, len(eligibleApps))
-			for i := range eligibleApps {
-				eligibleSet[eligibleApps[i].Id] = struct{}{}
-				deferredAppIDs = append(deferredAppIDs, eligibleApps[i].Id)
-			}
 
-			eligibleDeploymentIDs := make([]string, 0, len(pending))
-			for i := range pending {
-				if _, ok := eligibleSet[pending[i].ApplicationId]; ok {
-					eligibleDeploymentIDs = append(eligibleDeploymentIDs, pending[i].Id)
-				}
-			}
-
-			cleared := ""
-			if _, err := gorm.G[models.Application](tx).
-				Where("id IN ?", deferredAppIDs).
-				Select("CatchUpPending", "LastSyncError").
-				Updates(ctx, models.Application{CatchUpPending: true, LastSyncError: &cleared}); err != nil {
-				return err
-			}
-
-			now := time.Now()
-			var errPtr *string
-			if message != "" {
-				errPtr = &message
-			}
-			if _, err := gorm.G[models.ApplicationEvent](tx).
-				Where(
-					"deployment_id IN ? AND status = ? AND type IN ?",
-					eligibleDeploymentIDs,
-					models.ApplicationEventRunning,
-					[]models.ApplicationEventType{models.ApplicationEventDeployment, models.ApplicationEventCommitSync},
-				).
-				Select("Status", "ErrorMessage", "CompletedAt").
-				Updates(ctx, models.ApplicationEvent{
-					Status:       models.ApplicationEventDeferred,
-					ErrorMessage: errPtr,
-					CompletedAt:  &now,
-				}); err != nil {
-				return err
-			}
+		now := time.Now()
+		var errPtr *string
+		if message != "" {
+			errPtr = &message
+		}
+		if _, err := gorm.G[models.ApplicationEvent](tx).
+			Where(
+				"deployment_id IN ? AND status = ? AND type IN ?",
+				deploymentIDs,
+				models.ApplicationEventRunning,
+				[]models.ApplicationEventType{models.ApplicationEventDeployment, models.ApplicationEventCommitSync},
+			).
+			Select("Status", "ErrorMessage", "CompletedAt").
+			Updates(ctx, models.ApplicationEvent{
+				Status:       models.ApplicationEventDeferred,
+				ErrorMessage: errPtr,
+				CompletedAt:  &now,
+			}); err != nil {
+			return err
 		}
 
 		ids := pendingIDs(tx)
