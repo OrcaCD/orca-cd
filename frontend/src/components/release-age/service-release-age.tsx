@@ -123,7 +123,7 @@ export function ServiceReleaseAge({
 
 	const off = override === 0;
 	const text = draft ?? (override === undefined || off ? "" : amountIn(override, unit));
-	const error = validate(text, unit);
+	const error = draft === null ? undefined : validate(draft, unit);
 
 	function validate(value: string, valueUnit: ReleaseAgeUnit): string | undefined {
 		if (value.trim() === "") {
