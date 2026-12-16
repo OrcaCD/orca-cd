@@ -36,12 +36,17 @@ import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedSettingsApiTokensRouteImport } from './routes/_authenticated/settings/api-tokens'
 import { Route as AuthenticatedSettingsProfileRouteImport } from './routes/_authenticated/settings/profile'
 import { Route as AuthenticatedSettingsSecurityRouteImport } from './routes/_authenticated/settings/security'
+import { Route as AuthenticatedAgentsIdIndexRouteImport } from './routes/_authenticated/agents/$id/index'
+import { Route as AuthenticatedAgentsIdDetailsRouteImport } from './routes/_authenticated/agents/$id/details'
 import { Route as AuthenticatedApplicationsIdIndexRouteImport } from './routes/_authenticated/applications/$id/index'
 import { Route as AuthenticatedApplicationsIdDetailsRouteImport } from './routes/_authenticated/applications/$id/details'
 import { Route as AuthenticatedApplicationsIdHealthRouteImport } from './routes/_authenticated/applications/$id/health'
 import { Route as AuthenticatedApplicationsIdHistoryRouteImport } from './routes/_authenticated/applications/$id/history'
 import { Route as AuthenticatedApplicationsIdMonitoringRouteImport } from './routes/_authenticated/applications/$id/monitoring'
 import { Route as AuthenticatedRepositoriesIdIndexRouteImport } from './routes/_authenticated/repositories/$id/index'
+import { Route as AuthenticatedAgentsIdSettingsIndexRouteImport } from './routes/_authenticated/agents/$id/settings/index'
+import { Route as AuthenticatedAgentsIdSettingsGeneralRouteImport } from './routes/_authenticated/agents/$id/settings/general'
+import { Route as AuthenticatedAgentsIdSettingsTokenRouteImport } from './routes/_authenticated/agents/$id/settings/token'
 import { Route as AuthenticatedApplicationsIdSettingsIndexRouteImport } from './routes/_authenticated/applications/$id/settings/index'
 import { Route as AuthenticatedApplicationsIdSettingsEnvironmentRouteImport } from './routes/_authenticated/applications/$id/settings/environment'
 import { Route as AuthenticatedApplicationsIdSettingsGeneralRouteImport } from './routes/_authenticated/applications/$id/settings/general'
@@ -202,6 +207,18 @@ const AuthenticatedSettingsSecurityRoute =
     path: '/security',
     getParentRoute: () => AuthenticatedSettingsRoute,
   } as any)
+const AuthenticatedAgentsIdIndexRoute =
+  AuthenticatedAgentsIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedAgentsIdRoute,
+  } as any)
+const AuthenticatedAgentsIdDetailsRoute =
+  AuthenticatedAgentsIdDetailsRouteImport.update({
+    id: '/details',
+    path: '/details',
+    getParentRoute: () => AuthenticatedAgentsIdRoute,
+  } as any)
 const AuthenticatedApplicationsIdIndexRoute =
   AuthenticatedApplicationsIdIndexRouteImport.update({
     id: '/',
@@ -237,6 +254,24 @@ const AuthenticatedRepositoriesIdIndexRoute =
     id: '/',
     path: '/',
     getParentRoute: () => AuthenticatedRepositoriesIdRoute,
+  } as any)
+const AuthenticatedAgentsIdSettingsIndexRoute =
+  AuthenticatedAgentsIdSettingsIndexRouteImport.update({
+    id: '/settings/',
+    path: '/settings/',
+    getParentRoute: () => AuthenticatedAgentsIdRoute,
+  } as any)
+const AuthenticatedAgentsIdSettingsGeneralRoute =
+  AuthenticatedAgentsIdSettingsGeneralRouteImport.update({
+    id: '/settings/general',
+    path: '/settings/general',
+    getParentRoute: () => AuthenticatedAgentsIdRoute,
+  } as any)
+const AuthenticatedAgentsIdSettingsTokenRoute =
+  AuthenticatedAgentsIdSettingsTokenRouteImport.update({
+    id: '/settings/token',
+    path: '/settings/token',
+    getParentRoute: () => AuthenticatedAgentsIdRoute,
   } as any)
 const AuthenticatedApplicationsIdSettingsIndexRoute =
   AuthenticatedApplicationsIdSettingsIndexRouteImport.update({
@@ -308,7 +343,7 @@ export interface FileRoutesByFullPath {
   '/admin/roles': typeof AuthenticatedAdminRolesRoute
   '/admin/system-info': typeof AuthenticatedAdminSystemInfoRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
-  '/agents/$id': typeof AuthenticatedAgentsIdRoute
+  '/agents/$id': typeof AuthenticatedAgentsIdRouteWithChildren
   '/applications/$id': typeof AuthenticatedApplicationsIdRouteWithChildren
   '/repositories/$id': typeof AuthenticatedRepositoriesIdRouteWithChildren
   '/settings/api-tokens': typeof AuthenticatedSettingsApiTokensRoute
@@ -320,12 +355,16 @@ export interface FileRoutesByFullPath {
   '/notifications/': typeof AuthenticatedNotificationsIndexRoute
   '/repositories/': typeof AuthenticatedRepositoriesIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
+  '/agents/$id/details': typeof AuthenticatedAgentsIdDetailsRoute
   '/applications/$id/details': typeof AuthenticatedApplicationsIdDetailsRoute
   '/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
   '/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
+  '/agents/$id/': typeof AuthenticatedAgentsIdIndexRoute
   '/applications/$id/': typeof AuthenticatedApplicationsIdIndexRoute
   '/repositories/$id/': typeof AuthenticatedRepositoriesIdIndexRoute
+  '/agents/$id/settings/general': typeof AuthenticatedAgentsIdSettingsGeneralRoute
+  '/agents/$id/settings/token': typeof AuthenticatedAgentsIdSettingsTokenRoute
   '/applications/$id/settings/environment': typeof AuthenticatedApplicationsIdSettingsEnvironmentRoute
   '/applications/$id/settings/general': typeof AuthenticatedApplicationsIdSettingsGeneralRoute
   '/applications/$id/settings/image-polling': typeof AuthenticatedApplicationsIdSettingsImagePollingRoute
@@ -333,6 +372,7 @@ export interface FileRoutesByFullPath {
   '/repositories/$id/settings/auth': typeof AuthenticatedRepositoriesIdSettingsAuthRoute
   '/repositories/$id/settings/signing': typeof AuthenticatedRepositoriesIdSettingsSigningRoute
   '/repositories/$id/settings/sync': typeof AuthenticatedRepositoriesIdSettingsSyncRoute
+  '/agents/$id/settings/': typeof AuthenticatedAgentsIdSettingsIndexRoute
   '/applications/$id/settings/': typeof AuthenticatedApplicationsIdSettingsIndexRoute
   '/repositories/$id/settings/': typeof AuthenticatedRepositoriesIdSettingsIndexRoute
 }
@@ -349,7 +389,6 @@ export interface FileRoutesByTo {
   '/admin/roles': typeof AuthenticatedAdminRolesRoute
   '/admin/system-info': typeof AuthenticatedAdminSystemInfoRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
-  '/agents/$id': typeof AuthenticatedAgentsIdRoute
   '/settings/api-tokens': typeof AuthenticatedSettingsApiTokensRoute
   '/settings/profile': typeof AuthenticatedSettingsProfileRoute
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
@@ -359,12 +398,16 @@ export interface FileRoutesByTo {
   '/notifications': typeof AuthenticatedNotificationsIndexRoute
   '/repositories': typeof AuthenticatedRepositoriesIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
+  '/agents/$id/details': typeof AuthenticatedAgentsIdDetailsRoute
   '/applications/$id/details': typeof AuthenticatedApplicationsIdDetailsRoute
   '/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
   '/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
+  '/agents/$id': typeof AuthenticatedAgentsIdIndexRoute
   '/applications/$id': typeof AuthenticatedApplicationsIdIndexRoute
   '/repositories/$id': typeof AuthenticatedRepositoriesIdIndexRoute
+  '/agents/$id/settings/general': typeof AuthenticatedAgentsIdSettingsGeneralRoute
+  '/agents/$id/settings/token': typeof AuthenticatedAgentsIdSettingsTokenRoute
   '/applications/$id/settings/environment': typeof AuthenticatedApplicationsIdSettingsEnvironmentRoute
   '/applications/$id/settings/general': typeof AuthenticatedApplicationsIdSettingsGeneralRoute
   '/applications/$id/settings/image-polling': typeof AuthenticatedApplicationsIdSettingsImagePollingRoute
@@ -372,6 +415,7 @@ export interface FileRoutesByTo {
   '/repositories/$id/settings/auth': typeof AuthenticatedRepositoriesIdSettingsAuthRoute
   '/repositories/$id/settings/signing': typeof AuthenticatedRepositoriesIdSettingsSigningRoute
   '/repositories/$id/settings/sync': typeof AuthenticatedRepositoriesIdSettingsSyncRoute
+  '/agents/$id/settings': typeof AuthenticatedAgentsIdSettingsIndexRoute
   '/applications/$id/settings': typeof AuthenticatedApplicationsIdSettingsIndexRoute
   '/repositories/$id/settings': typeof AuthenticatedRepositoriesIdSettingsIndexRoute
 }
@@ -392,7 +436,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/roles': typeof AuthenticatedAdminRolesRoute
   '/_authenticated/admin/system-info': typeof AuthenticatedAdminSystemInfoRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
-  '/_authenticated/agents/$id': typeof AuthenticatedAgentsIdRoute
+  '/_authenticated/agents/$id': typeof AuthenticatedAgentsIdRouteWithChildren
   '/_authenticated/applications/$id': typeof AuthenticatedApplicationsIdRouteWithChildren
   '/_authenticated/repositories/$id': typeof AuthenticatedRepositoriesIdRouteWithChildren
   '/_authenticated/settings/api-tokens': typeof AuthenticatedSettingsApiTokensRoute
@@ -404,12 +448,16 @@ export interface FileRoutesById {
   '/_authenticated/notifications/': typeof AuthenticatedNotificationsIndexRoute
   '/_authenticated/repositories/': typeof AuthenticatedRepositoriesIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
+  '/_authenticated/agents/$id/details': typeof AuthenticatedAgentsIdDetailsRoute
   '/_authenticated/applications/$id/details': typeof AuthenticatedApplicationsIdDetailsRoute
   '/_authenticated/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/_authenticated/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
   '/_authenticated/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
+  '/_authenticated/agents/$id/': typeof AuthenticatedAgentsIdIndexRoute
   '/_authenticated/applications/$id/': typeof AuthenticatedApplicationsIdIndexRoute
   '/_authenticated/repositories/$id/': typeof AuthenticatedRepositoriesIdIndexRoute
+  '/_authenticated/agents/$id/settings/general': typeof AuthenticatedAgentsIdSettingsGeneralRoute
+  '/_authenticated/agents/$id/settings/token': typeof AuthenticatedAgentsIdSettingsTokenRoute
   '/_authenticated/applications/$id/settings/environment': typeof AuthenticatedApplicationsIdSettingsEnvironmentRoute
   '/_authenticated/applications/$id/settings/general': typeof AuthenticatedApplicationsIdSettingsGeneralRoute
   '/_authenticated/applications/$id/settings/image-polling': typeof AuthenticatedApplicationsIdSettingsImagePollingRoute
@@ -417,6 +465,7 @@ export interface FileRoutesById {
   '/_authenticated/repositories/$id/settings/auth': typeof AuthenticatedRepositoriesIdSettingsAuthRoute
   '/_authenticated/repositories/$id/settings/signing': typeof AuthenticatedRepositoriesIdSettingsSigningRoute
   '/_authenticated/repositories/$id/settings/sync': typeof AuthenticatedRepositoriesIdSettingsSyncRoute
+  '/_authenticated/agents/$id/settings/': typeof AuthenticatedAgentsIdSettingsIndexRoute
   '/_authenticated/applications/$id/settings/': typeof AuthenticatedApplicationsIdSettingsIndexRoute
   '/_authenticated/repositories/$id/settings/': typeof AuthenticatedRepositoriesIdSettingsIndexRoute
 }
@@ -449,12 +498,16 @@ export interface FileRouteTypes {
     | '/notifications/'
     | '/repositories/'
     | '/settings/'
+    | '/agents/$id/details'
     | '/applications/$id/details'
     | '/applications/$id/health'
     | '/applications/$id/history'
     | '/applications/$id/monitoring'
+    | '/agents/$id/'
     | '/applications/$id/'
     | '/repositories/$id/'
+    | '/agents/$id/settings/general'
+    | '/agents/$id/settings/token'
     | '/applications/$id/settings/environment'
     | '/applications/$id/settings/general'
     | '/applications/$id/settings/image-polling'
@@ -462,6 +515,7 @@ export interface FileRouteTypes {
     | '/repositories/$id/settings/auth'
     | '/repositories/$id/settings/signing'
     | '/repositories/$id/settings/sync'
+    | '/agents/$id/settings/'
     | '/applications/$id/settings/'
     | '/repositories/$id/settings/'
   fileRoutesByTo: FileRoutesByTo
@@ -478,7 +532,6 @@ export interface FileRouteTypes {
     | '/admin/roles'
     | '/admin/system-info'
     | '/admin/users'
-    | '/agents/$id'
     | '/settings/api-tokens'
     | '/settings/profile'
     | '/settings/security'
@@ -488,12 +541,16 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/repositories'
     | '/settings'
+    | '/agents/$id/details'
     | '/applications/$id/details'
     | '/applications/$id/health'
     | '/applications/$id/history'
     | '/applications/$id/monitoring'
+    | '/agents/$id'
     | '/applications/$id'
     | '/repositories/$id'
+    | '/agents/$id/settings/general'
+    | '/agents/$id/settings/token'
     | '/applications/$id/settings/environment'
     | '/applications/$id/settings/general'
     | '/applications/$id/settings/image-polling'
@@ -501,6 +558,7 @@ export interface FileRouteTypes {
     | '/repositories/$id/settings/auth'
     | '/repositories/$id/settings/signing'
     | '/repositories/$id/settings/sync'
+    | '/agents/$id/settings'
     | '/applications/$id/settings'
     | '/repositories/$id/settings'
   id:
@@ -532,12 +590,16 @@ export interface FileRouteTypes {
     | '/_authenticated/notifications/'
     | '/_authenticated/repositories/'
     | '/_authenticated/settings/'
+    | '/_authenticated/agents/$id/details'
     | '/_authenticated/applications/$id/details'
     | '/_authenticated/applications/$id/health'
     | '/_authenticated/applications/$id/history'
     | '/_authenticated/applications/$id/monitoring'
+    | '/_authenticated/agents/$id/'
     | '/_authenticated/applications/$id/'
     | '/_authenticated/repositories/$id/'
+    | '/_authenticated/agents/$id/settings/general'
+    | '/_authenticated/agents/$id/settings/token'
     | '/_authenticated/applications/$id/settings/environment'
     | '/_authenticated/applications/$id/settings/general'
     | '/_authenticated/applications/$id/settings/image-polling'
@@ -545,6 +607,7 @@ export interface FileRouteTypes {
     | '/_authenticated/repositories/$id/settings/auth'
     | '/_authenticated/repositories/$id/settings/signing'
     | '/_authenticated/repositories/$id/settings/sync'
+    | '/_authenticated/agents/$id/settings/'
     | '/_authenticated/applications/$id/settings/'
     | '/_authenticated/repositories/$id/settings/'
   fileRoutesById: FileRoutesById
@@ -747,6 +810,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsSecurityRouteImport
       parentRoute: typeof AuthenticatedSettingsRoute
     }
+    '/_authenticated/agents/$id/': {
+      id: '/_authenticated/agents/$id/'
+      path: '/'
+      fullPath: '/agents/$id/'
+      preLoaderRoute: typeof AuthenticatedAgentsIdIndexRouteImport
+      parentRoute: typeof AuthenticatedAgentsIdRoute
+    }
+    '/_authenticated/agents/$id/details': {
+      id: '/_authenticated/agents/$id/details'
+      path: '/details'
+      fullPath: '/agents/$id/details'
+      preLoaderRoute: typeof AuthenticatedAgentsIdDetailsRouteImport
+      parentRoute: typeof AuthenticatedAgentsIdRoute
+    }
     '/_authenticated/applications/$id/': {
       id: '/_authenticated/applications/$id/'
       path: '/'
@@ -788,6 +865,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/repositories/$id/'
       preLoaderRoute: typeof AuthenticatedRepositoriesIdIndexRouteImport
       parentRoute: typeof AuthenticatedRepositoriesIdRoute
+    }
+    '/_authenticated/agents/$id/settings/': {
+      id: '/_authenticated/agents/$id/settings/'
+      path: '/settings'
+      fullPath: '/agents/$id/settings/'
+      preLoaderRoute: typeof AuthenticatedAgentsIdSettingsIndexRouteImport
+      parentRoute: typeof AuthenticatedAgentsIdRoute
+    }
+    '/_authenticated/agents/$id/settings/general': {
+      id: '/_authenticated/agents/$id/settings/general'
+      path: '/settings/general'
+      fullPath: '/agents/$id/settings/general'
+      preLoaderRoute: typeof AuthenticatedAgentsIdSettingsGeneralRouteImport
+      parentRoute: typeof AuthenticatedAgentsIdRoute
+    }
+    '/_authenticated/agents/$id/settings/token': {
+      id: '/_authenticated/agents/$id/settings/token'
+      path: '/settings/token'
+      fullPath: '/agents/$id/settings/token'
+      preLoaderRoute: typeof AuthenticatedAgentsIdSettingsTokenRouteImport
+      parentRoute: typeof AuthenticatedAgentsIdRoute
     }
     '/_authenticated/applications/$id/settings/': {
       id: '/_authenticated/applications/$id/settings/'
@@ -901,6 +999,30 @@ const AuthenticatedSettingsRouteWithChildren =
     AuthenticatedSettingsRouteChildren,
   )
 
+interface AuthenticatedAgentsIdRouteChildren {
+  AuthenticatedAgentsIdDetailsRoute: typeof AuthenticatedAgentsIdDetailsRoute
+  AuthenticatedAgentsIdIndexRoute: typeof AuthenticatedAgentsIdIndexRoute
+  AuthenticatedAgentsIdSettingsGeneralRoute: typeof AuthenticatedAgentsIdSettingsGeneralRoute
+  AuthenticatedAgentsIdSettingsTokenRoute: typeof AuthenticatedAgentsIdSettingsTokenRoute
+  AuthenticatedAgentsIdSettingsIndexRoute: typeof AuthenticatedAgentsIdSettingsIndexRoute
+}
+
+const AuthenticatedAgentsIdRouteChildren: AuthenticatedAgentsIdRouteChildren = {
+  AuthenticatedAgentsIdDetailsRoute: AuthenticatedAgentsIdDetailsRoute,
+  AuthenticatedAgentsIdIndexRoute: AuthenticatedAgentsIdIndexRoute,
+  AuthenticatedAgentsIdSettingsGeneralRoute:
+    AuthenticatedAgentsIdSettingsGeneralRoute,
+  AuthenticatedAgentsIdSettingsTokenRoute:
+    AuthenticatedAgentsIdSettingsTokenRoute,
+  AuthenticatedAgentsIdSettingsIndexRoute:
+    AuthenticatedAgentsIdSettingsIndexRoute,
+}
+
+const AuthenticatedAgentsIdRouteWithChildren =
+  AuthenticatedAgentsIdRoute._addFileChildren(
+    AuthenticatedAgentsIdRouteChildren,
+  )
+
 interface AuthenticatedApplicationsIdRouteChildren {
   AuthenticatedApplicationsIdDetailsRoute: typeof AuthenticatedApplicationsIdDetailsRoute
   AuthenticatedApplicationsIdHealthRoute: typeof AuthenticatedApplicationsIdHealthRoute
@@ -974,7 +1096,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRouteWithChildren
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRouteWithChildren
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
-  AuthenticatedAgentsIdRoute: typeof AuthenticatedAgentsIdRoute
+  AuthenticatedAgentsIdRoute: typeof AuthenticatedAgentsIdRouteWithChildren
   AuthenticatedApplicationsIdRoute: typeof AuthenticatedApplicationsIdRouteWithChildren
   AuthenticatedRepositoriesIdRoute: typeof AuthenticatedRepositoriesIdRouteWithChildren
   AuthenticatedAgentsIndexRoute: typeof AuthenticatedAgentsIndexRoute
@@ -987,7 +1109,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRouteWithChildren,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRouteWithChildren,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
-  AuthenticatedAgentsIdRoute: AuthenticatedAgentsIdRoute,
+  AuthenticatedAgentsIdRoute: AuthenticatedAgentsIdRouteWithChildren,
   AuthenticatedApplicationsIdRoute:
     AuthenticatedApplicationsIdRouteWithChildren,
   AuthenticatedRepositoriesIdRoute:

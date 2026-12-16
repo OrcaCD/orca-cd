@@ -73,7 +73,7 @@ for (const [path, resource] of Object.entries(resources)) {
 		await page.goto(`/${path}`);
 		const actions = {
 			applications: ["Details", "Health", "History", "Settings"],
-			agents: ["Details", "Edit", "Rotate token", "Delete"],
+			agents: ["Details", "Settings", "Rotate token", "Delete"],
 			repositories: ["Details", "Sync", "Settings", "Delete"],
 			notifications: ["Details", "Edit", "Send Test", "Delete"],
 		};
