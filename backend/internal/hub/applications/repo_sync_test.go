@@ -11,6 +11,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/hub/notifications"
 	"github.com/OrcaCD/orca-cd/internal/hub/repositories"
 	"github.com/rs/zerolog"
 	"gorm.io/gorm"
@@ -264,8 +265,8 @@ func captureRepositoryNotifications(t *testing.T) *[]repositoryNotification {
 	t.Helper()
 	var sent []repositoryNotification
 	prev := sendForRepository
-	sendForRepository = func(repositoryId string, event models.NotificationEvent, message string, _ *zerolog.Logger) {
-		sent = append(sent, repositoryNotification{repositoryId, event, message})
+	sendForRepository = func(repositoryId string, event models.NotificationEvent, data notifications.MessageData, _ *zerolog.Logger) {
+		sent = append(sent, repositoryNotification{repositoryId, event, data.Message})
 	}
 	t.Cleanup(func() { sendForRepository = prev })
 	return &sent
@@ -352,18 +353,5 @@ func TestRepositorySyncNotifications_FailedUpdatesErrorWithoutRenotifying(t *tes
 	}
 	if got.LastSyncError == nil || *got.LastSyncError != "second error" {
 		t.Fatalf("expected latest error to be stored, got %v", got.LastSyncError)
-	}
-}
-
-func TestTruncateNotificationDetail(t *testing.T) {
-	short := "short error"
-	if got := truncateNotificationDetail(short); got != short {
-		t.Errorf("expected short detail unchanged, got %q", got)
-	}
-
-	long := strings.Repeat("ä", maxNotificationDetailLength+10)
-	got := truncateNotificationDetail(long)
-	if want := strings.Repeat("ä", maxNotificationDetailLength) + "…"; got != want {
-		t.Errorf("expected detail truncated to %d runes, got %d runes", maxNotificationDetailLength, len([]rune(got)))
 	}
 }

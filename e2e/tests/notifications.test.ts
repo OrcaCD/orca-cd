@@ -150,6 +150,20 @@ test.describe("API validation", () => {
 		});
 		expect(await create(page, { agentIds: ["missing"] })).toMatchObject({ status: 400 });
 		expect(await create(page, { repositoryIds: ["missing"] })).toMatchObject({ status: 400 });
+		for (const messageTemplates of [
+			{ applications: "{{.Message" },
+			{ agents: "{{.Secret}}" },
+			{ repositories: "x".repeat(2001) },
+		]) {
+			expect(await create(page, { messageTemplates })).toMatchObject({
+				status: 400,
+				body: {
+					error: expect.stringContaining(
+						`${Object.keys(messageTemplates)[0]}: invalid message template`,
+					),
+				},
+			});
+		}
 
 		// Validation happens before the test message is sent
 		expect(await receivedRequests(API_HOOK)).toHaveLength(0);
@@ -179,6 +193,9 @@ test.describe("API validation", () => {
 		expect((await update(notification.id, { events: [] })).status).toBe(400);
 		expect((await update(notification.id, { events: ["unknown.event"] })).status).toBe(400);
 		expect((await update(notification.id, { applicationIds: ["missing"] })).status).toBe(400);
+		expect((await update(notification.id, { messageTemplates: { agents: "{{if" } })).status).toBe(
+			400,
+		);
 		expect((await api(page, "PUT", `/notifications/${notification.id}`, {})).status).toBe(400);
 		expect((await update("missing", {})).status).toBe(404);
 
@@ -189,6 +206,7 @@ test.describe("API validation", () => {
 		expect(await getNotification(page, "E2E API Update")).toMatchObject({
 			enabled: true,
 			events: notification.events,
+			messageTemplates: { applications: "", agents: "", repositories: "" },
 		});
 		await deleteNotifications(page, [notification.id]);
 	});
@@ -218,6 +236,21 @@ test.describe("Adding a notification", () => {
 		await dialog.getByRole("button", { name: "Next" }).click();
 		await expect(dialog.getByText("Select at least one event.")).toBeVisible();
 		await expect(dialog.getByText(/A test notification will be sent/)).toHaveCount(0);
+	});
+
+	test("checks the message template before leaving the events step", async ({ page }) => {
+		const dialog = await startWizard(page, "E2E Template Check", "Webhook");
+		const template = dialog.getByLabel("Message template", { exact: true });
+		await expect(template).toHaveCount(0);
+		await dialog.getByRole("button", { name: /Message templates/ }).click();
+
+		await template.fill("{{.Unknown}}");
+		await dialog.getByRole("button", { name: "Next" }).click();
+		await expect(dialog.getByText(/invalid message template/)).toBeVisible();
+		await expect(dialog.getByText(/A test notification will be sent/)).toHaveCount(0);
+
+		await template.fill("{{.Message}} <!here>");
+		await toProviderStep(dialog);
 	});
 
 	test("validates the webhook fields", async ({ page }) => {
@@ -505,6 +538,10 @@ test.describe("Test delivery", () => {
 test.describe("Editing a notification", () => {
 	async function openEditDialog(page: Page, name: string) {
 		await openNotifications(page);
+		return openEditDialogInPlace(page, name);
+	}
+
+	async function openEditDialogInPlace(page: Page, name: string) {
 		await openCardMenu(page, name);
 		await page.getByRole("menu").getByRole("button", { name: "Edit" }).click();
 		const dialog = page.getByRole("dialog").filter({ hasText: "Edit Notification" });
@@ -517,9 +554,13 @@ test.describe("Editing a notification", () => {
 
 		await expect(dialog.getByRole("switch").first()).toBeChecked();
 		await expect(dialog.getByRole("checkbox", { name: "Deployment succeeded" })).toBeChecked();
-		await expect(dialog.locator("input[type='url'], input[type='password'], textarea")).toHaveCount(
-			0,
-		);
+		await expect(dialog.locator("input[type='url'], input[type='password']")).toHaveCount(0);
+		await expect(dialog.locator("textarea")).toHaveCount(0);
+		await dialog.getByRole("button", { name: /Message templates/ }).click();
+		await expect(dialog.locator("textarea")).toHaveCount(1);
+		const form = dialog.locator("form");
+		expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+		await expect(dialog.getByLabel("Message template", { exact: true })).toHaveValue("");
 		await expect(dialog).not.toContainText(SECRET_HEADER_VALUE);
 		await expect(dialog).not.toContainText(WEBHOOK_HOOK);
 
@@ -545,6 +586,72 @@ test.describe("Editing a notification", () => {
 		await expect(
 			notificationCard(page, WEBHOOK_NAME).getByText("Disabled", { exact: true }),
 		).toBeVisible();
+
+		const reopened = await openEditDialogInPlace(page, WEBHOOK_NAME);
+		await expect(reopened.getByRole("switch").first()).not.toBeChecked();
+		await expect(
+			reopened.getByRole("checkbox", { name: "Deployment succeeded" }),
+		).not.toBeChecked();
+		await reopened.getByRole("button", { name: "Cancel" }).click();
+	});
+
+	test("tries and saves a message template per resource type", async ({ page }) => {
+		const dialog = await openEditDialog(page, WEBHOOK_NAME);
+		const template = dialog.getByLabel("Message template", { exact: true });
+		const sendTest = dialog.getByRole("button", { name: "Send test with this template" });
+		await dialog.getByRole("button", { name: /Message templates/ }).click();
+
+		await template.fill("{{.Unknown}}");
+		await clearRequests(WEBHOOK_HOOK);
+		await sendTest.click();
+		await expect(page.getByText(/invalid message template/)).toBeVisible();
+		expect(await receivedMessages(WEBHOOK_HOOK)).toEqual([]);
+
+		await template.fill("{{.Message}}{{if .Error}} <!here> {{.Application}}{{end}}");
+		await sendTest.click();
+		expect(await waitForMessages(WEBHOOK_HOOK, 1)).toEqual([
+			`${DEFAULT_TEST_MESSAGE} <!here> example-app`,
+		]);
+
+		// Each resource type has its own template, tested with sample data of its
+		// type. The tabs above the events also pick the template.
+		const agentTab = dialog.getByRole("tab", { name: /Agents/ });
+		await expect(agentTab).toHaveCount(1);
+		await agentTab.click();
+		await expect(dialog.getByRole("checkbox", { name: "Back online" })).toBeVisible();
+		await expect(template).toHaveValue("");
+		await template.fill("{{.Agent}} is {{.Error}}");
+		await clearRequests(WEBHOOK_HOOK);
+		await sendTest.click();
+		expect(await waitForMessages(WEBHOOK_HOOK, 1)).toEqual(["example-agent is offline"]);
+
+		await dialog.getByRole("button", { name: "Save Changes" }).click();
+		await expect
+			.poll(async () => (await getNotification(page, WEBHOOK_NAME))?.messageTemplates)
+			.toEqual({
+				applications: "{{.Message}}{{if .Error}} <!here> {{.Application}}{{end}}",
+				agents: "{{.Agent}} is {{.Error}}",
+				repositories: "",
+			});
+		const updated = (await getNotification(page, WEBHOOK_NAME))!;
+
+		// The test endpoint renders the stored template of the given type.
+		await clearRequests(WEBHOOK_HOOK);
+		const response = await api(page, "POST", `/notifications/${updated.id}/test`, {
+			resource: "agents",
+		});
+		expect(response.status).toBe(200);
+		expect(await waitForMessages(WEBHOOK_HOOK, 1)).toEqual(["example-agent is offline"]);
+
+		const reopened = await openEditDialog(page, WEBHOOK_NAME);
+		await expect(reopened.getByLabel("Message template", { exact: true })).toHaveValue(
+			"{{.Message}}{{if .Error}} <!here> {{.Application}}{{end}}",
+		);
+		await reopened.getByLabel("Message template", { exact: true }).fill("");
+		await reopened.getByRole("button", { name: "Save Changes" }).click();
+		await expect
+			.poll(async () => (await getNotification(page, WEBHOOK_NAME))?.messageTemplates)
+			.toEqual({ applications: "", agents: "{{.Agent}} is {{.Error}}", repositories: "" });
 	});
 
 	test("requires at least one event", async ({ page }) => {
