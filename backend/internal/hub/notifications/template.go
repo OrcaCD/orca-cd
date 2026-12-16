@@ -3,6 +3,7 @@ package notifications
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -124,15 +125,45 @@ func NormalizeMessageTemplate(raw string, resource Resource) (*string, error) {
 		return nil, fmt.Errorf("%w: must be at most %d characters", ErrInvalidMessageTemplate, MaxMessageTemplateLength)
 	}
 
-	rendered, err := RenderMessageTemplate(trimmed, SampleMessageData(resource))
-	if err != nil {
-		return nil, err
+	empty := true
+	for _, data := range sampleEventData(resource) {
+		rendered, err := RenderMessageTemplate(trimmed, data)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(rendered) != "" {
+			empty = false
+		}
 	}
-	if strings.TrimSpace(rendered) == "" {
-		return nil, fmt.Errorf("%w: renders an empty message", ErrInvalidMessageTemplate)
+	if empty {
+		return nil, fmt.Errorf("%w: renders an empty message for every event", ErrInvalidMessageTemplate)
 	}
 
 	return &trimmed, nil
+}
+
+func sampleEventData(resource Resource) []MessageData {
+	sample := SampleMessageData(resource)
+	prefix := strings.SplitN(string(sample.Event), ".", 2)[0] + "."
+
+	var samples []MessageData
+	for _, event := range models.NotificationEvents {
+		if !strings.HasPrefix(string(event), prefix) {
+			continue
+		}
+		data := sample
+		data.Event = event
+		if !isFailureEvent(event) {
+			data.Error = ""
+		}
+		samples = append(samples, data)
+	}
+	return samples
+}
+
+func isFailureEvent(event models.NotificationEvent) bool {
+	name := string(event)
+	return strings.HasSuffix(name, ".failed") || strings.HasSuffix(name, ".unhealthy") || strings.HasSuffix(name, ".offline")
 }
 
 func RenderMessageTemplate(text string, data MessageData) (string, error) {
@@ -157,9 +188,18 @@ func RenderMessageTemplate(text string, data MessageData) (string, error) {
 // the output and its size limit.
 var allowedTemplateFuncs = map[string]bool{"eq": true, "ne": true, "and": true, "or": true, "not": true}
 
+var messageDataFields = func() map[string]bool {
+	fields := map[string]bool{}
+	for field := range reflect.TypeFor[MessageData]().Fields() {
+		fields[field.Name] = true
+	}
+	return fields
+}()
+
 // checkTemplateNodes only lets through text, fields, constants, if/else/with and
 // the allowed functions. Everything else, including variables and loops, is
-// rejected, so rendering stays cheap.
+// rejected, so rendering stays cheap. Fields are checked here as well, so a typo
+// is found even in a branch the sample data does not run.
 func checkTemplateNodes(tmpl *template.Template) error {
 	if len(tmpl.Templates()) > 1 {
 		return errors.New("define and block are not supported")
@@ -167,44 +207,44 @@ func checkTemplateNodes(tmpl *template.Template) error {
 	if tmpl.Tree == nil {
 		return nil
 	}
-	return walkTemplateNode(tmpl.Root)
+	return walkTemplateNode(tmpl.Root, false)
 }
 
-func walkTemplateNode(node parse.Node) error {
+func walkTemplateNode(node parse.Node, inWith bool) error {
 	switch n := node.(type) {
 	case *parse.ListNode:
 		if n == nil {
 			return nil
 		}
 		for _, child := range n.Nodes {
-			if err := walkTemplateNode(child); err != nil {
+			if err := walkTemplateNode(child, inWith); err != nil {
 				return err
 			}
 		}
 	case *parse.TextNode, *parse.CommentNode:
 	case *parse.ActionNode:
-		return checkTemplatePipe(n.Pipe)
+		return checkTemplatePipe(n.Pipe, inWith)
 	case *parse.IfNode:
-		return walkBranch(&n.BranchNode)
+		return walkBranch(&n.BranchNode, inWith, inWith)
 	case *parse.WithNode:
-		return walkBranch(&n.BranchNode)
+		return walkBranch(&n.BranchNode, inWith, true)
 	default:
 		return fmt.Errorf("%s is not supported", node)
 	}
 	return nil
 }
 
-func walkBranch(branch *parse.BranchNode) error {
-	if err := checkTemplatePipe(branch.Pipe); err != nil {
+func walkBranch(branch *parse.BranchNode, inWith, bodyInWith bool) error {
+	if err := checkTemplatePipe(branch.Pipe, inWith); err != nil {
 		return err
 	}
-	if err := walkTemplateNode(branch.List); err != nil {
+	if err := walkTemplateNode(branch.List, bodyInWith); err != nil {
 		return err
 	}
-	return walkTemplateNode(branch.ElseList)
+	return walkTemplateNode(branch.ElseList, inWith)
 }
 
-func checkTemplatePipe(pipe *parse.PipeNode) error {
+func checkTemplatePipe(pipe *parse.PipeNode, inWith bool) error {
 	if pipe == nil {
 		return nil
 	}
@@ -214,19 +254,33 @@ func checkTemplatePipe(pipe *parse.PipeNode) error {
 	for _, cmd := range pipe.Cmds {
 		for _, arg := range cmd.Args {
 			switch a := arg.(type) {
-			case *parse.FieldNode, *parse.StringNode, *parse.BoolNode, *parse.NumberNode, *parse.DotNode:
+			case *parse.StringNode, *parse.BoolNode, *parse.NumberNode, *parse.DotNode:
+			case *parse.FieldNode:
+				if err := checkTemplateField(a, inWith); err != nil {
+					return err
+				}
 			case *parse.IdentifierNode:
 				if !allowedTemplateFuncs[a.Ident] {
 					return fmt.Errorf("function %q is not supported", a.Ident)
 				}
 			case *parse.PipeNode:
-				if err := checkTemplatePipe(a); err != nil {
+				if err := checkTemplatePipe(a, inWith); err != nil {
 					return err
 				}
 			default:
 				return fmt.Errorf("%s is not supported", arg)
 			}
 		}
+	}
+	return nil
+}
+
+func checkTemplateField(field *parse.FieldNode, inWith bool) error {
+	if inWith {
+		return fmt.Errorf("%s can't be used inside with, use . instead", field)
+	}
+	if len(field.Ident) != 1 || !messageDataFields[field.Ident[0]] {
+		return fmt.Errorf("field %s does not exist", field)
 	}
 	return nil
 }
