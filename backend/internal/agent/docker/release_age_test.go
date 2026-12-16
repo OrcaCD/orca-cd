@@ -169,6 +169,12 @@ func TestEvaluateUpdate(t *testing.T) {
 			service:    service,
 			wantStatus: updated,
 		},
+		{
+			name:       "exempt service keeps its lower override",
+			policy:     ReleaseAgePolicy{EnforcedMinimumAge: week, ServiceMinimumAge: map[string]time.Duration{"app": 0}, EnforcedExemptServices: []string{"app"}},
+			service:    service,
+			wantStatus: updated,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -471,8 +477,10 @@ func TestReleaseAgePolicyFromProto_Enforced(t *testing.T) {
 	policy := ReleaseAgePolicyFromProto(&messages.ReleaseAgePolicy{
 		EnforcedMinimumSeconds:   3600,
 		EnforcedExemptRegistries: []string{"registry.local"},
+		EnforcedExemptServices:   []string{"web"},
 	}, nil)
-	if policy.EnforcedMinimumAge != time.Hour || !slices.Equal(policy.EnforcedExemptRegistries, []string{"registry.local"}) {
+	if policy.EnforcedMinimumAge != time.Hour || !slices.Equal(policy.EnforcedExemptRegistries, []string{"registry.local"}) ||
+		!slices.Equal(policy.EnforcedExemptServices, []string{"web"}) {
 		t.Errorf("unexpected policy %+v", policy)
 	}
 	if policy.equal(ReleaseAgePolicy{EnforcedMinimumAge: time.Hour}) {

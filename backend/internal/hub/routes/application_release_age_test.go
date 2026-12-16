@@ -18,6 +18,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/middleware"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/rbac"
+	"github.com/OrcaCD/orca-cd/internal/hub/releaseage"
 	"github.com/OrcaCD/orca-cd/internal/hub/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog"
@@ -439,15 +440,75 @@ func TestReleaseAgeHandlers_GlobalMinimumIsLowerBound(t *testing.T) {
 	}
 	decodeApplication(t, invokeReleaseAgeSettingsHandler(t, app.Id, `{"minimumSeconds":172800,"allowedRegistries":[]}`))
 
-	setService := func(body string) *httptest.ResponseRecorder {
-		return invokeReleaseAgeHandler(t, UpdateServiceReleaseAgeHandler, http.MethodPut,
-			"/api/v1/applications/"+app.Id+"/release-age/services/web", body,
-			gin.Params{{Key: "id", Value: app.Id}, {Key: "service", Value: "web"}})
+	setService := func(perms *rbac.Permissions, body string) *httptest.ResponseRecorder {
+		c, w := makeAuthContext(t, "user-1")
+		rbac.Set(c, perms)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/applications/"+app.Id+"/release-age/services/web", strings.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "id", Value: app.Id}, {Key: "service", Value: "web"}}
+		UpdateServiceReleaseAgeHandler(c)
+		return w
 	}
-	if w := setService(`{"minimumSeconds":0}`); w.Code != http.StatusBadRequest {
-		t.Errorf("expected 400 for a service below the global minimum, got %d", w.Code)
+	puller := rbac.New([]models.RolePermission{grantAll(models.ResourceApplication, models.ActionPullImages)})
+	for _, body := range []string{`{"minimumSeconds":0}`, `{"minimumSeconds":3600}`} {
+		if w := setService(puller, body); w.Code != http.StatusForbidden {
+			t.Errorf("%s: expected 403 below the global minimum without admin, got %d", body, w.Code)
+		}
 	}
-	decodeApplication(t, setService(`{"minimumSeconds":86400}`))
+	response := decodeApplication(t, setService(puller, `{"minimumSeconds":172800}`))
+	if len(response.ReleaseAge.ExemptServices) != 0 {
+		t.Errorf("an age above the global minimum must not be exempt, got %v", response.ReleaseAge.ExemptServices)
+	}
+
+	// Admins can turn it off for images they build themselves.
+	response = decodeApplication(t, setService(rbac.Admin(), `{"minimumSeconds":0}`))
+	if response.ReleaseAge.ServiceOverrides["web"] != 0 || !slices.Equal(response.ReleaseAge.ExemptServices, []string{"web"}) {
+		t.Errorf("release age = %+v, want web turned off and exempt", response.ReleaseAge)
+	}
+	stored, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if policy := releaseage.Policy(&stored, models.Settings{MinimumReleaseAgeSeconds: 86400}); !slices.Equal(policy.EnforcedExemptServices, []string{"web"}) {
+		t.Errorf("policy exempt services = %v", policy.EnforcedExemptServices)
+	}
+
+	// Raising it again ends the exemption.
+	response = decodeApplication(t, setService(puller, `{"minimumSeconds":172800}`))
+	if len(response.ReleaseAge.ExemptServices) != 0 {
+		t.Errorf("expected the exemption to end, got %v", response.ReleaseAge.ExemptServices)
+	}
+}
+
+// Raising the global minimum keeps a service age an admin set below it.
+func TestAdminUpdateReleaseAgeSettingsHandler_KeepsExemptServiceAges(t *testing.T) {
+	setupTestDBWithApplications(t)
+	repo := seedTestRepository(t, "https://github.com/owner/repo-release-age-exempt")
+	agent := seedTestAgent(t, "agent-release-age-exempt")
+	app := seedTestApplication(t, repo.Id, agent.Id, "Release Age Exempt App")
+	for _, service := range []string{"web", "db"} {
+		decodeApplication(t, invokeReleaseAgeHandler(t, UpdateServiceReleaseAgeHandler, http.MethodPut,
+			"/api/v1/applications/"+app.Id+"/release-age/services/"+service, `{"minimumSeconds":0}`,
+			gin.Params{{Key: "id", Value: app.Id}, {Key: "service", Value: service}}))
+	}
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Select("ReleaseAgeExemptServices").
+		Updates(t.Context(), models.Application{ReleaseAgeExemptServices: []string{"web"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if w := invokeReleaseAgeHandler(t, AdminUpdateReleaseAgeSettingsHandler, http.MethodPut,
+		"/api/v1/admin/settings/release-age", `{"minimumSeconds":604800,"allowedRegistries":[]}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	got, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int64{"web": 0, "db": 604800}; !maps.Equal(got.ReleaseAgeServiceOverrides, want) {
+		t.Errorf("service overrides = %v, want %v", got.ReleaseAgeServiceOverrides, want)
+	}
 }
 
 func TestUpdateServiceReleaseAgeHandler_LimitsOverrides(t *testing.T) {

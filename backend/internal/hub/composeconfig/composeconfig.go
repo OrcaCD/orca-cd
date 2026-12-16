@@ -184,7 +184,8 @@ func (c *Config) Apply(app *models.Application) []string {
 // release age setting, so the image updates waiting for it are checked again.
 func ReleaseAgeChanged(columns []string) bool {
 	return slices.ContainsFunc(columns, func(column string) bool {
-		return column == "MinimumReleaseAgeSeconds" || column == "ReleaseAgeAllowedRegistries" || column == "ReleaseAgeServiceOverrides"
+		return column == "MinimumReleaseAgeSeconds" || column == "ReleaseAgeAllowedRegistries" ||
+			column == "ReleaseAgeServiceOverrides" || column == "ReleaseAgeExemptServices"
 	})
 }
 
