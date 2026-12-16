@@ -1,4 +1,4 @@
-import UpsertAgentDialog from "@/components/dialogs/upsert-agent";
+import CreateAgentDialog from "@/components/dialogs/create-agent";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import {
 	EmptyState,
@@ -90,7 +90,7 @@ function RouteComponent() {
 					)
 				}
 			/>
-			{canCreate && <UpsertAgentDialog agent={null} {...addAgentDialog} />}
+			{canCreate && <CreateAgentDialog {...addAgentDialog} />}
 
 			<OutdatedAgentsAlert agents={data ?? []} />
 

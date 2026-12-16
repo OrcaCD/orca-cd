@@ -1,10 +1,11 @@
+import { Link } from "@tanstack/react-router";
+import { KeyRound, Settings } from "lucide-react";
 import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { RelativeTime } from "@/components/relative-time";
 import { AgentStatus, deleteAgent, type Agent } from "@/lib/agents";
 import { useCanOnApplicationsOf, usePermissions } from "@/lib/permissions";
-import UpsertAgentDialog from "@/components/dialogs/upsert-agent";
-import RotateAgentTokenDialog from "@/components/dialogs/rotate-agent-token";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
@@ -93,13 +94,26 @@ export function AgentActions({ agent }: { agent: Agent }) {
 		}
 	}
 
+	const params = { id: agent.id };
 	return (
 		<ResourceMenu name={agent.name} details={{ to: "/agents/$id", id: agent.id }}>
+			<DropdownMenuItem
+				render={
+					<Link to="/agents/$id/settings/general" params={params}>
+						<Settings />
+						{m.settings()}
+					</Link>
+				}
+			/>
 			{canUpdate && (
-				<>
-					<UpsertAgentDialog agent={agent} asDropdownItem />
-					<RotateAgentTokenDialog agent={agent} />
-				</>
+				<DropdownMenuItem
+					render={
+						<Link to="/agents/$id/settings/token" params={params}>
+							<KeyRound />
+							{m.rotateToken()}
+						</Link>
+					}
+				/>
 			)}
 			{canDelete && (
 				<DeleteResourceItem

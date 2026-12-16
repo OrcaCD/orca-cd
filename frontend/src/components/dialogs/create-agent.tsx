@@ -1,5 +1,5 @@
 // oxlint-disable react/no-children-prop
-import { InfoIcon, Pencil, Plus } from "lucide-react";
+import { InfoIcon, Plus } from "lucide-react";
 import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,7 +10,6 @@ import {
 	ResponsiveDialogTitle,
 	ResponsiveDialogTrigger,
 } from "@/components/responsive-dialog";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useRef, useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import { toast } from "@/components/ui/toast";
@@ -19,14 +18,14 @@ import { Field, FieldError, FieldGroup } from "../ui/field";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
-import { createAgent, updateAgent, type Agent, type AgentWithTokenResponse } from "@/lib/agents";
+import { createAgent, type AgentWithTokenResponse } from "@/lib/agents";
 import { isIpOrCidr, parseIpList } from "@/lib/ip";
 import { m } from "@/lib/paraglide/messages";
 import LucideIconPicker, { type LucideIconName } from "@/components/lucide-icon-picker";
 import type { SharedDialogProps } from "@/hooks/use-shared-dialog";
 import AgentSetupDialog from "./agent-setup-dialog";
 
-const agentSchema = z.object({
+export const agentSchema = z.object({
 	name: z
 		.string()
 		.trim()
@@ -55,18 +54,11 @@ const defaultAgentIcon: LucideIconName = "server";
  * Without `open` the dialog brings its own trigger. With `open` it renders none, so the caller can
  * open one instance from several buttons (see `useSharedDialog`).
  */
-export default function UpsertAgentDialog({
-	agent,
-	asDropdownItem = false,
+export default function CreateAgentDialog({
 	open: controlledOpen,
 	onOpenChange,
 	finalFocus,
-}: {
-	agent: Agent | null;
-	asDropdownItem?: boolean;
-} & Partial<SharedDialogProps>) {
-	const isEditing = !!agent;
-	const lastIp = agent?.lastIp;
+}: Partial<SharedDialogProps>) {
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
 	const open = controlledOpen ?? uncontrolledOpen;
@@ -79,9 +71,9 @@ export default function UpsertAgentDialog({
 
 	const form = useForm({
 		defaultValues: {
-			name: agent?.name ?? "",
-			icon: agent?.icon ?? defaultAgentIcon,
-			allowedIps: (agent?.allowedIps ?? []).join("\n"),
+			name: "",
+			icon: defaultAgentIcon as string,
+			allowedIps: "",
 		},
 		validators: {
 			onSubmit: agentSchema,
@@ -89,23 +81,14 @@ export default function UpsertAgentDialog({
 		onSubmit: async ({ value }) => {
 			setIsSubmitting(true);
 			try {
-				if (isEditing && agent) {
-					await updateAgent(agent.id, {
-						name: value.name,
-						icon: value.icon,
-						allowedIps: parseIpList(value.allowedIps),
-					});
-					toast.add({ type: "success", title: m.agentUpdated() });
-				} else {
-					const response = await createAgent({
-						name: value.name,
-						icon: value.icon,
-						allowedIps: parseIpList(value.allowedIps),
-					});
-					setCreatedAgent(response);
-					isHandingOverRef.current = true;
-					setIsAgentSetupOpen(true);
-				}
+				const response = await createAgent({
+					name: value.name,
+					icon: value.icon,
+					allowedIps: parseIpList(value.allowedIps),
+				});
+				setCreatedAgent(response);
+				isHandingOverRef.current = true;
+				setIsAgentSetupOpen(true);
 				setOpen(false);
 				form.reset();
 			} catch (err) {
@@ -124,23 +107,11 @@ export default function UpsertAgentDialog({
 			<ResponsiveDialog open={open} onOpenChange={(open) => setOpen(open)}>
 				{controlledOpen === undefined ? (
 					<ResponsiveDialogTrigger
-						nativeButton={!asDropdownItem}
 						render={
-							asDropdownItem ? (
-								<DropdownMenuItem>
-									<Pencil className="h-4 w-4" />
-									{m.edit()}
-								</DropdownMenuItem>
-							) : isEditing ? (
-								<Button variant="ghost" size="icon">
-									<Pencil className="h-4 w-4" />
-								</Button>
-							) : (
-								<Button>
-									<Plus className="h-4 w-4" />
-									{m.addAgent()}
-								</Button>
-							)
+							<Button>
+								<Plus className="h-4 w-4" />
+								{m.addAgent()}
+							</Button>
 						}
 					></ResponsiveDialogTrigger>
 				) : null}
@@ -150,10 +121,10 @@ export default function UpsertAgentDialog({
 				>
 					<ResponsiveDialogHeader>
 						<ResponsiveDialogTitle className="flex items-center gap-2">
-							{isEditing ? m.editAgent() : m.addAgent()}
+							{m.addAgent()}
 						</ResponsiveDialogTitle>
 						<ResponsiveDialogDescription className="py-2">
-							{isEditing ? m.editAgentDescription() : m.addAgentDescription()}
+							{m.addAgentDescription()}
 						</ResponsiveDialogDescription>
 					</ResponsiveDialogHeader>
 
@@ -232,26 +203,6 @@ export default function UpsertAgentDialog({
 												placeholder={m.agentAllowedIpsPlaceholder()}
 												className="min-h-24 font-mono text-sm"
 											/>
-											{isEditing && (
-												<Button
-													type="button"
-													variant="outline"
-													size="sm"
-													className="self-start"
-													disabled={!lastIp || parseIpList(field.state.value).includes(lastIp)}
-													onClick={() => {
-														if (!lastIp) {
-															return;
-														}
-														const current = field.state.value.trimEnd();
-														field.handleChange(current ? `${current}\n${lastIp}` : lastIp);
-													}}
-												>
-													<Plus className="h-4 w-4" />
-													{m.agentAllowedIpsAddLast()}
-													{lastIp && <span className="font-mono">({lastIp})</span>}
-												</Button>
-											)}
 											{isInvalid && <FieldError errors={field.state.meta.errors} />}
 										</Field>
 									);
@@ -260,7 +211,7 @@ export default function UpsertAgentDialog({
 
 							<div className="flex gap-2 pt-2">
 								<Button type="submit" disabled={isSubmitting}>
-									{isSubmitting ? m.savingDots() : isEditing ? m.update() : m.addAgent()}
+									{isSubmitting ? m.savingDots() : m.addAgent()}
 								</Button>
 								<Button
 									type="button"
