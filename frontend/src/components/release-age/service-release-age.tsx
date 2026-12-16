@@ -1,5 +1,5 @@
 import { Info, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -118,6 +118,7 @@ export function ServiceReleaseAge({
 	const [unit, setUnit] = useState<ReleaseAgeUnit>(() => unitFor(override ?? appAge));
 	// The age typed in but not saved yet, null while it shows the saved one.
 	const [draft, setDraft] = useState<string | null>(null);
+	const unitMenuRef = useRef<HTMLDivElement>(null);
 	const { saving, save: saveSeconds } = useSaveServiceReleaseAge(applicationId, service, onUpdated);
 
 	const off = override === 0;
@@ -163,7 +164,19 @@ export function ServiceReleaseAge({
 			{/* An error stays open while the age is invalid, as there is no other place showing it. */}
 			<Tooltip open={error !== undefined}>
 				<TooltipTrigger render={<div />}>
-					<ButtonGroup>
+					<ButtonGroup
+						onBlur={(e) => {
+							// Focus moving to the unit, or into its menu that renders in a portal, is
+							// not leaving: picking a unit right after typing saves the age once, in that unit.
+							const next = e.relatedTarget;
+							if (next && (e.currentTarget.contains(next) || unitMenuRef.current?.contains(next))) {
+								return;
+							}
+							if (draft !== null) {
+								void save(draft, unit);
+							}
+						}}
+					>
 						<Input
 							type="number"
 							min={0}
@@ -175,15 +188,8 @@ export function ServiceReleaseAge({
 							aria-invalid={error !== undefined}
 							aria-label={m.releaseAgeServiceLabel({ service })}
 							onChange={(e) => setDraft(e.target.value)}
-							onBlur={(e) => {
-								// Picking a unit right after typing saves the age once, in that unit.
-								if (e.relatedTarget && e.currentTarget.parentElement?.contains(e.relatedTarget)) {
-									return;
-								}
-								void save(text, unit);
-							}}
 							onKeyDown={(e) => {
-								// The blur saves the age.
+								// Leaving the group saves the age.
 								if (e.key === "Enter") {
 									e.currentTarget.blur();
 								}
@@ -213,7 +219,7 @@ export function ServiceReleaseAge({
 							<SelectTrigger className="w-24" aria-label={m.releaseAgeUnit()}>
 								<SelectValue />
 							</SelectTrigger>
-							<SelectContent>
+							<SelectContent ref={unitMenuRef}>
 								<SelectItem value="hours">{m.releaseAgeUnitHours()}</SelectItem>
 								<SelectItem value="days">{m.releaseAgeUnitDays()}</SelectItem>
 							</SelectContent>
