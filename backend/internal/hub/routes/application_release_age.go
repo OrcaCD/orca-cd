@@ -34,7 +34,6 @@ type releaseAgeSettings struct {
 	ExemptServices    []string         `json:"exemptServices" required:"true" doc:"Services whose override an admin set below the global minimum release age or to 0, which the global one doesn't raise"`
 }
 
-// autoUpdateSettings are the automatic image update settings of an application.
 type autoUpdateSettings struct {
 	DisabledServices []string `json:"disabledServices" required:"true" doc:"Compose services that image polling, image pull webhooks and image pulls of the whole application leave as they are"`
 }
@@ -287,8 +286,6 @@ type updateServiceAutoUpdateRequest struct {
 // updates, which are read, changed and written back as a whole.
 var autoUpdateMu sync.Mutex
 
-// UpdateServiceAutoUpdateHandler turns automatic image updates of one compose
-// service on or off.
 var UpdateServiceAutoUpdateHandler = restapi.Handler(huma.Operation{
 	OperationID: "update-service-auto-update",
 	Method:      http.MethodPut,

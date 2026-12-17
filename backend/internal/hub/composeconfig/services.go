@@ -32,8 +32,6 @@ func ServiceReleaseAgeSetting(service string) string {
 	return serviceReleaseAgePrefix + service
 }
 
-// ServiceAutoUpdateSetting is the setting of whether the images of a compose
-// service are updated automatically.
 func ServiceAutoUpdateSetting(service string) string {
 	return serviceAutoUpdatePrefix + service
 }
