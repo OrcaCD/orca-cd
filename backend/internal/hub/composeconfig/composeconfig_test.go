@@ -603,3 +603,16 @@ func TestParseFor_On(t *testing.T) {
 		t.Error("expected an invalid x-orcacd to be rejected")
 	}
 }
+
+func TestServiceNames(t *testing.T) {
+	names, ok := ServiceNames("services:\n  web:\n    image: nginx\n  db:\n    image: postgres\n")
+	if !ok || !slices.Equal(names, []string{"db", "web"}) {
+		t.Errorf("ServiceNames = %v, %v, want [db web], true", names, ok)
+	}
+	if names, ok := ServiceNames("services: [web"); ok || names != nil {
+		t.Errorf("expected invalid YAML to be reported, got %v, %v", names, ok)
+	}
+	if names, ok := ServiceNames(strings.Repeat("#", maxComposeSize+1)); ok || names != nil {
+		t.Errorf("expected an oversized file to be reported, got %v, %v", names, ok)
+	}
+}
