@@ -74,7 +74,6 @@ func TestEvaluateUpdate(t *testing.T) {
 	const (
 		updated = messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED
 		waiting = messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING
-		skipped = messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED
 	)
 
 	tests := []struct {
@@ -130,20 +129,6 @@ func TestEvaluateUpdate(t *testing.T) {
 			wantStatus: waiting,
 			wantReason: "minimum release age 3d",
 			wantLookup: true,
-		},
-		{
-			name:       "not announced by webhook",
-			policy:     ReleaseAgePolicy{MinimumAge: policy.MinimumAge, WebhookImages: []string{"ghcr.io/org/other:1.0"}},
-			service:    service,
-			wantStatus: skipped,
-			wantReason: "not part of this pull",
-		},
-		{
-			name:       "webhook announced another tag",
-			policy:     ReleaseAgePolicy{MinimumAge: policy.MinimumAge, WebhookImages: []string{"ghcr.io/org/app:2.0"}},
-			service:    service,
-			wantStatus: skipped,
-			wantReason: "not part of this pull",
 		},
 		{
 			name:       "enforced minimum raises a lower service override",
@@ -205,23 +190,69 @@ func TestEvaluateUpdate(t *testing.T) {
 
 func TestReleaseAgePolicyFromProto(t *testing.T) {
 	got := ReleaseAgePolicyFromProto(&messages.ReleaseAgePolicy{
-		MinimumSeconds:        3600,
-		ServiceMinimumSeconds: map[string]int64{"db": 7 * 24 * 3600, "app": 0},
-		AllowedRegistries:     []string{"registry.example.com"},
-	}, []string{"ghcr.io/org/app:2.0"})
+		MinimumSeconds:             3600,
+		ServiceMinimumSeconds:      map[string]int64{"db": 7 * 24 * 3600, "app": 0},
+		AllowedRegistries:          []string{"registry.example.com"},
+		AutoUpdateDisabledServices: []string{"db"},
+	}, []string{"ghcr.io/org/app:2.0"}, []string{"db"})
 
 	want := ReleaseAgePolicy{
-		MinimumAge:        time.Hour,
-		ServiceMinimumAge: map[string]time.Duration{"db": 7 * 24 * time.Hour, "app": 0},
-		AllowedRegistries: []string{"registry.example.com"},
-		WebhookImages:     []string{"ghcr.io/org/app:2.0"},
+		MinimumAge:                 time.Hour,
+		ServiceMinimumAge:          map[string]time.Duration{"db": 7 * 24 * time.Hour, "app": 0},
+		AllowedRegistries:          []string{"registry.example.com"},
+		WebhookImages:              []string{"ghcr.io/org/app:2.0"},
+		AutoUpdateDisabledServices: []string{"db"},
+		Services:                   []string{"db"},
 	}
 	if !got.equal(want) {
 		t.Errorf("policy = %+v, want %+v", got, want)
 	}
 
-	if empty := ReleaseAgePolicyFromProto(nil, nil); !empty.equal(ReleaseAgePolicy{}) || empty.ServiceMinimumAge != nil {
+	if empty := ReleaseAgePolicyFromProto(nil, nil, nil); !empty.equal(ReleaseAgePolicy{}) || empty.ServiceMinimumAge != nil {
 		t.Errorf("policy of nil = %+v, want the zero policy", empty)
+	}
+}
+
+func TestSkipReason(t *testing.T) {
+	web := composetypes.ServiceConfig{Name: "web", Image: "ghcr.io/org/web:1.0"}
+	const (
+		none      = messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UNSPECIFIED
+		skipped   = messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED
+		available = messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE
+	)
+	tests := []struct {
+		name       string
+		policy     ReleaseAgePolicy
+		wantStatus messages.ImageUpdateStatus
+		wantReason string
+	}{
+		{name: "every service", policy: ReleaseAgePolicy{}, wantStatus: none},
+		{name: "announced by webhook", policy: ReleaseAgePolicy{WebhookImages: []string{"ghcr.io/org/web:1.0"}}, wantStatus: none},
+		// Also without a minimum release age.
+		{name: "not announced by webhook", policy: ReleaseAgePolicy{WebhookImages: []string{"ghcr.io/org/other:1.0"}}, wantStatus: skipped, wantReason: "not part of this pull"},
+		{name: "webhook announced another tag", policy: ReleaseAgePolicy{WebhookImages: []string{"ghcr.io/org/web:2.0"}}, wantStatus: skipped, wantReason: "not part of this pull"},
+		{
+			name:       "automatic updates off",
+			policy:     ReleaseAgePolicy{AutoUpdateDisabledServices: []string{"web"}},
+			wantStatus: available,
+			wantReason: "automatic image updates are turned off",
+		},
+		{
+			name:       "announced by webhook with automatic updates off",
+			policy:     ReleaseAgePolicy{WebhookImages: []string{"ghcr.io/org/web:1.0"}, AutoUpdateDisabledServices: []string{"web"}},
+			wantStatus: available,
+			wantReason: "automatic image updates are turned off",
+		},
+		{name: "named by the pull", policy: ReleaseAgePolicy{Services: []string{"web"}, AutoUpdateDisabledServices: []string{"web"}}, wantStatus: none},
+		{name: "not named by the pull", policy: ReleaseAgePolicy{Services: []string{"db"}}, wantStatus: skipped, wantReason: "not part of this pull"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status, reason := tt.policy.skipReason(web)
+			if status != tt.wantStatus || !strings.Contains(reason, tt.wantReason) || (tt.wantReason == "") != (reason == "") {
+				t.Errorf("skipReason() = %v %q, want %v %q", status, reason, tt.wantStatus, tt.wantReason)
+			}
+		})
 	}
 }
 
@@ -478,7 +509,7 @@ func TestReleaseAgePolicyFromProto_Enforced(t *testing.T) {
 		EnforcedMinimumSeconds:   3600,
 		EnforcedExemptRegistries: []string{"registry.local"},
 		EnforcedExemptServices:   []string{"web"},
-	}, nil)
+	}, nil, nil)
 	if policy.EnforcedMinimumAge != time.Hour || !slices.Equal(policy.EnforcedExemptRegistries, []string{"registry.local"}) ||
 		!slices.Equal(policy.EnforcedExemptServices, []string{"web"}) {
 		t.Errorf("unexpected policy %+v", policy)

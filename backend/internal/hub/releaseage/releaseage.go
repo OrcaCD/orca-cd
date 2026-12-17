@@ -89,17 +89,19 @@ func ExemptServices(app *models.Application) []string {
 	return services
 }
 
-// Policy returns the release age policy of the application for its agent. The
-// agent raises service overrides and labels below the global minimum to it,
-// except for the exempt services.
+// Policy returns the image update policy of the application for its agent.
+// The agent raises service overrides below the global minimum to it, except
+// for the exempt services, and only updates services without automatic
+// updates when a pull names them.
 func Policy(app *models.Application, global models.Settings) *messages.ReleaseAgePolicy {
 	seconds, _ := MinimumSeconds(app, global)
 	return &messages.ReleaseAgePolicy{
-		MinimumSeconds:           seconds,
-		AllowedRegistries:        AllowedRegistries(app, global),
-		ServiceMinimumSeconds:    app.ReleaseAgeServiceOverrides,
-		EnforcedMinimumSeconds:   global.MinimumReleaseAgeSeconds,
-		EnforcedExemptRegistries: global.ReleaseAgeAllowedRegistries,
-		EnforcedExemptServices:   ExemptServices(app),
+		MinimumSeconds:             seconds,
+		AllowedRegistries:          AllowedRegistries(app, global),
+		ServiceMinimumSeconds:      app.ReleaseAgeServiceOverrides,
+		EnforcedMinimumSeconds:     global.MinimumReleaseAgeSeconds,
+		EnforcedExemptRegistries:   global.ReleaseAgeAllowedRegistries,
+		EnforcedExemptServices:     ExemptServices(app),
+		AutoUpdateDisabledServices: app.AutoUpdateDisabledServices,
 	}
 }
