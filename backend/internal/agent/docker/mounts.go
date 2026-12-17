@@ -21,6 +21,12 @@ var (
 	mountRootPattern    = regexp.MustCompile(`(?:^|/)containers/([0-9a-f]{64})/(?:hostname|hosts|resolv\.conf)$`)
 )
 
+var ErrNotContainerized = errNotContainerized
+
+func DetectContainerID(readFile func(string) ([]byte, error)) (string, error) {
+	return detectContainerID(readFile)
+}
+
 func detectContainerID(readFile func(string) ([]byte, error)) (string, error) {
 	cgroup, cgroupErr := readFile("/proc/self/cgroup")
 	if cgroupErr == nil {

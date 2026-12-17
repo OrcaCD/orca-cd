@@ -310,6 +310,9 @@ func sendAgentInfo(sender outboundSender, dockerState dockerStateProvider) {
 		Version:      version.Version,
 		Capabilities: []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck},
 	}
+	if reporter := installationReporter.Load(); reporter != nil {
+		info.Installation = reporter.Installation(context.Background())
+	}
 	if dockerState != nil {
 		info.DockerVersion = dockerState.ServerVersion()
 		info.DockerUnreachable = !dockerState.Ready()

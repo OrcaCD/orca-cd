@@ -57,7 +57,8 @@ type Config struct {
 	ImagePollIntervalOverride time.Duration
 	// RootCAs is nil unless CA_CERT_FILE is set, in which case it holds the
 	// system roots plus the configured certificates.
-	RootCAs *x509.CertPool
+	RootCAs           *x509.CertPool
+	DisableSelfUpdate bool
 }
 
 func DefaultConfig() (Config, error) {
@@ -150,6 +151,7 @@ func DefaultConfig() (Config, error) {
 		RestrictBindMountsToDeployDir: restrictBindMountsToDeployDir,
 		ImagePollIntervalOverride:     imagePollIntervalOverride,
 		RootCAs:                       rootCAs,
+		DisableSelfUpdate:             utils.EnvBool("DISABLE_SELF_UPDATE"),
 	}, nil
 }
 
@@ -325,6 +327,9 @@ func Run(cfg Config) error {
 	defer streams.StopAll()
 
 	var wsConnected atomic.Bool
+
+	installationReporter.Store(newInstallationReporter(cfg, dockerClient))
+	defer installationReporter.Store(nil)
 
 	go startHealthServer(ctx, cfg.HealthPort, dockerClient.Ready, wsConnected.Load)
 
