@@ -42,6 +42,7 @@ export interface Application {
 	rollback: RollbackSettings;
 	warnings: ApplicationWarning[];
 	releaseAge: ReleaseAgeSettings;
+	autoUpdate: AutoUpdateSettings;
 	// managedSettings come from x-orcacd in the compose file and can only be changed there.
 	managedSettings: ManagedSetting[];
 	// composeSettingsEnabled applies x-orcacd of the compose file to the application.
@@ -63,7 +64,8 @@ export type ManagedSetting =
 	| "rollback.pauseAutoSync"
 	| "releaseAge.minimumSeconds"
 	| "releaseAge.allowedRegistries"
-	| `releaseAge.serviceOverrides.${string}`;
+	| `releaseAge.serviceOverrides.${string}`
+	| `autoUpdate.services.${string}`;
 
 export function isManaged(application: Application | undefined, setting: ManagedSetting): boolean {
 	return application?.managedSettings.includes(setting) ?? false;
@@ -79,6 +81,12 @@ export interface ReleaseAgeSettings {
 	serviceOverrides: Record<string, number>;
 	// exemptServices are services an admin let wait less than the global minimum, or not at all.
 	exemptServices: string[];
+}
+
+export interface AutoUpdateSettings {
+	// disabledServices are left as they are by image polling, image pull webhooks and
+	// pulls of the whole application. A pull that names one still updates it.
+	disabledServices: string[];
 }
 
 export interface RollbackSettings {
@@ -301,5 +309,18 @@ export function updateServiceReleaseAge(
 		`/applications/${id}/release-age/services/${encodeURIComponent(service)}`,
 		"PUT",
 		{ minimumSeconds },
+	);
+}
+
+// updateServiceAutoUpdate turns the automatic image updates of one compose service on or off.
+export function updateServiceAutoUpdate(
+	id: string,
+	service: string,
+	enabled: boolean,
+): Promise<Application> {
+	return fetcher<Application>(
+		`/applications/${id}/auto-update/services/${encodeURIComponent(service)}`,
+		"PUT",
+		{ enabled },
 	);
 }
