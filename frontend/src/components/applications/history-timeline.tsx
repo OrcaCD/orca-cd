@@ -23,6 +23,7 @@ const dotClasses: Record<ApplicationEventStatus, string> = {
 	[ApplicationEventStatus.Failed]: "bg-red-500",
 	[ApplicationEventStatus.NoChange]: "bg-muted-foreground/40",
 	[ApplicationEventStatus.HeldBack]: "bg-amber-500",
+	[ApplicationEventStatus.Deferred]: "bg-amber-500",
 };
 
 function groupByDay(events: ApplicationEvent[]) {
@@ -182,7 +183,8 @@ function HistoryEvent({
 				<pre
 					className={cn(
 						"mt-2 max-h-48 overflow-auto rounded-md border p-3 font-mono text-xs whitespace-pre-wrap wrap-break-word",
-						event.status === ApplicationEventStatus.HeldBack
+						event.status === ApplicationEventStatus.HeldBack ||
+							event.status === ApplicationEventStatus.Deferred
 							? "bg-muted/50 text-muted-foreground"
 							: "border-destructive/30 bg-destructive/5 text-destructive",
 					)}

@@ -1,10 +1,10 @@
-import type { HealthStatus, SyncStatus } from "@/lib/applications";
+import type { CatchUpState, HealthStatus, SyncStatus } from "@/lib/applications";
 import { cn } from "@/lib/utils";
 import { Badge } from "../ui/badge";
 import { m } from "@/lib/paraglide/messages";
 
 type StatusBadgeProps =
-	| { type: "sync"; status: SyncStatus }
+	| { type: "sync"; status: SyncStatus; catchUpState?: CatchUpState | null }
 	| { type: "health"; status: HealthStatus };
 
 const syncConfig: Record<SyncStatus, { label: () => string; className: string; dotClass: string }> =
@@ -62,7 +62,26 @@ const healthConfig: Record<
 	},
 };
 
-export function getSyncStatusLabel(status: SyncStatus): string {
+const catchUpConfig: Record<
+	CatchUpState,
+	{ label: () => string; className: string; dotClass: string }
+> = {
+	waiting_for_reconnect: {
+		label: () => m.statusWaitingForReconnect(),
+		className: "bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/30",
+		dotClass: "bg-amber-500 dark:bg-amber-400",
+	},
+	queued: {
+		label: () => m.statusQueuedForCatchUp(),
+		className: "bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/30",
+		dotClass: "bg-amber-500 dark:bg-amber-400",
+	},
+};
+
+export function getSyncStatusLabel(status: SyncStatus, catchUpState?: CatchUpState | null): string {
+	if (catchUpState) {
+		return catchUpConfig[catchUpState].label();
+	}
 	return syncConfig[status].label();
 }
 
@@ -73,8 +92,10 @@ export function getHealthStatusLabel(status: HealthStatus): string {
 export function ApplicationStatusBadge(props: StatusBadgeProps) {
 	const config =
 		props.type === "sync"
-			? syncConfig[props.status as SyncStatus]
-			: healthConfig[props.status as HealthStatus];
+			? props.catchUpState
+				? catchUpConfig[props.catchUpState]
+				: syncConfig[props.status]
+			: healthConfig[props.status];
 
 	return (
 		<Badge variant="outline" className={cn("px-2.5 py-1", config.className)}>

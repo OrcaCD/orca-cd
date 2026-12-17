@@ -15,6 +15,7 @@ export enum ApplicationEventSource {
 	GitHubActions = "github_actions",
 	ImagePolling = "image_polling",
 	ImageWebhook = "image_webhook",
+	AgentReconnect = "agent_reconnect",
 	DeploymentFailure = "deployment_failure",
 	HealthCheck = "health_check",
 }
@@ -26,6 +27,8 @@ export enum ApplicationEventStatus {
 	NoChange = "no_change",
 	// An image update the minimum release age held back.
 	HeldBack = "held_back",
+	// A deployment waiting for an offline agent to reconnect.
+	Deferred = "deferred",
 }
 
 export enum DeploymentStatus {
@@ -71,6 +74,7 @@ const sourceLabels: Record<ApplicationEventSource, () => string> = {
 	[ApplicationEventSource.GitHubActions]: () => m.eventSourceGitHubActions(),
 	[ApplicationEventSource.ImagePolling]: () => m.eventSourceImagePolling(),
 	[ApplicationEventSource.ImageWebhook]: () => m.eventSourceImageWebhook(),
+	[ApplicationEventSource.AgentReconnect]: () => m.eventSourceAgentReconnect(),
 	[ApplicationEventSource.DeploymentFailure]: () => m.eventSourceDeploymentFailure(),
 	[ApplicationEventSource.HealthCheck]: () => m.eventSourceHealthCheck(),
 };

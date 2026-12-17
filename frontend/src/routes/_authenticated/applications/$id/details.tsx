@@ -1,6 +1,8 @@
 import { RelativeTime } from "@/components/relative-time";
+import { AgentStatus } from "@/lib/agents";
 import {
 	deployApplication,
+	getCatchUpState,
 	HealthStatus,
 	pullApplicationImages,
 	SyncStatus,
@@ -149,6 +151,7 @@ const lastSyncSourceIcons: Partial<Record<ApplicationEventSource, React.ReactNod
 	[ApplicationEventSource.GitHubActions]: <Workflow />,
 	[ApplicationEventSource.ImagePolling]: <RefreshCw />,
 	[ApplicationEventSource.ImageWebhook]: <Webhook />,
+	[ApplicationEventSource.AgentReconnect]: <RefreshCw />,
 };
 
 function ComposeFileView({
@@ -214,6 +217,7 @@ const lastSyncSourceLabels: Partial<Record<ApplicationEventSource, () => string>
 	[ApplicationEventSource.GitHubActions]: () => m.applicationInfoLastSyncSourceGitHubActions(),
 	[ApplicationEventSource.ImagePolling]: () => m.applicationInfoLastSyncSourceImagePolling(),
 	[ApplicationEventSource.ImageWebhook]: () => m.applicationInfoLastSyncSourceImageWebhook(),
+	[ApplicationEventSource.AgentReconnect]: () => m.applicationInfoLastSyncSourceAgentReconnect(),
 };
 
 function getImageSyncTriggers(app?: Application): string | undefined {
@@ -352,6 +356,32 @@ function ApplicationDetailsPage() {
 	);
 
 	const rolledBack = Boolean(data?.rolledBackAt);
+	const catchUpState = data ? getCatchUpState(data) : null;
+
+	const catchUpBannerTitle =
+		catchUpState === "waiting_for_reconnect" ? m.catchUpPendingTitle() : m.catchUpQueuedTitle();
+	const catchUpBannerDescription = !data
+		? ""
+		: catchUpState === "waiting_for_reconnect"
+			? data.commit
+				? m.catchUpPendingDescription({
+						commit: data.commit.slice(0, 7),
+						agent: data.agentName,
+					})
+				: m.catchUpPendingDescriptionNoCommit({ agent: data.agentName })
+			: data.agentStatus === AgentStatus.Error
+				? data.commit
+					? m.catchUpDockerErrorDescription({
+							commit: data.commit.slice(0, 7),
+							agent: data.agentName,
+						})
+					: m.catchUpDockerErrorDescriptionNoCommit({ agent: data.agentName })
+				: data.commit
+					? m.catchUpQueuedDescription({
+							commit: data.commit.slice(0, 7),
+							agent: data.agentName,
+						})
+					: m.catchUpQueuedDescriptionNoCommit({ agent: data.agentName });
 
 	return (
 		<div className="space-y-6">
@@ -359,6 +389,18 @@ function ApplicationDetailsPage() {
 			{data?.lastSyncError && !rolledBack && (
 				<ErrorAlert title={m.syncFailed()} description={data.lastSyncError} />
 			)}
+			{data && catchUpState ? (
+				<div
+					role="status"
+					className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4"
+				>
+					<Clock className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+					<div className="min-w-0 space-y-1">
+						<p className="font-semibold text-amber-700 dark:text-amber-400">{catchUpBannerTitle}</p>
+						<p className="text-sm text-muted-foreground">{catchUpBannerDescription}</p>
+					</div>
+				</div>
+			) : null}
 			<div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
 				<div className="flex min-w-0 items-start gap-4">
 					<div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted ring-1 ring-foreground/5 ring-inset">
@@ -369,7 +411,11 @@ function ApplicationDetailsPage() {
 							{data?.name}
 						</h1>
 						<div className="flex flex-wrap items-center gap-2">
-							<ApplicationStatusBadge status={data?.syncStatus ?? SyncStatus.Unknown} type="sync" />
+							<ApplicationStatusBadge
+								status={data?.syncStatus ?? SyncStatus.Unknown}
+								catchUpState={catchUpState}
+								type="sync"
+							/>
 							<ApplicationStatusBadge
 								status={data?.healthStatus ?? HealthStatus.Unknown}
 								type="health"

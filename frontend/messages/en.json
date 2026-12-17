@@ -1481,5 +1481,21 @@
 	"auditEventPasskeyAdded": "Passkey added",
 	"auditEventPasskeyDeleted": "Passkey deleted",
 	"auditEventRolledBack": "Application rolled back",
-	"auditEventResumedAutoSync": "Auto-sync resumed"
+	"auditEventResumedAutoSync": "Auto-sync resumed",
+	"statusWaitingForReconnect": "Waiting for reconnect",
+	"statusQueuedForCatchUp": "Queued for catch-up",
+	"eventSourceAgentReconnect": "Agent reconnect",
+	"applicationInfoLastSyncSourceAgentReconnect": "Triggered by agent reconnect",
+	"eventStatusDeferred": "Deferred",
+	"applicationHistoryDeferredDetails": "Why the deployment waits",
+	"applicationsAttentionCatchUpPending": "Queued to deploy when {agent} reconnects",
+	"applicationsAttentionCatchUpQueued": "Queued to deploy automatically on {agent}",
+	"catchUpPendingTitle": "Deployment queued for reconnect",
+	"catchUpPendingDescription": "Commit {commit} will be deployed automatically once agent {agent} reconnects.",
+	"catchUpPendingDescriptionNoCommit": "The latest revision will be deployed automatically once agent {agent} reconnects.",
+	"catchUpQueuedTitle": "Deployment queued for catch-up",
+	"catchUpQueuedDescription": "Commit {commit} is queued to deploy automatically on agent {agent}.",
+	"catchUpQueuedDescriptionNoCommit": "The latest revision is queued to deploy automatically on agent {agent}.",
+	"catchUpDockerErrorDescription": "Commit {commit} will be deployed automatically once agent {agent} can reach Docker.",
+	"catchUpDockerErrorDescriptionNoCommit": "The latest revision will be deployed automatically once agent {agent} can reach Docker."
 }

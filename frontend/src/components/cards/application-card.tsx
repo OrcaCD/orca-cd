@@ -5,7 +5,12 @@ import {
 	getSyncStatusLabel,
 } from "@/components/badges/application-status-badge";
 import { RelativeTime } from "@/components/relative-time";
-import { HealthStatus, SyncStatus, type ApplicationListItem } from "@/lib/applications";
+import {
+	getCatchUpState,
+	HealthStatus,
+	SyncStatus,
+	type ApplicationListItem,
+} from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { CardError, ResourceCard, ResourceFlow, type FlowState } from "./resource-card";
 
@@ -25,6 +30,8 @@ const healthState: Record<HealthStatus, FlowState> = {
 };
 
 export function ApplicationCard({ app }: { app: ApplicationListItem }) {
+	const catchUpState = getCatchUpState(app);
+
 	return (
 		<ResourceCard
 			identity={<ApplicationIdentity app={app} card />}
@@ -54,8 +61,8 @@ export function ApplicationCard({ app }: { app: ApplicationListItem }) {
 					},
 					{
 						label: m.cardStageSync(),
-						value: getSyncStatusLabel(app.syncStatus),
-						state: syncState[app.syncStatus],
+						value: getSyncStatusLabel(app.syncStatus, catchUpState),
+						state: catchUpState ? "warning" : syncState[app.syncStatus],
 					},
 					{
 						label: m.cardStageHealth(),
