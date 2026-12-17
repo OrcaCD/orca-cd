@@ -6,6 +6,7 @@ import {
 	ServiceReleaseAge,
 	ServiceReleaseAgeSwitch,
 } from "@/components/release-age/service-release-age";
+import { ServiceAutoUpdateSwitch } from "@/components/release-age/service-auto-update";
 import { RelativeTime } from "@/components/relative-time";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,9 +36,11 @@ import {
 	type ImageUpdate,
 	type ImageUpdates,
 } from "@/lib/release-age";
+import { cn } from "@/lib/utils";
 
-// UpcomingUpdates lists the update state of every service image. The minimum
-// release age of each service can be raised above the global one here.
+// UpcomingUpdates lists the update state of every service image. The automatic
+// updates of each service can be turned off here, and its minimum release age
+// raised above the global one.
 export function UpcomingUpdates({
 	application,
 	onUpdated,
@@ -107,6 +110,7 @@ export function UpcomingUpdates({
 						<Table className="min-w-5xl table-fixed">
 							<TableHeader>
 								<TableRow>
+									<TableHead className="w-32">{m.upcomingUpdatesAutoUpdate()}</TableHead>
 									<TableHead>{m.upcomingUpdatesImage()}</TableHead>
 									<TableHead>{m.upcomingUpdatesVersion()}</TableHead>
 									<TableHead>{m.upcomingUpdatesPushed()}</TableHead>
@@ -121,9 +125,26 @@ export function UpcomingUpdates({
 										application,
 										`releaseAge.serviceOverrides.${image.service}`,
 									);
+									const autoUpdateManaged = isManaged(
+										application,
+										`autoUpdate.services.${image.service}`,
+									);
+									const autoUpdateOff = application.autoUpdate.disabledServices.includes(
+										image.service,
+									);
 									return (
 										<TableRow key={image.service}>
-											<TableCell>
+											<TableCell className="whitespace-normal">
+												<ServiceAutoUpdateSwitch
+													applicationId={application.id}
+													service={image.service}
+													enabled={!autoUpdateOff}
+													disabled={!canOverride || autoUpdateManaged}
+													onUpdated={onUpdated}
+												/>
+												{autoUpdateManaged && <ManagedSettingHint />}
+											</TableCell>
+											<TableCell className={cn(autoUpdateOff && "opacity-60")}>
 												<div className="font-medium">{image.service}</div>
 												<div
 													className="text-muted-foreground truncate font-mono text-xs"
@@ -132,10 +153,10 @@ export function UpcomingUpdates({
 													{image.image}
 												</div>
 											</TableCell>
-											<TableCell>
+											<TableCell className={cn(autoUpdateOff && "opacity-60")}>
 												<VersionCell image={image} />
 											</TableCell>
-											<TableCell>
+											<TableCell className={cn(autoUpdateOff && "opacity-60")}>
 												<PushedCell image={image} />
 											</TableCell>
 											<TableCell>
@@ -149,7 +170,7 @@ export function UpcomingUpdates({
 													appAge={policy.age}
 													globalAge={global.minimumSeconds}
 													isAdmin={auth.profile?.isAdmin ?? false}
-													disabled={!canOverride || managed}
+													disabled={!canOverride || managed || autoUpdateOff}
 													onUpdated={onUpdated}
 												/>
 												{managed && <ManagedSettingHint />}
@@ -160,7 +181,7 @@ export function UpcomingUpdates({
 													service={image.service}
 													override={application.releaseAge.serviceOverrides[image.service]}
 													isAdmin={auth.profile?.isAdmin ?? false}
-													disabled={!canOverride || managed}
+													disabled={!canOverride || managed || autoUpdateOff}
 													onUpdated={onUpdated}
 												/>
 											</TableCell>
@@ -178,6 +199,10 @@ export function UpcomingUpdates({
 						<p>{m.releaseAgePushTimeInfo()}</p>
 						<p>
 							{m.releaseAgeServiceInfo()}{" "}
+							<code className="font-mono text-foreground">x-orcacd</code>
+						</p>
+						<p>
+							{m.autoUpdateServiceInfo()}{" "}
 							<code className="font-mono text-foreground">x-orcacd</code>
 						</p>
 					</div>
@@ -297,6 +322,16 @@ function StatusCell({ image }: { image: ImageUpdate }) {
 			);
 		case ImageUpdateStatus.Updated:
 			return <Badge variant="success">{m.imageUpdateStatusUpdated()}</Badge>;
+		case ImageUpdateStatus.Disabled:
+			return (
+				<Badge
+					variant="outline"
+					className="text-muted-foreground"
+					title={m.autoUpdateServiceOffDescription()}
+				>
+					{m.imageUpdateStatusDisabled()}
+				</Badge>
+			);
 		case ImageUpdateStatus.Blocked:
 		case ImageUpdateStatus.Failed:
 			return (
