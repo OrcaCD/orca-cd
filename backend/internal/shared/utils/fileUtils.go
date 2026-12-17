@@ -15,12 +15,10 @@ func DoesNotLookLikeFilePath(name string) error {
 		return errors.New("file path cannot be empty")
 	}
 
-	// Prevent path traversal attacks
 	if strings.Contains(name, "/..") || strings.Contains(name, "../") {
 		return errors.New("file path cannot contain '..'")
 	}
 
-	// Check for invalid characters that shouldn't appear in file paths
 	invalidChars := []string{"<", ">", ":", "\"", "|", "?", "*"}
 	for _, char := range invalidChars {
 		if strings.Contains(name, char) {
