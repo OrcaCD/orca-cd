@@ -256,7 +256,6 @@ func TestPullTargetProject_PullsHookOnlyUnits(t *testing.T) {
 	}
 }
 
-// stubUpOptions records the options of compose up.
 func stubUpOptions(t *testing.T) *api.UpOptions {
 	t.Helper()
 	options := new(api.UpOptions)
