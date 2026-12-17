@@ -24,7 +24,7 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
-func setupDeployTestEnv(t *testing.T) {
+func setupDeployTestEnv(t testing.TB) {
 	t.Helper()
 
 	if err := crypto.Init("test-secret-that-is-long-enough-32chars"); err != nil {
@@ -112,7 +112,7 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-func seedDeployApp(t *testing.T, syncStatus models.SyncStatus) models.Application {
+func seedDeployApp(t testing.TB, syncStatus models.SyncStatus) models.Application {
 	t.Helper()
 	app := models.Application{
 		Name:         crypto.EncryptedString("test-app"),

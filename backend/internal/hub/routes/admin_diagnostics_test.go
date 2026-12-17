@@ -19,7 +19,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func setupDiagnosticsDB(t *testing.T) {
+func setupMigratedDB(t testing.TB) {
 	t.Helper()
 	if err := crypto.Init("test-secret-that-is-long-enough-32chars"); err != nil {
 		t.Fatalf("failed to init crypto: %v", err)
@@ -36,7 +36,7 @@ func setupDiagnosticsDB(t *testing.T) {
 }
 
 func TestAdminDiagnosticsHandler_ReturnsSnapshotAndDetectsIssues(t *testing.T) {
-	setupDiagnosticsDB(t)
+	setupMigratedDB(t)
 
 	prevCfg, prevStartedAt := getAdminDiagnosticsState()
 	prevHub := websocket.DefaultHub
@@ -235,7 +235,7 @@ func TestAdminDiagnosticsHandler_DemoModeReturnsFixedSample(t *testing.T) {
 }
 
 func TestAdminDiagnosticsHandler_ProxyDetectionHandlesUnlistedAndTrustedProxies(t *testing.T) {
-	setupDiagnosticsDB(t)
+	setupMigratedDB(t)
 
 	prevCfg, prevStartedAt := getAdminDiagnosticsState()
 	t.Cleanup(func() {
