@@ -11,6 +11,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/applicationevents"
 	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
+	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/rs/zerolog"
@@ -316,5 +317,211 @@ func TestEmptyFilesDeploymentOnOlderAgent(t *testing.T) {
 	err = d.TriggerApplicationDeploy(t.Context(), &app, app.ComposeFile.String(), "remove-deployed-files")
 	if !errors.Is(err, ErrAgentFileSyncUnsupported) {
 		t.Fatalf("removing previously deployed files should require support: %v", err)
+	}
+}
+
+func TestTriggerApplicationDeployOrDefer_OfflineQueuesCatchUp(t *testing.T) {
+	setupTestDB(t)
+	app := seedApp(t)
+	prevErr := "previous failure"
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Updates(t.Context(), models.Application{LastSyncError: &prevErr}); err != nil {
+		t.Fatalf("seed last sync error: %v", err)
+	}
+	nop := zerolog.Nop()
+	d := NewApplicationDeployer(&mockSender{connected: false}, &nop)
+
+	requestID := "req-deferred"
+	if _, err := applicationevents.Start(t.Context(), applicationevents.Params{
+		ApplicationID: app.Id,
+		RequestID:     &requestID,
+		Type:          models.ApplicationEventCommitSync,
+		Source:        models.ApplicationEventSourceRepositoryWebhook,
+	}); err != nil {
+		t.Fatalf("start event: %v", err)
+	}
+
+	err := TriggerOrDefer(t.Context(), d, &app, "services: {}\n", requestID)
+	if !errors.Is(err, ErrDeploymentDeferred) {
+		t.Fatalf("TriggerOrDefer() error = %v, want %v", err, ErrDeploymentDeferred)
+	}
+
+	updated, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("load application: %v", err)
+	}
+	if !updated.CatchUpPending {
+		t.Error("expected CatchUpPending=true after offline deferred deploy")
+	}
+	if updated.SyncStatus != models.OutOfSync {
+		t.Errorf("SyncStatus = %q, want %q", updated.SyncStatus, models.OutOfSync)
+	}
+	if updated.LastSyncError != nil && *updated.LastSyncError != "" {
+		t.Errorf("expected LastSyncError cleared, got %q", *updated.LastSyncError)
+	}
+
+	event, err := gorm.G[models.ApplicationEvent](db.DB).Where("request_id = ?", requestID).First(t.Context())
+	if err != nil {
+		t.Fatalf("load event: %v", err)
+	}
+	if event.Status != models.ApplicationEventDeferred || event.CompletedAt == nil ||
+		event.ErrorMessage == nil || *event.ErrorMessage != DeferredOfflineMessage {
+		t.Fatalf("unexpected deferred event: %+v", event)
+	}
+
+	count, err := gorm.G[models.ApplicationDeployment](db.DB).Count(t.Context(), "*")
+	if err != nil {
+		t.Fatalf("count deployments: %v", err)
+	}
+	if count != 0 {
+		t.Errorf("expected undispatched deployment to be discarded, got %d", count)
+	}
+}
+
+func TestTriggerRollback_ClearsCatchUpPending(t *testing.T) {
+	setupTestDB(t)
+	app := seedApp(t)
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Update(t.Context(), "catch_up_pending", true); err != nil {
+		t.Fatalf("set catch_up_pending: %v", err)
+	}
+	nop := zerolog.Nop()
+	d := NewApplicationDeployer(&mockSender{connected: true}, &nop)
+
+	target := &models.ApplicationDeployment{
+		ComposeFile: crypto.EncryptedString("services: {}\n"),
+	}
+	if err := d.TriggerRollback(t.Context(), &app, target, "req-rb"); err != nil {
+		t.Fatalf("TriggerRollback: %v", err)
+	}
+
+	updated, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("load application: %v", err)
+	}
+	if updated.CatchUpPending {
+		t.Error("expected rollback dispatch to clear CatchUpPending")
+	}
+}
+
+func TestRequiresFileSync(t *testing.T) {
+	setupTestDB(t)
+	app := seedApp(t)
+	required, err := RequiresFileSync(t.Context(), &app)
+	if err != nil || required {
+		t.Fatalf("RequiresFileSync(compose-only) = %v, %v; want false, nil", required, err)
+	}
+
+	bundle, err := models.EncodeDeploymentFiles(models.DeploymentFiles{"config/a.txt": []byte("hi")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.AdditionalFiles = bundle
+	required, err = RequiresFileSync(t.Context(), &app)
+	if err != nil || !required {
+		t.Fatalf("RequiresFileSync(with files) = %v, %v; want true, nil", required, err)
+	}
+}
+
+type bufferFullSender struct{}
+
+func (bufferFullSender) Send(string, *messages.ServerMessage) bool { return false }
+func (bufferFullSender) SendWithCapability(string, *messages.ServerMessage, string) (bool, bool) {
+	return false, false
+}
+func (bufferFullSender) SendStatus(string, *messages.ServerMessage, string) (bool, bool, bool) {
+	return false, false, false
+}
+
+func TestTriggerApplicationDeployOrDefer_BufferFullDoesNotDefer(t *testing.T) {
+	setupTestDB(t)
+	app := seedApp(t)
+	nop := zerolog.Nop()
+	d := NewApplicationDeployer(bufferFullSender{}, &nop)
+
+	requestID := "req-buf-full"
+	if _, err := applicationevents.Start(t.Context(), applicationevents.Params{
+		ApplicationID: app.Id,
+		RequestID:     &requestID,
+		Type:          models.ApplicationEventCommitSync,
+		Source:        models.ApplicationEventSourceRepositoryWebhook,
+	}); err != nil {
+		t.Fatalf("start event: %v", err)
+	}
+
+	err := TriggerOrDefer(t.Context(), d, &app, "services: {}\n", requestID)
+	if !errors.Is(err, ErrSendBufferFull) {
+		t.Fatalf("TriggerOrDefer(buffer full) error = %v, want %v", err, ErrSendBufferFull)
+	}
+
+	updated, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("load app: %v", err)
+	}
+	if updated.CatchUpPending {
+		t.Error("expected full send buffer not to set CatchUpPending")
+	}
+	event, err := gorm.G[models.ApplicationEvent](db.DB).Where("request_id = ?", requestID).First(t.Context())
+	if err != nil {
+		t.Fatalf("load event: %v", err)
+	}
+	if event.Status != models.ApplicationEventFailed {
+		t.Errorf("event status = %q, want %q", event.Status, models.ApplicationEventFailed)
+	}
+}
+
+func TestTriggerRollback_DiscardsPendingDeployments(t *testing.T) {
+	setupTestDB(t)
+	app := seedApp(t)
+	if _, err := deployments.Start(t.Context(), &app, "services: {}\n", "req-pending"); err != nil {
+		t.Fatalf("start pending deployment: %v", err)
+	}
+	nop := zerolog.Nop()
+	d := NewApplicationDeployer(&mockSender{connected: true}, &nop)
+
+	target := &models.ApplicationDeployment{
+		ComposeFile: crypto.EncryptedString("services: {}\n"),
+	}
+	if err := d.TriggerRollback(t.Context(), &app, target, "req-rb"); err != nil {
+		t.Fatalf("TriggerRollback: %v", err)
+	}
+	hasPending, err := deployments.HasPending(t.Context(), app.Id)
+	if err != nil || hasPending {
+		t.Fatalf("HasPending after TriggerRollback = %v, %v; want false, nil", hasPending, err)
+	}
+}
+
+func TestTriggerCatchUpDeploy_AbortsOnStaleSnapshot(t *testing.T) {
+	setupTestDB(t)
+	app := seedApp(t)
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Select("CatchUpPending", "Commit", "ComposeFile").
+		Updates(t.Context(), models.Application{
+			CatchUpPending: true,
+			Commit:         "c1",
+			ComposeFile:    crypto.EncryptedString("services:\n  web:\n    image: nginx:1\n"),
+		}); err != nil {
+		t.Fatalf("seed app: %v", err)
+	}
+	snapshot, err := gorm.G[models.Application](db.DB).Preload("Agent", nil).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("load snapshot: %v", err)
+	}
+	// Simulate newer commit landing concurrently.
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Update(t.Context(), "commit", "c2"); err != nil {
+		t.Fatalf("update commit: %v", err)
+	}
+
+	sender := &mockSender{connected: true}
+	nop := zerolog.Nop()
+	d := NewApplicationDeployer(sender, &nop)
+
+	err = TriggerCatchUp(t.Context(), d, &snapshot, snapshot.ComposeFile.String(), "req-stale")
+	if !errors.Is(err, deployments.ErrStaleSnapshot) {
+		t.Fatalf("TriggerCatchUp(stale) error = %v, want %v", err, deployments.ErrStaleSnapshot)
+	}
+	if sender.sent != nil {
+		t.Error("expected stale catch-up not to send a DeployRequest")
 	}
 }

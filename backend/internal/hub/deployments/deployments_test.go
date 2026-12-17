@@ -1,6 +1,7 @@
 package deployments
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -379,6 +380,180 @@ func TestDiscardAllPending(t *testing.T) {
 	}
 	if got := deploymentsOf(t, other.Id); len(got) != 1 {
 		t.Errorf("expected succeeded deployments to stay, got %v", got)
+	}
+}
+
+func TestInterruptPendingForAgent(t *testing.T) {
+	setupTestDB(t)
+	eligible := seedApp(t, "agent-1")
+	rolledBack := seedApp(t, "agent-1")
+	paused := seedApp(t, "agent-1")
+	otherAgent := seedApp(t, "agent-2")
+
+	now := time.Now()
+	prevErr := "old error"
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", eligible.Id).
+		Updates(t.Context(), models.Application{LastSyncError: &prevErr}); err != nil {
+		t.Fatalf("set last sync error: %v", err)
+	}
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", rolledBack.Id).
+		Updates(t.Context(), models.Application{RolledBackAt: &now}); err != nil {
+		t.Fatalf("mark rolled back: %v", err)
+	}
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", paused.Id).
+		Updates(t.Context(), models.Application{AutoSyncPaused: true}); err != nil {
+		t.Fatalf("mark paused: %v", err)
+	}
+
+	eligibleEvent := seedEvent(t, eligible.Id, "req-eligible")
+	rolledBackEvent := seedEvent(t, rolledBack.Id, "req-rolled-back")
+	pausedEvent := seedEvent(t, paused.Id, "req-paused")
+	otherEvent := seedEvent(t, otherAgent.Id, "req-other")
+	unlinkedEvent := seedEvent(t, eligible.Id, "req-unlinked")
+
+	startDeployment(t, &eligible, "req-eligible")
+	startDeployment(t, &rolledBack, "req-rolled-back")
+	startDeployment(t, &paused, "req-paused")
+	startDeployment(t, &otherAgent, "req-other")
+
+	hasPending, err := HasPending(t.Context(), eligible.Id)
+	if err != nil || !hasPending {
+		t.Fatalf("HasPending(eligible) = %v, %v; want true, nil", hasPending, err)
+	}
+
+	msg := "agent disconnected; queued for catch-up"
+	deferredIDs, err := InterruptPendingForAgent(t.Context(), "agent-1", msg)
+	if err != nil {
+		t.Fatalf("InterruptPendingForAgent: %v", err)
+	}
+	if len(deferredIDs) != 3 {
+		t.Fatalf("deferredIDs = %v, want 3 agent-1 apps", deferredIDs)
+	}
+
+	gotEligible := loadApp(t, eligible.Id)
+	if !gotEligible.CatchUpPending {
+		t.Error("expected eligible app to have CatchUpPending=true")
+	}
+	if gotEligible.LastSyncError != nil && *gotEligible.LastSyncError != "" {
+		t.Errorf("expected eligible app LastSyncError cleared, got %q", *gotEligible.LastSyncError)
+	}
+	if !loadApp(t, rolledBack.Id).CatchUpPending {
+		t.Error("rolled-back app with an intentional pending forward deploy must be marked for catch-up")
+	}
+	if !loadApp(t, paused.Id).CatchUpPending {
+		t.Error("paused app with an intentional pending forward deploy must be marked for catch-up")
+	}
+	if loadApp(t, otherAgent.Id).CatchUpPending {
+		t.Error("other agent's app must not be marked for catch-up")
+	}
+
+	for name, eventID := range map[string]string{
+		"eligible":    eligibleEvent.Id,
+		"rolled-back": rolledBackEvent.Id,
+		"paused":      pausedEvent.Id,
+	} {
+		got := loadEvent(t, eventID)
+		if got.Status != models.ApplicationEventDeferred || got.CompletedAt == nil ||
+			got.ErrorMessage == nil || *got.ErrorMessage != msg {
+			t.Errorf("%s event = %+v, want deferred with message %q", name, got, msg)
+		}
+	}
+	if got := loadEvent(t, otherEvent.Id); got.Status != models.ApplicationEventRunning {
+		t.Errorf("other agent event status = %q, want running", got.Status)
+	}
+	if got := loadEvent(t, unlinkedEvent.Id); got.Status != models.ApplicationEventRunning {
+		t.Errorf("unlinked event status = %q, want running", got.Status)
+	}
+
+	for _, id := range []string{eligible.Id, rolledBack.Id, paused.Id} {
+		if got := deploymentsOf(t, id); len(got) != 0 {
+			t.Errorf("expected pending deployments for %s to be discarded, got %v", id, got)
+		}
+	}
+	if got := deploymentsOf(t, otherAgent.Id); len(got) != 1 {
+		t.Errorf("expected other agent pending deployment to stay, got %v", got)
+	}
+}
+
+func TestStartIfCurrent_RejectsStaleSnapshot(t *testing.T) {
+	setupTestDB(t)
+	app := seedApp(t, "agent-1")
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Update(t.Context(), "catch_up_pending", true); err != nil {
+		t.Fatalf("set catch_up_pending: %v", err)
+	}
+	snapshot := loadApp(t, app.Id)
+
+	// A newer commit lands before catch-up dispatches its snapshot.
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Update(t.Context(), "commit", "c2"); err != nil {
+		t.Fatalf("advance commit: %v", err)
+	}
+
+	if _, err := StartIfCurrent(t.Context(), &snapshot, snapshot.ComposeFile.String(), "req-stale"); !errors.Is(err, ErrStaleSnapshot) {
+		t.Fatalf("StartIfCurrent(stale commit) error = %v, want %v", err, ErrStaleSnapshot)
+	}
+	if got := deploymentsOf(t, app.Id); len(got) != 0 {
+		t.Fatalf("expected no deployment recorded for stale snapshot, got %v", got)
+	}
+
+	// Reloading the fresh snapshot succeeds.
+	fresh := loadApp(t, app.Id)
+	if _, err := StartIfCurrent(t.Context(), &fresh, fresh.ComposeFile.String(), "req-fresh"); err != nil {
+		t.Fatalf("StartIfCurrent(fresh) error = %v", err)
+	}
+	if got := deploymentsOf(t, app.Id); len(got) != 1 {
+		t.Fatalf("expected 1 pending deployment, got %v", got)
+	}
+}
+
+func TestDiscardPendingForApplication(t *testing.T) {
+	setupTestDB(t)
+	app1 := seedApp(t, "agent-1")
+	app2 := seedApp(t, "agent-1")
+	startDeployment(t, &app1, "req-1")
+	startDeployment(t, &app2, "req-2")
+
+	if err := DiscardPendingForApplication(t.Context(), app1.Id); err != nil {
+		t.Fatalf("DiscardPendingForApplication: %v", err)
+	}
+	if got := deploymentsOf(t, app1.Id); len(got) != 0 {
+		t.Errorf("expected app1 pending deployments discarded, got %v", got)
+	}
+	if got := deploymentsOf(t, app2.Id); len(got) != 1 {
+		t.Errorf("expected app2 pending deployment preserved, got %v", got)
+	}
+}
+
+func TestInterruptAllPending(t *testing.T) {
+	setupTestDB(t)
+	app1 := seedApp(t, "agent-1")
+	app2 := seedApp(t, "agent-2")
+	event1 := seedEvent(t, app1.Id, "req-1")
+	startDeployment(t, &app1, "req-1")
+	succeedDeployment(t, &app2, "req-2", 0)
+
+	deferredIDs, err := InterruptAllPending(t.Context(), "hub restarted; queued for catch-up")
+	if err != nil {
+		t.Fatalf("InterruptAllPending: %v", err)
+	}
+	if len(deferredIDs) != 1 || deferredIDs[0] != app1.Id {
+		t.Fatalf("deferredIDs = %v, want [%s]", deferredIDs, app1.Id)
+	}
+	if !loadApp(t, app1.Id).CatchUpPending {
+		t.Error("expected app1 to have CatchUpPending=true")
+	}
+	if loadApp(t, app2.Id).CatchUpPending {
+		t.Error("expected succeeded app2 to keep CatchUpPending=false")
+	}
+	if got := loadEvent(t, event1.Id); got.Status != models.ApplicationEventDeferred {
+		t.Errorf("event1 status = %q, want deferred", got.Status)
+	}
+	if got := deploymentsOf(t, app1.Id); len(got) != 0 {
+		t.Errorf("expected pending deployment to be dropped, got %v", got)
+	}
+	if got := deploymentsOf(t, app2.Id); len(got) != 1 {
+		t.Errorf("expected succeeded deployment to stay, got %v", got)
 	}
 }
 

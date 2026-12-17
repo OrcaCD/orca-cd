@@ -601,3 +601,109 @@ func TestHandleDeployResult_FailureDiscardsDeployment(t *testing.T) {
 		t.Errorf("expected the failed deployment to be discarded, got %d", count)
 	}
 }
+
+func TestHandleDeployResult_ClearsCatchUpPendingOnSuccessAndFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		success bool
+	}{
+		{name: "success", success: true},
+		{name: "failure", success: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupDeployTestEnv(t)
+			app := seedDeployApp(t, models.Syncing)
+			if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+				Update(t.Context(), "catch_up_pending", true); err != nil {
+				t.Fatalf("set catch_up_pending: %v", err)
+			}
+			if _, err := deployments.Start(t.Context(), &app, "services: {}\n", "req-1"); err != nil {
+				t.Fatalf("start deployment: %v", err)
+			}
+			nop := zerolog.Nop()
+			expectAsyncNotification(t)
+
+			handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
+				RequestId:     "req-1",
+				ApplicationId: app.Id,
+				Success:       tc.success,
+				ErrorMessage:  "compose failed",
+			}, &nop)
+
+			updated, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+			if err != nil {
+				t.Fatalf("load application: %v", err)
+			}
+			if updated.CatchUpPending {
+				t.Errorf("expected CatchUpPending=false after deploy %s", tc.name)
+			}
+		})
+	}
+}
+
+func TestHandleDeployResult_PreservesCatchUpPendingWhenNewerDeploymentPending(t *testing.T) {
+	setupDeployTestEnv(t)
+	app := seedDeployApp(t, models.Syncing)
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Update(t.Context(), "catch_up_pending", true); err != nil {
+		t.Fatalf("set catch_up_pending: %v", err)
+	}
+	// A newer deployment superseded req-old.
+	if _, err := deployments.Start(t.Context(), &app, "services: {}\n", "req-new"); err != nil {
+		t.Fatalf("start newer deployment: %v", err)
+	}
+	nop := zerolog.Nop()
+	expectAsyncNotification(t)
+
+	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
+		RequestId:     "req-old",
+		ApplicationId: app.Id,
+		Success:       true,
+	}, &nop)
+
+	updated, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("load application: %v", err)
+	}
+	if !updated.CatchUpPending {
+		t.Error("expected CatchUpPending to stay true while a newer deployment is still pending")
+	}
+}
+
+func TestHandleDeployResult_ReturnsTrackedStatus(t *testing.T) {
+	setupDeployTestEnv(t)
+	app := seedDeployApp(t, models.Syncing)
+	nop := zerolog.Nop()
+
+	// Unowned agent returns false.
+	if handled := handleDeployResult(t.Context(), "other-agent", &messages.DeployResult{
+		RequestId:     "req-unknown",
+		ApplicationId: app.Id,
+		Success:       true,
+	}, &nop); handled {
+		t.Error("expected foreign agent result to return false")
+	}
+
+	// Unknown request with no pending deployment or running event returns false.
+	expectAsyncNotification(t)
+	if handled := handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
+		RequestId:     "req-untracked",
+		ApplicationId: app.Id,
+		Success:       true,
+	}, &nop); handled {
+		t.Error("expected untracked DeployResult to return false")
+	}
+
+	// Tracked pending deployment returns true.
+	if _, err := deployments.Start(t.Context(), &app, "services: {}\n", "req-tracked"); err != nil {
+		t.Fatalf("start deployment: %v", err)
+	}
+	expectAsyncNotification(t)
+	if handled := handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
+		RequestId:     "req-tracked",
+		ApplicationId: app.Id,
+		Success:       true,
+	}, &nop); !handled {
+		t.Error("expected tracked DeployResult to return true")
+	}
+}

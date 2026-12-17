@@ -28,8 +28,8 @@ func handleRollbackResult(ctx context.Context, agentID string, app *models.Appli
 		// What runs after a failed rollback is unknown.
 		if _, err := gorm.G[models.Application](db.DB).
 			Where("id = ? AND agent_id = ?", app.Id, agentID).
-			Select("SyncStatus", "LastSyncError", "CurrentDeploymentId").
-			Updates(ctx, models.Application{SyncStatus: models.OutOfSync, LastSyncError: &lastSyncError}); err != nil {
+			Select("SyncStatus", "LastSyncError", "CurrentDeploymentId", "CatchUpPending").
+			Updates(ctx, models.Application{SyncStatus: models.OutOfSync, LastSyncError: &lastSyncError, CatchUpPending: false}); err != nil {
 			log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to update application after failed rollback")
 		}
 		sse.PublishUpdate(sse.TopicApplications.For(app.Id))
@@ -49,7 +49,7 @@ func handleRollbackResult(ctx context.Context, agentID string, app *models.Appli
 		RolledBackReason:    app.LastSyncError,
 		AutoSyncPaused:      app.RollbackPauseAutoSync,
 	}
-	columns := []any{"CurrentDeploymentId", "RolledBackAt", "RolledBackCommit", "RolledBackReason", "AutoSyncPaused"}
+	columns := []any{"CurrentDeploymentId", "RolledBackAt", "RolledBackCommit", "RolledBackReason", "AutoSyncPaused", "CatchUpPending"}
 	// A user rolled back on purpose, which auto-sync must not undo. An
 	// automatic rollback keeps the error of the failed deployment as its reason.
 	if event.Source == models.ApplicationEventSourceManual {

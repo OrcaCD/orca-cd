@@ -814,6 +814,28 @@ func TestRunMigrations_AuditLogsTargetName(t *testing.T) {
 	}
 }
 
+func TestRunMigrations_ApplicationCatchUpPending(t *testing.T) {
+	gormDB := openTestDB(t)
+	if err := runMigrations(gormDB); err != nil {
+		t.Fatalf("runMigrations() error: %v", err)
+	}
+	sqlDB, err := gormDB.DB()
+	if err != nil {
+		t.Fatalf("failed to get sql.DB: %v", err)
+	}
+
+	if !columnNames(t, sqlDB, "applications")["catch_up_pending"] {
+		t.Fatal("applications table missing column \"catch_up_pending\"")
+	}
+
+	if err := newTestMigrator(t, sqlDB).Migrate(64); err != nil {
+		t.Fatalf("failed to migrate down to version 64: %v", err)
+	}
+	if columnNames(t, sqlDB, "applications")["catch_up_pending"] {
+		t.Error("expected catch_up_pending to be dropped")
+	}
+}
+
 func TestRunMigrations_AgentAndRepositoryNotificationsDown(t *testing.T) {
 	gormDB := openTestDB(t)
 	sqlDB, err := gormDB.DB()

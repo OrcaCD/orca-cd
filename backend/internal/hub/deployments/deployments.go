@@ -21,10 +21,33 @@ import (
 // application as rollback targets.
 const MaxPerApplication = 10
 
+// ErrStaleSnapshot is returned by StartIfCurrent when the application's target
+// agent, catch-up state, or desired revision changed since the caller loaded it.
+var ErrStaleSnapshot = errors.New("application revision changed before deployment started")
+
 // Start records a deployment of composeFile at the application's commit that
 // is about to be dispatched with requestID. Pending deployments of earlier
 // requests are dropped: their result is either lost or superseded.
 func Start(ctx context.Context, app *models.Application, composeFile, requestID string) (*models.ApplicationDeployment, error) {
+	return start(ctx, app, composeFile, requestID, false)
+}
+
+// StartIfCurrent records a pending deployment only if app still matches the
+// database's current target agent, pending catch-up flag, and desired revision.
+func StartIfCurrent(ctx context.Context, app *models.Application, composeFile, requestID string) (*models.ApplicationDeployment, error) {
+	return start(ctx, app, composeFile, requestID, true)
+}
+
+func start(ctx context.Context, app *models.Application, composeFile, requestID string, verifyCurrent bool) (*models.ApplicationDeployment, error) {
+	if verifyCurrent {
+		ok, err := isCurrentSnapshot(ctx, db.DB, app, composeFile)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrStaleSnapshot
+		}
+	}
 	if err := Supersede(ctx, app.Id); err != nil {
 		return nil, err
 	}
@@ -40,6 +63,15 @@ func Start(ctx context.Context, app *models.Application, composeFile, requestID 
 		Images:          []models.DeployedImage{},
 	}
 	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if verifyCurrent {
+			ok, err := isCurrentSnapshot(ctx, tx, app, composeFile)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return ErrStaleSnapshot
+			}
+		}
 		if _, err := deleteDeployments(ctx, tx, pendingIDs(tx).Where("application_id = ?", app.Id)); err != nil {
 			return err
 		}
@@ -57,6 +89,25 @@ func Start(ctx context.Context, app *models.Application, composeFile, requestID 
 		return nil, err
 	}
 	return &deployment, nil
+}
+
+func isCurrentSnapshot(ctx context.Context, conn *gorm.DB, app *models.Application, composeFile string) (bool, error) {
+	current, err := gorm.G[models.Application](conn).
+		Select("id", "agent_id", "commit", "compose_file", "additional_files", "pending_files_revision", "catch_up_pending").
+		Where("id = ?", app.Id).
+		First(ctx)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return current.AgentId == app.AgentId &&
+		current.CatchUpPending &&
+		current.Commit == app.Commit &&
+		current.ComposeFile.String() == composeFile &&
+		current.AdditionalFiles == app.AdditionalFiles &&
+		current.PendingFilesRevision == app.PendingFilesRevision, nil
 }
 
 // Succeed marks the deployment dispatched with requestID as running on the
@@ -398,6 +449,24 @@ func discard(ctx context.Context, applicationID, requestID, failedAgentID string
 	return &pending, nil
 }
 
+// HasPending reports whether applicationID currently has a pending deployment
+// awaiting a result from its agent.
+func HasPending(ctx context.Context, applicationID string) (bool, error) {
+	count, err := gorm.G[models.ApplicationDeployment](db.DB).
+		Where("application_id = ? AND status = ?", applicationID, models.DeploymentPending).
+		Count(ctx, "*")
+	return count > 0, err
+}
+
+// DiscardPendingForApplication drops pending deployments of one application,
+// e.g. when a manual rollback supersedes an in-flight forward deployment.
+func DiscardPendingForApplication(ctx context.Context, applicationID string) error {
+	return db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		_, err := deleteDeployments(ctx, tx, pendingIDs(tx).Where("application_id = ?", applicationID))
+		return err
+	})
+}
+
 // DiscardPendingForAgent drops the pending deployments of an agent's
 // applications. Their results can't arrive anymore once the agent disconnected.
 func DiscardPendingForAgent(ctx context.Context, agentID string) error {
@@ -415,6 +484,97 @@ func DiscardAllPending(ctx context.Context) error {
 		_, err := deleteDeployments(ctx, tx, pendingIDs(tx))
 		return err
 	})
+}
+
+// InterruptPendingForAgent marks applications with an in-flight deployment on
+// agentID for automatic catch-up, defers their linked running events with
+// message, and discards all pending deployments for that agent. It returns the
+// IDs of applications marked for catch-up.
+func InterruptPendingForAgent(ctx context.Context, agentID, message string) ([]string, error) {
+	return interruptPending(ctx, agentID, message)
+}
+
+// InterruptAllPending marks applications with an in-flight deployment across
+// all agents for automatic catch-up, defers their linked running events with
+// message, and discards all pending deployments. Used at hub startup.
+func InterruptAllPending(ctx context.Context, message string) ([]string, error) {
+	return interruptPending(ctx, "", message)
+}
+
+func interruptPending(ctx context.Context, agentID, message string) ([]string, error) {
+	var deferredAppIDs []string
+	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		pendingQuery := gorm.G[models.ApplicationDeployment](tx).
+			Select("id", "application_id").
+			Where("status = ?", models.DeploymentPending)
+		if agentID != "" {
+			agentApplications := gorm.G[models.Application](tx).Select("id").Where("agent_id = ?", agentID)
+			pendingQuery = pendingQuery.Where("application_id IN (?)", agentApplications)
+		}
+		pending, err := pendingQuery.Find(ctx)
+		if err != nil {
+			return err
+		}
+		if len(pending) == 0 {
+			return nil
+		}
+
+		// Every pending deployment row represents an intentional forward
+		// deployment (rollbacks discard pending rows before dispatching), so
+		// all interrupted pending deployments are queued for catch-up.
+		deferredAppIDs = make([]string, 0, len(pending))
+		deploymentIDs := make([]string, 0, len(pending))
+		for i := range pending {
+			deploymentIDs = append(deploymentIDs, pending[i].Id)
+			if !slices.Contains(deferredAppIDs, pending[i].ApplicationId) {
+				deferredAppIDs = append(deferredAppIDs, pending[i].ApplicationId)
+			}
+		}
+
+		cleared := ""
+		if _, err := gorm.G[models.Application](tx).
+			Where("id IN ?", deferredAppIDs).
+			Select("CatchUpPending", "LastSyncError").
+			Updates(ctx, models.Application{CatchUpPending: true, LastSyncError: &cleared}); err != nil {
+			return err
+		}
+
+		now := time.Now()
+		var errPtr *string
+		if message != "" {
+			errPtr = &message
+		}
+		if _, err := gorm.G[models.ApplicationEvent](tx).
+			Where(
+				"deployment_id IN ? AND status = ? AND type IN ?",
+				deploymentIDs,
+				models.ApplicationEventRunning,
+				[]models.ApplicationEventType{models.ApplicationEventDeployment, models.ApplicationEventCommitSync},
+			).
+			Select("Status", "ErrorMessage", "CompletedAt").
+			Updates(ctx, models.ApplicationEvent{
+				Status:       models.ApplicationEventDeferred,
+				ErrorMessage: errPtr,
+				CompletedAt:  &now,
+			}); err != nil {
+			return err
+		}
+
+		ids := pendingIDs(tx)
+		if agentID != "" {
+			agentApplications := gorm.G[models.Application](tx).Select("id").Where("agent_id = ?", agentID)
+			ids = ids.Where("application_id IN (?)", agentApplications)
+		}
+		_, err = deleteDeployments(ctx, tx, ids)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, appID := range deferredAppIDs {
+		publishUpdate(appID)
+	}
+	return deferredAppIDs, nil
 }
 
 // ImageRetention returns which old images the agent keeps for a rollback and
