@@ -497,7 +497,6 @@ func TestStartIfCurrent_RejectsStaleSnapshot(t *testing.T) {
 		t.Fatalf("expected no deployment recorded for stale snapshot, got %v", got)
 	}
 
-	// Reloading the fresh snapshot succeeds.
 	fresh := loadApp(t, app.Id)
 	if _, err := StartIfCurrent(t.Context(), &fresh, fresh.ComposeFile.String(), "req-fresh"); err != nil {
 		t.Fatalf("StartIfCurrent(fresh) error = %v", err)

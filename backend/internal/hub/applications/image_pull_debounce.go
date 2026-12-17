@@ -46,7 +46,6 @@ func (p *pendingImagePull) covers(image string) bool {
 	return p.unrestricted || (image != "" && slices.Contains(p.images, image))
 }
 
-// add merges a trigger into the pull.
 func (p *pendingImagePull) add(source models.ApplicationEventSource, image string) {
 	p.source = source
 	p.unrestricted = p.unrestricted || image == ""

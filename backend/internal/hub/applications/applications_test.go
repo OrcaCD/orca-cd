@@ -140,8 +140,6 @@ func seedApp(t *testing.T, repoId, agentId, composeFile string) models.Applicati
 	return app
 }
 
-// --- GetMatchingApplications ---
-
 func TestGetMatchingApplications_ReturnsMatchingApps(t *testing.T) {
 	setupTestDB(t)
 	repo := seedRepo(t)
@@ -223,11 +221,7 @@ func TestGetMatchingApplications_ReturnsMultiple(t *testing.T) {
 	}
 }
 
-// --- processSyncJob ---
-
 // Compose unchanged: processSyncJob records the new commit without redeploying.
-// Deploy-result status transitions (Synced/OutOfSync) now live in the
-// application_deployer package and are tested there.
 func TestProcessSyncJob_NoComposeChange_UpdatesCommit(t *testing.T) {
 	setupTestDB(t)
 	repo := seedRepo(t)
@@ -384,8 +378,6 @@ func TestProcessSyncJob_ComposeChanged_PersistsComposeAndCommit(t *testing.T) {
 		t.Errorf("expected CommitMessage %q, got %q", "new commit", updated.CommitMessage)
 	}
 }
-
-// --- Queue ---
 
 func TestNewQueue_HasCorrectProperties(t *testing.T) {
 	nop := zerolog.Nop()
