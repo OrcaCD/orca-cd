@@ -12,7 +12,6 @@ func TestSetClaims_And_GetClaims(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 
-	// Test GetClaims when no claims are set
 	claims, exists := GetClaims(c)
 	if exists {
 		t.Error("expected exists=false when no claims set")
@@ -21,13 +20,11 @@ func TestSetClaims_And_GetClaims(t *testing.T) {
 		t.Error("expected claims=nil when no claims set")
 	}
 
-	// Set claims
 	testClaims := &UserClaims{
 		Subject: "user-123",
 	}
 	SetClaims(c, testClaims)
 
-	// Get claims
 	retrievedClaims, exists := GetClaims(c)
 	if !exists {
 		t.Error("expected exists=true after setting claims")
@@ -44,10 +41,8 @@ func TestSetClaims_And_GetClaims_InvalidType(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 
-	// Manually set non-UserClaims value in the context
 	c.Set(claimsContextKey, "invalid-value")
 
-	// GetClaims should return false when the value is not a *UserClaims
 	claims, exists := GetClaims(c)
 	if exists {
 		t.Error("expected exists=false when context has wrong type")

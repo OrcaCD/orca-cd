@@ -33,7 +33,6 @@ func TimeoutMiddleware(timeout time.Duration) gin.HandlerFunc {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 		defer cancel()
 
-		// Replace the request with one that carries the new context.
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
