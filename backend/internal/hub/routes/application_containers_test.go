@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/auth"
+	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/middleware"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/rbac"
@@ -99,6 +100,10 @@ func containerRequest(t *testing.T, handler gin.HandlerFunc, appID, containerID 
 
 func TestListApplicationContainersHandler_Success(t *testing.T) {
 	app := setupContainerTest(t)
+	// Container monitoring must work without decrypting deployment files.
+	if err := db.DB.Exec("UPDATE applications SET additional_files = X'01' WHERE id = ?", app.Id).Error; err != nil {
+		t.Fatal(err)
+	}
 	agent := withContainerAgent(t, app.AgentId, monitoringCapabilities, &messages.ContainerListResult{
 		Success: true,
 		Containers: []*messages.ContainerInfo{{

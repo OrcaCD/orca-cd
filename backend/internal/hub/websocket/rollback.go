@@ -95,13 +95,23 @@ func clearRollbackState(ctx context.Context, agentID string, app *models.Applica
 // SendAgentSettings pushes the settings of the agent's applications again,
 // e.g. after a rollback paused image polling or x-orcacd changed them.
 func SendAgentSettings(ctx context.Context, agentID string, log *zerolog.Logger) {
-	if DefaultHub == nil {
+	if DefaultHub != nil {
+		DefaultHub.refreshAgentSettings(ctx, agentID, log)
+	}
+}
+
+func (h *Hub) refreshAgentSettings(ctx context.Context, agentID string, log *zerolog.Logger) {
+	if _, connected := h.GetClient(agentID); !connected {
 		return
 	}
-	apps, err := gorm.G[models.Application](db.DB).Where("agent_id = ?", agentID).Find(ctx)
+	apps, err := gorm.G[models.Application](db.DB).
+		Select("id", "name", "image_poll_enabled", "image_poll_interval_seconds", "rolled_back_at",
+			"delete_old_images", "rollback_enabled", "current_deployment_id", "minimum_release_age_seconds",
+			"release_age_allowed_registries", "release_age_service_overrides", "release_age_exempt_services").
+		Where("agent_id = ?", agentID).Find(ctx)
 	if err != nil {
 		log.Error().Err(err).Str("agent_id", agentID).Msg("failed to load applications for agent settings")
 		return
 	}
-	DefaultHub.SendAgentSettings(ctx, agentID, apps)
+	h.SendAgentSettings(ctx, agentID, apps)
 }

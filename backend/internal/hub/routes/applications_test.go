@@ -283,6 +283,35 @@ func TestListApplicationsHandler_ReturnsSummaryFields(t *testing.T) {
 	}
 }
 
+func TestDashboardSkipsDeploymentFiles(t *testing.T) {
+	app := setupApplicationEventsRouteTest(t)
+	seedActivityEvent(t, app.Id, models.ApplicationEventSucceeded, time.Now())
+	// Any attempt to scan the deployment files will fail decryption.
+	if err := db.DB.Exec(`UPDATE applications SET compose_file = '!', previous_compose_file = '!',
+		additional_files = X'01', catch_up_pending = true WHERE id = ?`, app.Id).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	c, w := makeAuthContext(t, "user-1")
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/applications", nil)
+	ListApplicationsHandler(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("unexpected application list: %d %s", w.Code, w.Body.String())
+	}
+	var apps []applicationListResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &apps); err != nil {
+		t.Fatal(err)
+	}
+	if len(apps) != 1 || apps[0].Id != app.Id || !apps[0].CatchUpPending || apps[0].AgentStatus != "online" {
+		t.Fatalf("unexpected summaries: %+v", apps)
+	}
+
+	w, activity := invokeApplicationActivityHandler(t, "")
+	if w.Code != http.StatusOK || len(activity.RecentDeployments) != 1 || activity.RecentDeployments[0].ApplicationId != app.Id {
+		t.Fatalf("unexpected activity: %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestListApplicationsHandler_IncludesLastSyncError(t *testing.T) {
 	setupTestDBWithApplications(t)
 
@@ -329,6 +358,10 @@ func TestGetApplicationHandler_ReturnsAllFields(t *testing.T) {
 	repo := seedTestRepository(t, "https://github.com/owner/repo-detail")
 	agent := seedTestAgent(t, "agent-detail")
 	app := seedTestApplication(t, repo.Id, agent.Id, "Payments API")
+	// Details include the file paths and Compose text, but never the file contents.
+	if err := db.DB.Exec(`UPDATE applications SET additional_file_paths = '["config"]', additional_files = X'01' WHERE id = ?`, app.Id).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	c, w := makeAuthContext(t, "user-1")
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/applications/"+app.Id, nil)
@@ -350,6 +383,9 @@ func TestGetApplicationHandler_ReturnsAllFields(t *testing.T) {
 	}
 	if body.Name != "Payments API" {
 		t.Errorf("expected name %q, got %q", "Payments API", body.Name)
+	}
+	if len(body.AdditionalFilePaths) != 1 || body.AdditionalFilePaths[0] != "config" || body.ComposeFile != app.ComposeFile.String() {
+		t.Errorf("unexpected file paths or Compose text for %s", app.Id)
 	}
 	if body.RepositoryId != repo.Id {
 		t.Errorf("expected repositoryId %q, got %q", repo.Id, body.RepositoryId)
@@ -1956,17 +1992,57 @@ func TestGetApplicationHandler_WebhookEnabled_IncludesUrl(t *testing.T) {
 
 func TestSendAgentSettings_WithHub(t *testing.T) {
 	setupTestDBWithApplications(t)
+	repo := seedTestRepository(t, "https://github.com/owner/settings")
+	agent := seedTestAgent(t, "settings")
+	app := seedTestApplication(t, repo.Id, agent.Id, "polling")
+	current := seedRouteDeployment(t, app.Id, models.DeploymentSucceeded)
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).Updates(t.Context(), models.Application{
+		ImagePollEnabled: true, ImagePollIntervalSeconds: 240, DeleteOldImages: true,
+		RollbackEnabled: true, CurrentDeploymentId: &current.Id, MinimumReleaseAgeSeconds: new(int64(3600)),
+		ReleaseAgeAllowedRegistries: []string{"registry.local"}, ReleaseAgeServiceOverrides: map[string]int64{"web": 60},
+		ReleaseAgeExemptServices: []string{"web"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DB.Exec("UPDATE applications SET additional_files = X'01' WHERE id = ?", app.Id).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	log := zerolog.Nop()
 	websocket.DefaultHub = websocket.NewHub(&log)
-	t.Cleanup(func() { websocket.DefaultHub = nil })
+	t.Cleanup(func() {
+		websocket.DefaultHub.Shutdown()
+		websocket.DefaultHub = nil
+	})
+	client, err := websocket.DefaultHub.Register(agent.Id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	c, _ := makeAuthContext(t, "user-1")
 	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 
-	// Agent is not connected — Send returns false, but the query+SendAgentSettings call
-	// path is covered. Must not panic.
 	sendAgentSettings(c, "nonexistent-agent-id")
+	sendAgentSettings(c, agent.Id)
+	select {
+	case msg := <-client.Send:
+		settings := msg.GetAgentSettings().GetImagePollSettings()
+		if len(settings) != 1 {
+			t.Fatalf("expected one application, got %v", settings)
+		}
+		got := settings[0]
+		if got.ApplicationId != app.Id || got.ApplicationName != "polling" || !got.Enabled ||
+			got.IntervalSeconds != 240 || !got.DeleteOldImages || len(got.GetImageRetention().GetKeepImageIds()) != 1 {
+			t.Errorf("unexpected poll settings: %v", got)
+		}
+		age := got.GetReleaseAge()
+		if age.GetMinimumSeconds() != 3600 || age.GetServiceMinimumSeconds()["web"] != 60 ||
+			len(age.GetAllowedRegistries()) != 1 || len(age.GetEnforcedExemptServices()) != 1 {
+			t.Errorf("unexpected release age: %v", age)
+		}
+	default:
+		t.Fatal("expected agent settings")
+	}
 }
 
 func TestUpdateApplicationHandler_ResetsWarningsOnlyWhenComposeFileChanges(t *testing.T) {

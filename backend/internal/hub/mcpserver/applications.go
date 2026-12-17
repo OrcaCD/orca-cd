@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/applications"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
@@ -81,20 +82,15 @@ type applicationDetails struct {
 }
 
 func (c *caller) listApplications(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, listApplicationsOutput, error) {
-	applications, err := gorm.G[models.Application](db.DB).
-		Scopes(c.perms.Scope(models.ResourceApplication, models.ActionRead, "id")).
-		Preload("Repository", nil).
-		Preload("Agent", nil).
-		Order("created_at ASC").
-		Find(ctx)
+	apps, err := applications.ListSummaries(ctx, c.perms)
 	if err != nil {
 		Log.Error().Err(err).Msg("failed to list applications")
 		return nil, listApplicationsOutput{}, errInternal
 	}
 
-	output := listApplicationsOutput{Applications: make([]applicationSummary, 0, len(applications))}
-	for i := range applications {
-		output.Applications = append(output.Applications, toApplicationSummary(&applications[i]))
+	output := listApplicationsOutput{Applications: make([]applicationSummary, 0, len(apps))}
+	for i := range apps {
+		output.Applications = append(output.Applications, toApplicationSummary(&apps[i]))
 	}
 	return nil, output, nil
 }
@@ -145,11 +141,14 @@ func (c *caller) loadApplication(ctx context.Context, id string, action models.P
 		return nil, errApplicationNotFound
 	}
 
-	application, err := gorm.G[models.Application](db.DB).
+	query := gorm.G[models.Application](db.DB).
 		Preload("Repository", nil).
 		Preload("Agent", nil).
-		Where("id = ?", id).
-		First(ctx)
+		Where("id = ?", id)
+	if action == models.ActionRead {
+		query = query.Omit("additional_files", "previous_compose_file")
+	}
+	application, err := query.First(ctx)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errApplicationNotFound
