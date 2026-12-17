@@ -312,7 +312,6 @@ export function updateServiceReleaseAge(
 	);
 }
 
-// updateServiceAutoUpdate turns the automatic image updates of one compose service on or off.
 export function updateServiceAutoUpdate(
 	id: string,
 	service: string,

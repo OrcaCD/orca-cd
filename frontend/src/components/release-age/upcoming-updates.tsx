@@ -38,9 +38,6 @@ import {
 } from "@/lib/release-age";
 import { cn } from "@/lib/utils";
 
-// UpcomingUpdates lists the update state of every service image. The automatic
-// updates of each service can be turned off here, and its minimum release age
-// raised above the global one.
 export function UpcomingUpdates({
 	application,
 	onUpdated,

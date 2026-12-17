@@ -4,8 +4,6 @@ import { toast } from "@/components/ui/toast";
 import { updateServiceAutoUpdate, type Application } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 
-// ServiceAutoUpdateSwitch turns the automatic image updates of a compose service
-// on or off. A service without them keeps its image until a pull names it.
 export function ServiceAutoUpdateSwitch({
 	applicationId,
 	service,
