@@ -1,150 +1,49 @@
-# Agents.md
+# AGENTS.md
 
-This file provides guidance to AI Agents when working with code in this repository.
+OrcaCD is **GitOps for Docker Compose**: a self-hosted alternative for people who would never run Kubernetes, so it is not trying to be ArgoCD or Flux. Weigh every design choice by developer experience and simple installation, without giving up a secure, robust architecture.
 
-## What is OrcaCD
+Two Go binaries:
 
-OrcaCD is a **GitOps for Docker** platform. It consists of two Go binaries:
+- **Hub**: the control plane. It runs the Gin REST API and SQLite, and in production it embeds the React SPA (`hub.Dockerfile` builds Node, then Go).
+- **Agent**: runs on each Docker host and executes deployments for the hub.
 
-- **Hub** — the control plane: REST API (Gin), SQLite persistence, serves the React SPA in production
-- **Agent** — a lightweight service that connects to the Hub and executes deployments
-
-The goal of OrcaCD is to be a simple, self-hosted GitOps solution for Docker Compose users. It is **not** trying to replace Kubernetes-based tools like ArgoCD or Flux. The focus should be on a great developer experience, simple installation and usage, but with a secure and robust architecture.
-
-## Prerequisites
-
-Backend: Go 1.27+, golangci-lint v2.14+, `just`, `buf`, `protoc-gen-go`, `gotestsum`. Optional: `air` for live reload.
-Frontend: Node.js 26.x, pnpm 12+.
-
-The Justfile loads `backend/.env` (copy from `backend/.env.dev.example`).
+```
+Frontend (React SPA) ──HTTP /api/v1 + SSE──► Hub :8080 ◄──WebSocket (encrypted protobuf)──► Agent
+```
 
 ## Commands
 
-All backend commands are run from `backend/`. All frontend commands from `frontend/`.
+Run backend commands from `backend/` (`just --list` shows the recipes) and frontend or e2e commands from `frontend/` or `e2e/` (see their `package.json` scripts, invoked as `node --run <script>`). Things the recipes don't tell you:
 
-### Backend
+- The Justfile loads `backend/.env`. Create it from `backend/.env.dev.example`.
+- Go tests need CGO, because of SQLite and the race detector. Copy the tags from `just test` when you narrow a run:
+  ```sh
+  CGO_ENABLED=1 go test -tags=nomsgpack -race -run TestName ./internal/hub/routes/
+  ```
+- After editing `backend/internal/proto/messages.proto`, run `just proto` to regenerate `messages.pb.go`.
+- Frontend lint is type-aware oxlint, and warnings fail it. Formatting is oxfmt (`node --run format`), not Prettier.
+- After touching messages, run `node --run translations:check`.
+- E2E (`e2e/`, Playwright): `pnpm test` builds the hub from `e2e/docker-compose.e2e.yml` on :8090. Git providers are mocked by `e2e/mock/gitea/` and notification targets by `e2e/mock/receiver/`. The agent and application tests start the agent container themselves, so they need the Docker socket.
+- Full dev stack: `just dev-all` runs hub, agent, frontend and the Gitea mock, and Vite proxies `/api` to the hub on :8080. `docker compose -f docker-compose.dev.yml up --build` runs the same stack in containers.
 
-```sh
-just build          # proto + build hub and agent binaries → bin/
-just build-hub      # build hub only
-just build-agent    # build agent only
-just run            # run hub and agent in parallel (live reload via air when installed, else go run)
-just run-hub        # run hub (pass a subcommand: just run-hub help)
-just run-agent      # run agent
-just lint           # golangci-lint + go mod verify + buf lint
-just fmt            # golangci-lint fmt + buf format
-just test           # all tests with race detection (gotestsum, -failfast)
-just test-coverage  # tests + HTML coverage report
-just proto          # regenerate internal/proto/messages.pb.go from messages.proto
-```
+## Codebase map
 
-Tests require `CGO_ENABLED=1` (SQLite, race detector). Running a single package or test:
+- `backend/internal/hub/handlers.go`: `RegisterRoutes` defines every `/api/v1` route. Handlers live in `routes/`.
+- `backend/internal/hub/{repositories,applications}/`: Git sync, polling, image-pull webhooks and the deploy queue. `deployer/` turns application state into agent commands, and `websocket/` is the hub side of the agent connection.
+- `backend/internal/hub/{sse,applicationevents}/`: live updates pushed to the frontend.
+- `backend/internal/hub/crypto/`: AEGIS-256 encryption for sensitive DB fields.
+- `backend/internal/agent/docker/`: Compose deploys, image polling, health watching and the mount/security policy.
+- `backend/internal/proto/messages.proto`: every Hub↔Agent message. `internal/shared/wscrypto/` handles the hybrid ML-KEM-768 + X25519 handshake that keys the socket.
+- `frontend/src/routes/`: TanStack Router file routes. Authenticated pages sit under `_authenticated/`. `frontend/src/lib/` holds one API client per domain.
+- Generated, so regenerate instead of editing: `messages.pb.go`, `frontend/src/routeTree.gen.ts`, `frontend/src/lib/paraglide/`.
+- Version info is injected through ldflags into `internal/version/version.go`.
 
-```sh
-CGO_ENABLED=1 go test -v -race ./internal/hub/crypto/...
-CGO_ENABLED=1 go test -v -race -run TestName ./internal/hub/routes/
-```
+## Conventions
 
-### Frontend
-
-```sh
-pnpm i --frozen-lockfile        # install dependencies
-node --run dev                  # Vite dev server on port 3000
-node --run build                # production bundle
-node --run typecheck            # TypeScript type check
-node --run lint                 # oxlint (type-aware, warnings are errors)
-node --run format               # oxfmt
-node --run format:check         # oxfmt check only
-node --run translations:check   # verify all locales have the same message keys
-```
-
-### E2E tests (Playwright, from `e2e/`)
-
-```sh
-pnpm i --frozen-lockfile && pnpm run install:browsers
-pnpm test       # builds and starts the hub via docker-compose.e2e.yml on :8090; agent tests start the agent container themselves (needs Docker socket access)
-pnpm test:ui    # interactive mode
-node --run typecheck    # TypeScript type check
-node --run lint         # oxlint (type-aware, warnings are errors)
-node --run format       # oxfmt (format:check to only verify)
-```
-
-Git providers are mocked by `e2e/mock/gitea/` and notification targets by `e2e/mock/receiver/` (both started by Playwright next to the hub). The agent and application tests need access to the Docker socket.
-
-### Local dev (Docker)
-
-```sh
-docker compose -f docker-compose.dev.yml up --build
-```
-
-Vite proxies `/api` → Hub at `localhost:8080` during development (see `frontend/vite.config.ts`).
-
-## Architecture
-
-```
-Frontend (React SPA)
-    │  HTTP /api/v1/*  +  SSE for live updates
-    ▼
-Hub (Go, port 8080)  ◄── WebSocket (encrypted, protobuf) ──►  Agent (Go, on each Docker host)
-```
-
-### Hub (`backend/internal/hub/`)
-
-- `server.go` / `handlers.go` — Config, Gin setup, middleware wiring; `RegisterRoutes` defines every `/api/v1` route (public, rate-limited webhooks, protected)
-- `routes/` — HTTP handlers
-- `models/` + `db/` — GORM models; SQLite with numbered golang-migrate SQL files in `db/migrations/`; also backup/export/restore
-- `repositories/`, `applications/` — Git repo sync, polling, image-pull webhooks, deploy queue
-- `deployer/` — turns application state into deploy commands sent to agents
-- `websocket/` — Hub-side agent connections, worker pool, deploy/delete/status/image-poll messages
-- `sse/` + `applicationevents/` — broker pushing events to the frontend
-- `auth/`, `oidc/`, `middleware/` — JWT cookies, OIDC login, CSRF/origin/security headers
-- `crypto/` — AEGIS-256 encryption for sensitive DB fields
-- `notifications/` — outbound notifications
-
-### Agent (`backend/internal/agent/`)
-
-- `agent.go`, `websocket.go` — config and connection lifecycle to the Hub
-- `docker/` — Compose deploys, image polling, health watching, mount/policy checks
-
-### Shared (`backend/internal/shared/`, `backend/internal/proto/`)
-
-- `proto/messages.proto` — all Hub↔Agent WebSocket message types (regenerate with `just proto`)
-- `wscrypto/` — hybrid ML-KEM-768 + X25519 handshake that derives the WebSocket session key
-- `agenttoken/` — agent auth tokens
-
-### Frontend (`frontend/src/`)
-
-- `routes/` — TanStack Router file-based routes; authenticated pages under `_authenticated/`. `routeTree.gen.ts` is generated.
-- `lib/` — API clients per domain (`api.ts`, `applications.ts`, …), SSE client, auth
-- i18n uses Paraglide: messages in `frontend/messages/{en,de}.json`, compiled into `src/lib/paraglide` (generated). Add new keys to every locale.
-
-**Version info** is injected at build time via `ldflags` into `internal/version/version.go`.
-
-**Production build**: `hub.Dockerfile` is a multi-stage build (Node → Go) that embeds the compiled frontend into the Go binary. `agent.Dockerfile` builds the agent.
-
-## Key technology choices
-
-| Layer             | Choice                                             |
-| ----------------- | -------------------------------------------------- |
-| Backend framework | Gin + gorilla/websocket + protobuf (buf)           |
-| ORM / DB          | GORM + SQLite + golang-migrate                     |
-| Encryption        | AEGIS-256 via go-libaegis                          |
-| CLI               | Cobra                                              |
-| Logging           | Zerolog                                            |
-| Frontend router   | TanStack Router (file-based, `src/routes/`)        |
-| Forms             | TanStack Form + Zod validation                     |
-| UI components     | shadcn/ui (base-nova) + Base UI + Tailwind CSS 4   |
-| i18n              | Paraglide (inlang)                                 |
-| Linter/formatter  | oxlint + oxfmt (frontend), golangci-lint (backend) |
-
-## Development guidelines
-
-- Use modern language features and best practices for Go and React.
-- Write clean, maintainable code with proper error handling and logging.
-- Follow the existing code style and conventions.
-- Write tests for new features and bug fixes, aiming for good coverage.
-- Do not add useless comments, but do add comments to explain complex logic or decisions.
-- The repo uses squash merges, so commit history should be clean and focused on the feature/bug being implemented.
-- Do not try modify files in frontend/src/components/ui
-- Always try to use the Gorm Generics API for database operations
-- Schema changes need a new numbered up/down migration pair in `backend/internal/hub/db/migrations/`.
+- **Comments**: write one only for what the code cannot say, such as the _why_, an invariant, a gotcha or a security reason. Make names and structure carry the _what_. Don't add comments that narrate steps, restate the code, label sections or describe the change being made.
+- **Database**: use the GORM Generics API (`gorm.G[T](db)`). Every schema change gets a new numbered up/down pair in `backend/internal/hub/db/migrations/`. Leave existing migrations untouched.
+- **UI**: build from the shadcn/ui (base-nova) and Base UI components in `frontend/src/components/ui/`. Treat that folder as vendored: wrap or compose the components elsewhere, and never edit them.
+- **i18n**: Paraglide messages live in `frontend/messages/{en,de}.json`. Add every new key to all locales.
+- **Forms**: use TanStack Form with Zod.
+- **Tests**: every feature or bug fix ships with tests that would fail without it.
+- **PRs**: PRs are squash-merged, and titles follow Conventional Commits with a scope, e.g. `feat(hub): …` or `fix(ui): …`.
