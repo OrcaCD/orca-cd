@@ -95,48 +95,47 @@ type applicationListResponse struct {
 }
 
 type applicationResponse struct {
-	Id                       string                    `json:"id" required:"true"`
-	Icon                     string                    `json:"icon" required:"true"`
-	Name                     string                    `json:"name" required:"true"`
-	RepositoryId             string                    `json:"repositoryId" required:"true"`
-	RepositoryName           string                    `json:"repositoryName" required:"true"`
-	RepositoryUrl            string                    `json:"repositoryUrl" required:"true"`
-	RepositorySyncType       string                    `json:"repositorySyncType" required:"true"`
-	AgentId                  string                    `json:"agentId" required:"true"`
-	AgentName                string                    `json:"agentName" required:"true"`
-	AgentStatus              string                    `json:"agentStatus" required:"true" enum:"online,offline,error"`
-	SyncStatus               string                    `json:"syncStatus" required:"true"`
-	CatchUpPending           bool                      `json:"catchUpPending" required:"true" doc:"Set when the latest desired revision is waiting for an offline agent to reconnect"`
-	HealthStatus             string                    `json:"healthStatus" required:"true"`
-	Branch                   string                    `json:"branch" required:"true"`
-	Commit                   string                    `json:"commit" required:"true"`
-	CommitMessage            string                    `json:"commitMessage" required:"true"`
-	LastSyncedAt             *string                   `json:"lastSyncedAt" required:"true" nullable:"true" format:"date-time"`
-	LastSyncError            *string                   `json:"lastSyncError,omitempty"`
-	LastSyncSource           *string                   `json:"lastSyncSource,omitempty" doc:"What triggered the last sync"`
-	Path                     string                    `json:"path" required:"true"`
-	CreatedAt                string                    `json:"createdAt" required:"true" format:"date-time"`
-	UpdatedAt                string                    `json:"updatedAt" required:"true" format:"date-time"`
-	AdditionalFilePaths      []string                  `json:"additionalFilePaths" required:"true"`
-	ComposeFile              string                    `json:"composeFile" required:"true"`
-	PreviousComposeFile      string                    `json:"previousComposeFile,omitempty" doc:"The compose file before the last change of the application"`
-	ImagePollEnabled         bool                      `json:"imagePollEnabled" required:"true"`
-	ImagePollIntervalSeconds int64                     `json:"imagePollIntervalSeconds" required:"true"`
-	DeleteOldImages          bool                      `json:"deleteOldImages" required:"true"`
-	CurrentDeploymentId      *string                   `json:"currentDeploymentId" required:"true" nullable:"true"`
-	RolledBackAt             *string                   `json:"rolledBackAt" required:"true" nullable:"true" format:"date-time" doc:"Set while the application runs a deployment it was rolled back to"`
-	RolledBackCommit         *string                   `json:"rolledBackCommit" required:"true" nullable:"true"`
-	RolledBackReason         *string                   `json:"rolledBackReason" required:"true" nullable:"true"`
-	AutoSyncPaused           bool                      `json:"autoSyncPaused" required:"true" doc:"Automatic syncs are paused after a rollback until they are resumed"`
-	Rollback                 rollbackSettingsResponse  `json:"rollback" required:"true"`
-	ReleaseAge               releaseAgeSettings        `json:"releaseAge" required:"true"`
-	ImageWebhookEnabled      bool                      `json:"imageWebhookEnabled" required:"true"`
-	ImageWebhookUrl          *string                   `json:"imageWebhookUrl,omitempty"`
-	Warnings                 []composewarnings.Warning `json:"warnings" required:"true" doc:"Problems found in the compose file"`
-	ManagedSettings          []string                  `json:"managedSettings" required:"true" nullable:"false" doc:"Settings that come from x-orcacd in the compose file, by field path like rollback.enabled. They can't be changed through the API."`
-	ComposeSettingsEnabled   bool                      `json:"composeSettingsEnabled" required:"true" doc:"Whether x-orcacd in the compose file applies to the application"`
-	// ComposeSettingsDisabledByHub means x-orcacd is off for every application.
-	ComposeSettingsDisabledByHub bool `json:"composeSettingsDisabledByHub" required:"true" doc:"x-orcacd is turned off for every application by DISABLE_COMPOSE_SETTINGS on the hub"`
+	Id                           string                    `json:"id" required:"true"`
+	Icon                         string                    `json:"icon" required:"true"`
+	Name                         string                    `json:"name" required:"true"`
+	RepositoryId                 string                    `json:"repositoryId" required:"true"`
+	RepositoryName               string                    `json:"repositoryName" required:"true"`
+	RepositoryUrl                string                    `json:"repositoryUrl" required:"true"`
+	RepositorySyncType           string                    `json:"repositorySyncType" required:"true"`
+	AgentId                      string                    `json:"agentId" required:"true"`
+	AgentName                    string                    `json:"agentName" required:"true"`
+	AgentStatus                  string                    `json:"agentStatus" required:"true" enum:"online,offline,error"`
+	SyncStatus                   string                    `json:"syncStatus" required:"true"`
+	CatchUpPending               bool                      `json:"catchUpPending" required:"true" doc:"Set when the latest desired revision is waiting for an offline agent to reconnect"`
+	HealthStatus                 string                    `json:"healthStatus" required:"true"`
+	Branch                       string                    `json:"branch" required:"true"`
+	Commit                       string                    `json:"commit" required:"true"`
+	CommitMessage                string                    `json:"commitMessage" required:"true"`
+	LastSyncedAt                 *string                   `json:"lastSyncedAt" required:"true" nullable:"true" format:"date-time"`
+	LastSyncError                *string                   `json:"lastSyncError,omitempty"`
+	LastSyncSource               *string                   `json:"lastSyncSource,omitempty" doc:"What triggered the last sync"`
+	Path                         string                    `json:"path" required:"true"`
+	CreatedAt                    string                    `json:"createdAt" required:"true" format:"date-time"`
+	UpdatedAt                    string                    `json:"updatedAt" required:"true" format:"date-time"`
+	AdditionalFilePaths          []string                  `json:"additionalFilePaths" required:"true"`
+	ComposeFile                  string                    `json:"composeFile" required:"true"`
+	PreviousComposeFile          string                    `json:"previousComposeFile,omitempty" doc:"The compose file before the last change of the application"`
+	ImagePollEnabled             bool                      `json:"imagePollEnabled" required:"true"`
+	ImagePollIntervalSeconds     int64                     `json:"imagePollIntervalSeconds" required:"true"`
+	DeleteOldImages              bool                      `json:"deleteOldImages" required:"true"`
+	CurrentDeploymentId          *string                   `json:"currentDeploymentId" required:"true" nullable:"true"`
+	RolledBackAt                 *string                   `json:"rolledBackAt" required:"true" nullable:"true" format:"date-time" doc:"Set while the application runs a deployment it was rolled back to"`
+	RolledBackCommit             *string                   `json:"rolledBackCommit" required:"true" nullable:"true"`
+	RolledBackReason             *string                   `json:"rolledBackReason" required:"true" nullable:"true"`
+	AutoSyncPaused               bool                      `json:"autoSyncPaused" required:"true" doc:"Automatic syncs are paused after a rollback until they are resumed"`
+	Rollback                     rollbackSettingsResponse  `json:"rollback" required:"true"`
+	ReleaseAge                   releaseAgeSettings        `json:"releaseAge" required:"true"`
+	ImageWebhookEnabled          bool                      `json:"imageWebhookEnabled" required:"true"`
+	ImageWebhookUrl              *string                   `json:"imageWebhookUrl,omitempty"`
+	Warnings                     []composewarnings.Warning `json:"warnings" required:"true" doc:"Problems found in the compose file"`
+	ManagedSettings              []string                  `json:"managedSettings" required:"true" nullable:"false" doc:"Settings that come from x-orcacd in the compose file, by field path like rollback.enabled. They can't be changed through the API."`
+	ComposeSettingsEnabled       bool                      `json:"composeSettingsEnabled" required:"true" doc:"Whether x-orcacd in the compose file applies to the application"`
+	ComposeSettingsDisabledByHub bool                      `json:"composeSettingsDisabledByHub" required:"true" doc:"x-orcacd is turned off for every application by DISABLE_COMPOSE_SETTINGS on the hub"`
 }
 
 type rollbackSettingsResponse struct {

@@ -26,23 +26,19 @@ const applicationEventSearchCondition = "(type LIKE @search OR source LIKE @sear
 	" OR actor_name LIKE @search OR commit_hash LIKE @search OR commit_message LIKE @search OR error_message LIKE @search)"
 
 type applicationEventResponse struct {
-	Id            string  `json:"id" required:"true"`
-	CreatedAt     string  `json:"createdAt" required:"true" format:"date-time"`
-	CompletedAt   *string `json:"completedAt" required:"true" nullable:"true" format:"date-time"`
-	Type          string  `json:"type" required:"true"`
-	Source        string  `json:"source" required:"true" doc:"What triggered the event"`
-	Status        string  `json:"status" required:"true"`
-	ActorName     *string `json:"actorName" required:"true" nullable:"true" doc:"The user who triggered the event"`
-	CommitHash    *string `json:"commitHash" required:"true" nullable:"true"`
-	CommitMessage *string `json:"commitMessage" required:"true" nullable:"true"`
-	ErrorMessage  *string `json:"errorMessage" required:"true" nullable:"true"`
-	// DeploymentId is set while the deployment the event deployed or rolled
-	// back to is still recorded.
+	Id               string  `json:"id" required:"true"`
+	CreatedAt        string  `json:"createdAt" required:"true" format:"date-time"`
+	CompletedAt      *string `json:"completedAt" required:"true" nullable:"true" format:"date-time"`
+	Type             string  `json:"type" required:"true"`
+	Source           string  `json:"source" required:"true" doc:"What triggered the event"`
+	Status           string  `json:"status" required:"true"`
+	ActorName        *string `json:"actorName" required:"true" nullable:"true" doc:"The user who triggered the event"`
+	CommitHash       *string `json:"commitHash" required:"true" nullable:"true"`
+	CommitMessage    *string `json:"commitMessage" required:"true" nullable:"true"`
+	ErrorMessage     *string `json:"errorMessage" required:"true" nullable:"true"`
 	DeploymentId     *string `json:"deploymentId" required:"true" nullable:"true" doc:"The deployment the event deployed or rolled back to, while it is still recorded"`
 	DeploymentStatus *string `json:"deploymentStatus" required:"true" nullable:"true"`
-	// WaitingForAgent is set while the health of the deployment is checked
-	// but its agent is not connected to report it.
-	WaitingForAgent bool `json:"waitingForAgent,omitempty" doc:"Set while the health of the deployment is checked but its agent is not connected"`
+	WaitingForAgent  bool    `json:"waitingForAgent,omitempty" doc:"Set while the health of the deployment is checked but its agent is not connected"`
 }
 
 type applicationEventsOutput struct {

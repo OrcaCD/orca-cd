@@ -2191,7 +2191,6 @@ func TestCreateApplicationHandler_OfflineAgentDefersForCatchUp(t *testing.T) {
 		t.Errorf("initial event status = %q, want deferred", event.Status)
 	}
 
-	// Verify list endpoint exposes catchUpPending as well.
 	listC, listW := makeAuthContext(t, "user-1")
 	listC.Request = httptest.NewRequest(http.MethodGet, "/api/v1/applications", nil)
 	ListApplicationsHandler(listC)

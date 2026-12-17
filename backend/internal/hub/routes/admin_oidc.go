@@ -22,16 +22,15 @@ import (
 )
 
 type createOIDCProviderRequest struct {
-	Name                 string `json:"name" required:"true" minLength:"1" maxLength:"100"`
-	IssuerURL            string `json:"issuerUrl" required:"true" minLength:"1" format:"uri" doc:"An http(s) URL that answers OIDC discovery"`
-	ClientId             string `json:"clientId" required:"true" minLength:"1"`
-	ClientSecret         string `json:"clientSecret" required:"true" minLength:"1"`
-	Scopes               string `json:"scopes" doc:"Comma-separated scopes to request in addition to openid, email and profile"`
-	Enabled              *bool  `json:"enabled" doc:"Defaults to true"`
-	RequireVerifiedEmail *bool  `json:"requireVerifiedEmail" doc:"Whether users need a verified email. Defaults to true."`
-	AutoSignup           *bool  `json:"autoSignup" doc:"Whether unknown users get an account when they sign in. Defaults to true."`
-	// GroupsClaim enables syncing roles from groups, which is off by default.
-	GroupsClaim *string `json:"groupsClaim" maxLength:"255" doc:"The ID token claim with the groups of the user, which give roles. Empty turns it off."`
+	Name                 string  `json:"name" required:"true" minLength:"1" maxLength:"100"`
+	IssuerURL            string  `json:"issuerUrl" required:"true" minLength:"1" format:"uri" doc:"An http(s) URL that answers OIDC discovery"`
+	ClientId             string  `json:"clientId" required:"true" minLength:"1"`
+	ClientSecret         string  `json:"clientSecret" required:"true" minLength:"1"`
+	Scopes               string  `json:"scopes" doc:"Comma-separated scopes to request in addition to openid, email and profile"`
+	Enabled              *bool   `json:"enabled" doc:"Defaults to true"`
+	RequireVerifiedEmail *bool   `json:"requireVerifiedEmail" doc:"Whether users need a verified email. Defaults to true."`
+	AutoSignup           *bool   `json:"autoSignup" doc:"Whether unknown users get an account when they sign in. Defaults to true."`
+	GroupsClaim          *string `json:"groupsClaim" maxLength:"255" doc:"The ID token claim with the groups of the user, which give roles. Empty turns it off."`
 }
 
 type updateOIDCProviderRequest struct {
@@ -162,7 +161,6 @@ var AdminCreateOIDCProviderHandler = restapi.Handler(huma.Operation{
 		return nil, huma.Error400BadRequest("invalid request: name, issuerUrl, clientId, and clientSecret are required and must be valid")
 	}
 
-	// Validate issuer by attempting OIDC discovery
 	if err := validateOIDCIssuer(ctx, req.IssuerURL); err != nil {
 		return nil, huma.Error400BadRequest("failed to discover OIDC provider at the given issuer URL")
 	}
@@ -230,7 +228,6 @@ var AdminUpdateOIDCProviderHandler = restapi.Handler(huma.Operation{
 		return nil, huma.Error404NotFound("provider not found")
 	}
 
-	// Validate issuer if it changed
 	if req.IssuerURL != existing.IssuerURL {
 		if err := validateOIDCIssuer(ctx, req.IssuerURL); err != nil {
 			return nil, huma.Error400BadRequest("failed to discover OIDC provider at the given issuer URL")

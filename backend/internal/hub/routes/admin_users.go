@@ -38,18 +38,16 @@ type adminUserWithEnrollmentResponse struct {
 }
 
 type adminCreateUserRequest struct {
-	Name  string `json:"name" required:"true" minLength:"3" maxLength:"64"`
-	Email string `json:"email" required:"true"`
-	// Without roleIds, the user gets the default role
+	Name    string   `json:"name" required:"true" minLength:"3" maxLength:"64"`
+	Email   string   `json:"email" required:"true"`
 	RoleIds []string `json:"roleIds" maxItems:"100" doc:"Leave it out to give the user the built-in user role"`
 }
 
 type adminUpdateUserRequest struct {
 	// Name and email are validated by adminUserProfile, unless the profile is
 	// managed by an OIDC provider.
-	Name  string `json:"name" doc:"Required for local users, 3 to 64 characters"`
-	Email string `json:"email" doc:"Required for local users"`
-	// Without roleIds, the roles are left unchanged
+	Name          string   `json:"name" doc:"Required for local users, 3 to 64 characters"`
+	Email         string   `json:"email" doc:"Required for local users"`
 	RoleIds       []string `json:"roleIds" maxItems:"100" doc:"The roles an admin assigns. Leave it out to keep them."`
 	ResetPasskeys bool     `json:"resetPasskeys" doc:"Removes the passkeys of a local user and returns a new enrollment token"`
 }

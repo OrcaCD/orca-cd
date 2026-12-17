@@ -165,13 +165,11 @@ type oauthScopeResponse struct {
 }
 
 type oauthAuthorizationResponse struct {
-	ClientName string `json:"clientName" required:"true" doc:"The name the client registered with, which it chose itself"`
-	// ClientHost is set for clients with a Client ID Metadata Document.
-	ClientHost  string               `json:"clientHost,omitempty" doc:"The host that published the name and the redirect URIs of the client, for clients whose client ID is the URL of a metadata document"`
-	RedirectURI string               `json:"redirectUri" required:"true" doc:"Where the user returns to after answering"`
-	Scopes      []oauthScopeResponse `json:"scopes" required:"true" doc:"The scopes the client asks for"`
-	// CanAuthorize tells whether the user may create API tokens.
-	CanAuthorize bool `json:"canAuthorize" required:"true" doc:"Whether the user has the permission to create API tokens"`
+	ClientName   string               `json:"clientName" required:"true" doc:"The name the client registered with, which it chose itself"`
+	ClientHost   string               `json:"clientHost,omitempty" doc:"The host that published the name and the redirect URIs of the client, for clients whose client ID is the URL of a metadata document"`
+	RedirectURI  string               `json:"redirectUri" required:"true" doc:"Where the user returns to after answering"`
+	Scopes       []oauthScopeResponse `json:"scopes" required:"true" doc:"The scopes the client asks for"`
+	CanAuthorize bool                 `json:"canAuthorize" required:"true" doc:"Whether the user has the permission to create API tokens"`
 }
 
 // oauthAuthorizationQuery documents the authorization request (RFC 6749
@@ -405,7 +403,6 @@ func (s *oauthCodeStore) add(code string, entry *oauthAuthorizationCode) bool {
 	return true
 }
 
-// codeRedemption is the outcome of redeeming a code.
 type codeRedemption int
 
 const (

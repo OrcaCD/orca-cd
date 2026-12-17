@@ -236,7 +236,7 @@ func TestImagePullWebhookHandler_ValidToken_AgentDisconnected_Returns204(t *test
 	}
 }
 
-// Verify that the secret is compared in constant time: an empty token must not match.
+// An empty token must not match a configured secret.
 func TestImagePullWebhookHandler_EmptyToken_Rejected(t *testing.T) {
 	setupTestDBForImagePullWebhook(t)
 	app := seedAppWithWebhookSecret(t, "")
@@ -299,7 +299,6 @@ func TestGenerateImagePullWebhookHandler_CreatesSecret(t *testing.T) {
 		t.Error("expected non-empty webhook URL in response")
 	}
 
-	// Verify the secret was persisted in DB
 	updated, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(c.Request.Context())
 	if err != nil {
 		t.Fatalf("failed to reload app: %v", err)
@@ -340,7 +339,6 @@ func TestRevokeImagePullWebhookHandler_ClearsSecret(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// Verify the secret was cleared in DB
 	updated, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(c.Request.Context())
 	if err != nil {
 		t.Fatalf("failed to reload app: %v", err)
@@ -641,8 +639,6 @@ func TestImagePullWebhookHandler_GitHubPackage_NonPublishedAction_Returns204NoPu
 	}
 }
 
-// --- Harbor webhook tests ---
-
 func makeHarborWebhookRequest(appID, bearerToken, body string) (*gin.Context, *httptest.ResponseRecorder) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -866,8 +862,6 @@ func TestRevokeImagePullWebhookHandler_DBError(t *testing.T) {
 		t.Errorf("expected 500, got %d: %s", w.Code, w.Body.String())
 	}
 }
-
-// --- Docker Hub webhook tests ---
 
 func makeDockerHubWebhookRequest(appID, token, body string) (*gin.Context, *httptest.ResponseRecorder) {
 	w := httptest.NewRecorder()
