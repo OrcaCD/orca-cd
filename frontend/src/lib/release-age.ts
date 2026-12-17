@@ -32,6 +32,8 @@ export enum ImageUpdateStatus {
 	Failed = "failed",
 	// A new image found by a check that doesn't pull, which the next image pull updates to.
 	Available = "available",
+	// The automatic image updates of the service are off. The other fields still show its last check.
+	Disabled = "disabled",
 }
 
 // Where the minimum age of a service comes from, from strongest to weakest.

@@ -203,6 +203,21 @@ test.describe("signed in", () => {
 		await expect(page.getByText("Auto-sync is paused until you resume it.")).toBeVisible();
 	});
 
+	test("a service without automatic image updates still shows its new version", async ({
+		page,
+	}) => {
+		await page.goto(`/applications/${MONITORING_APP.id}/settings/image-polling`);
+		await expect(
+			page.getByRole("switch", { name: "Update the image of prometheus automatically" }),
+		).not.toBeChecked();
+		const prometheus = page.getByRole("row", { name: /prometheus/ });
+		await expect(prometheus.getByText("Auto update off")).toBeVisible();
+		await expect(prometheus.getByText("3.5.1")).toBeVisible();
+		await expect(
+			page.getByRole("switch", { name: "Update the image of grafana automatically" }),
+		).toBeChecked();
+	});
+
 	test("the healthy application has no rollback banner", async ({ page }) => {
 		await page.goto(`/applications/${WEB_APP.id}/history`);
 
@@ -239,6 +254,9 @@ test.describe("signed in", () => {
 
 		await expect(page.getByText("ghcr.io/orcacd/demo-app:1.4.2")).toBeVisible();
 		await expect(page.getByLabel("Minimum release age of web", { exact: true })).toBeDisabled();
+		await expect(
+			page.getByRole("switch", { name: "Update the image of web automatically" }),
+		).toBeChecked();
 
 		await page.goto(`/applications/${WEB_APP.id}/settings/rollback`);
 		await expect(page.getByRole("switch", { name: "Automatic rollback" })).toBeEnabled();
