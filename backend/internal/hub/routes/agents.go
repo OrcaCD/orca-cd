@@ -87,9 +87,8 @@ type createAgentRequest struct {
 }
 
 type updateAgentRequest struct {
-	Name string `json:"name" required:"true" minLength:"1" maxLength:"128"`
-	Icon string `json:"icon,omitempty" maxLength:"128" doc:"Leave it empty to keep the icon"`
-	// nil leaves the whitelist unchanged, an empty list clears it.
+	Name       string    `json:"name" required:"true" minLength:"1" maxLength:"128"`
+	Icon       string    `json:"icon,omitempty" maxLength:"128" doc:"Leave it empty to keep the icon"`
 	AllowedIPs *[]string `json:"allowedIps" doc:"Leave it out or null to keep the list, an empty list allows any IP"`
 }
 

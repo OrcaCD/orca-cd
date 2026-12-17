@@ -29,7 +29,7 @@ func sqliteDSN(readOnly bool) string {
 	q.Set("_busy_timeout", "5000") // wait up to 5 seconds if the database is locked
 
 	// https://sqlite.org/pragma.html#pragma_foreign_keys
-	q.Set("_foreign_keys", "ON") // enable foreign key constraints
+	q.Set("_foreign_keys", "ON")
 
 	// https://sqlite.org/pragma.html#pragma_journal_mode
 	q.Set("_journal_mode", "WAL") // allows concurrent reads during writes
@@ -51,7 +51,7 @@ func sqliteDSN(readOnly bool) string {
 
 	if readOnly {
 		// https://www.sqlite.org/uri.html
-		q.Set("mode", "ro") // Read-only in demo mode
+		q.Set("mode", "ro")
 
 		// https://sqlite.org/pragma.html#pragma_query_only
 		q.Set("_query_only", "1")
@@ -77,12 +77,11 @@ func configureSQLitePool(db *gorm.DB) error {
 		return err
 	}
 
-	// Allow maximum 10 concurrent connections (default is unlimited)
-	// This allows multiple readers to access the database concurrently
+	// Multiple connections let readers access the database concurrently (default is unlimited)
 	sqlDB.SetMaxOpenConns(10)
 	sqlDB.SetMaxIdleConns(10)
 
-	// Set connection max lifetime to 1 hour to close connections periodically and allow SQLite to clean up resources
+	// Recycle connections periodically so SQLite can clean up resources
 	sqlDB.SetConnMaxLifetime(time.Hour)
 
 	return nil

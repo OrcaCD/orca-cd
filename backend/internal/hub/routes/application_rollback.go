@@ -141,8 +141,6 @@ type updateRollbackSettingsRequest struct {
 	PauseAutoSync        bool  `json:"pauseAutoSync" required:"true" doc:"Pause automatic syncs after a rollback, so they don't undo it"`
 }
 
-// UpdateRollbackSettingsHandler configures the automatic rollback of an
-// application.
 var UpdateRollbackSettingsHandler = restapi.Handler(huma.Operation{
 	OperationID: "update-application-rollback-settings",
 	Method:      http.MethodPut,

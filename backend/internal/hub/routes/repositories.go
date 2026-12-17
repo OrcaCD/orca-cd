@@ -55,31 +55,30 @@ type createRepositoryRequest struct {
 }
 
 type repositoryResponse struct {
-	Id                                string   `json:"id" required:"true"`
-	Name                              string   `json:"name" required:"true" doc:"owner/name, taken from the URL"`
-	Url                               string   `json:"url" required:"true"`
-	Provider                          string   `json:"provider" required:"true"`
-	AuthMethod                        string   `json:"authMethod" required:"true"`
-	SyncType                          string   `json:"syncType" required:"true"`
-	SyncStatus                        string   `json:"syncStatus" required:"true" enum:"unknown,syncing,failed,success"`
-	LastSyncError                     *string  `json:"lastSyncError" required:"true" nullable:"true"`
-	PollingIntervalSeconds            *int64   `json:"pollingIntervalSeconds" required:"true" nullable:"true"`
-	LastSyncedAt                      *string  `json:"lastSyncedAt" required:"true" nullable:"true" format:"date-time"`
-	CreatedBy                         string   `json:"createdBy" required:"true" doc:"The ID of the user who added the repository"`
-	CreatedAt                         string   `json:"createdAt" required:"true" format:"date-time"`
-	UpdatedAt                         string   `json:"updatedAt" required:"true" format:"date-time"`
-	WebhookSecret                     *string  `json:"webhookSecret,omitempty" doc:"Only returned once, when webhook sync is turned on"`
-	WebhookUrl                        *string  `json:"webhookUrl,omitempty" doc:"Only returned together with webhookSecret"`
-	AppCount                          int      `json:"appCount" required:"true" doc:"Number of applications deployed from the repository"`
-	GitHubActionsOIDCEnabled          bool     `json:"githubActionsOIDCEnabled" required:"true"`
-	GitHubActionsOIDCAllowRepoSync    bool     `json:"githubActionsOIDCAllowRepoSync" required:"true"`
-	GitHubActionsOIDCAllowImageSync   bool     `json:"githubActionsOIDCAllowImageSync" required:"true"`
-	GitHubActionsOIDCAllowedBranches  []string `json:"githubActionsOIDCAllowedBranches" required:"true"`
-	GitHubActionsOIDCAllowedWorkflows []string `json:"githubActionsOIDCAllowedWorkflows" required:"true"`
-	CommitSigningSupported            bool     `json:"commitSigningSupported" required:"true" doc:"Whether the provider can verify commit signatures"`
-	RequireSignedCommits              bool     `json:"requireSignedCommits" required:"true"`
-	// Only set by the single repository endpoints, the list does not need the keys.
-	CommitSigningKeys []commitSigningKeyResponse `json:"commitSigningKeys,omitempty" doc:"The trusted signing keys. Not returned by the list."`
+	Id                                string                     `json:"id" required:"true"`
+	Name                              string                     `json:"name" required:"true" doc:"owner/name, taken from the URL"`
+	Url                               string                     `json:"url" required:"true"`
+	Provider                          string                     `json:"provider" required:"true"`
+	AuthMethod                        string                     `json:"authMethod" required:"true"`
+	SyncType                          string                     `json:"syncType" required:"true"`
+	SyncStatus                        string                     `json:"syncStatus" required:"true" enum:"unknown,syncing,failed,success"`
+	LastSyncError                     *string                    `json:"lastSyncError" required:"true" nullable:"true"`
+	PollingIntervalSeconds            *int64                     `json:"pollingIntervalSeconds" required:"true" nullable:"true"`
+	LastSyncedAt                      *string                    `json:"lastSyncedAt" required:"true" nullable:"true" format:"date-time"`
+	CreatedBy                         string                     `json:"createdBy" required:"true" doc:"The ID of the user who added the repository"`
+	CreatedAt                         string                     `json:"createdAt" required:"true" format:"date-time"`
+	UpdatedAt                         string                     `json:"updatedAt" required:"true" format:"date-time"`
+	WebhookSecret                     *string                    `json:"webhookSecret,omitempty" doc:"Only returned once, when webhook sync is turned on"`
+	WebhookUrl                        *string                    `json:"webhookUrl,omitempty" doc:"Only returned together with webhookSecret"`
+	AppCount                          int                        `json:"appCount" required:"true" doc:"Number of applications deployed from the repository"`
+	GitHubActionsOIDCEnabled          bool                       `json:"githubActionsOIDCEnabled" required:"true"`
+	GitHubActionsOIDCAllowRepoSync    bool                       `json:"githubActionsOIDCAllowRepoSync" required:"true"`
+	GitHubActionsOIDCAllowImageSync   bool                       `json:"githubActionsOIDCAllowImageSync" required:"true"`
+	GitHubActionsOIDCAllowedBranches  []string                   `json:"githubActionsOIDCAllowedBranches" required:"true"`
+	GitHubActionsOIDCAllowedWorkflows []string                   `json:"githubActionsOIDCAllowedWorkflows" required:"true"`
+	CommitSigningSupported            bool                       `json:"commitSigningSupported" required:"true" doc:"Whether the provider can verify commit signatures"`
+	RequireSignedCommits              bool                       `json:"requireSignedCommits" required:"true"`
+	CommitSigningKeys                 []commitSigningKeyResponse `json:"commitSigningKeys,omitempty" doc:"The trusted signing keys. Not returned by the list."`
 }
 
 type commitSigningKeyResponse struct {
@@ -335,7 +334,6 @@ var CreateRepositoryHandler = restapi.Handler(huma.Operation{
 
 	req := input.Body
 
-	// Validate syncType value
 	switch req.SyncType {
 	case models.SyncTypePolling, models.SyncTypeWebhook, models.SyncTypeManual:
 	default:
@@ -343,7 +341,6 @@ var CreateRepositoryHandler = restapi.Handler(huma.Operation{
 	}
 
 	if req.SyncType == models.SyncTypePolling && req.PollingInterval == nil {
-		// Default to 60 seconds if polling is selected but no interval is provided
 		var defaultInterval = DefaultPollingIntervalSeconds
 		req.PollingInterval = &defaultInterval
 	}

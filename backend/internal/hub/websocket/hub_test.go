@@ -286,7 +286,6 @@ func TestHub_Send_FullBuffer(t *testing.T) {
 		},
 	}
 
-	// Fill the buffer (capacity is 64)
 	for range cap(client.Send) {
 		client.Send <- msg
 	}
@@ -351,7 +350,6 @@ func TestHub_Broadcast_SkipsFullBuffer(t *testing.T) {
 		},
 	}
 
-	// Fill the buffer
 	for range cap(client.Send) {
 		client.Send <- msg
 	}
@@ -372,7 +370,6 @@ func TestHub_ConcurrentAccess(t *testing.T) {
 		},
 	}
 
-	// Concurrent registrations
 	for i := range 20 {
 		wg.Go(func() {
 			conn := newTestWSConn(t)
@@ -384,7 +381,6 @@ func TestHub_ConcurrentAccess(t *testing.T) {
 		})
 	}
 
-	// Concurrent broadcasts
 	for range 10 {
 		wg.Go(func() {
 			h.Broadcast(msg)
@@ -398,7 +394,6 @@ func TestHub_WritePump(t *testing.T) {
 	log := testLogger()
 	h := NewHub(&log)
 
-	// Set up a real WebSocket server/client pair
 	serverConn, clientConn := newWSPair(t)
 	defer clientConn.Close() //nolint:errcheck
 
@@ -416,7 +411,6 @@ func TestHub_WritePump(t *testing.T) {
 
 	client.Send <- msg
 
-	// Read on the client side
 	if err := clientConn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
 		t.Fatalf("failed to set read deadline: %v", err)
 	}
@@ -640,7 +634,6 @@ func TestClient_Close(t *testing.T) {
 
 	c.Close()
 
-	// Channel should be closed – receiving should return zero value + not ok
 	_, ok := <-c.Send
 	if ok {
 		t.Error("expected Send channel to be closed")

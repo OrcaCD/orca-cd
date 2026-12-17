@@ -166,7 +166,6 @@ func (p *Poller) recordManualSyncConflict(repo *models.Repository, origin SyncOr
 	}
 }
 
-// isDue reports whether a polling repository should be synced right now.
 func isDue(repo *models.Repository, now time.Time) bool {
 	if repo.PollingInterval == nil {
 		return false

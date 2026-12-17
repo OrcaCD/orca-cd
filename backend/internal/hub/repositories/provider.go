@@ -15,17 +15,12 @@ import (
 type Provider interface {
 	// Validates and parses the repository URL, returning the owner and repo name if valid.
 	ParseURL(url string) (string, string, error)
-	// Returns the list of supported authentication methods for this provider.
 	SupportedAuthMethods() []models.RepositoryAuthMethod
-	// Tests the connection to the repository using the provided credentials.
 	TestConnection(ctx context.Context, repo *models.Repository) error
-	// Lists available branches for the repository.
 	ListBranches(ctx context.Context, repo *models.Repository) ([]string, error)
-	// Lists repository tree entries for a branch.
 	ListTree(ctx context.Context, repo *models.Repository, branch string) ([]TreeEntry, error)
 	// Returns the file bytes at the given ref in a string that may contain invalid UTF-8.
 	GetFileContent(ctx context.Context, repo *models.Repository, ref string, path string) (string, error)
-	// Returns latest commit metadata for the given branch.
 	GetLatestCommit(ctx context.Context, repo *models.Repository, branch string) (CommitInfo, error)
 }
 

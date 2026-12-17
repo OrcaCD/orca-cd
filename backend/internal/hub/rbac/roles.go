@@ -26,7 +26,6 @@ func AssignBuiltInRole(ctx context.Context, tx *gorm.DB, userID string, builtIn 
 	})
 }
 
-// adminUserIDs selects the users that have the admin role.
 func adminUserIDs(tx *gorm.DB) *gorm.DB {
 	return tx.Model(&models.UserRole{}).
 		Select("user_roles.user_id").
@@ -34,7 +33,6 @@ func adminUserIDs(tx *gorm.DB) *gorm.DB {
 		Where("roles.built_in = ?", models.RoleBuiltInAdmin)
 }
 
-// CountAdmins returns how many users have the admin role.
 func CountAdmins(ctx context.Context, tx *gorm.DB) (int64, error) {
 	return gorm.G[models.User](tx).Where("id IN (?)", adminUserIDs(tx.WithContext(ctx))).Count(ctx, "*")
 }

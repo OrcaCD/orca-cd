@@ -244,7 +244,6 @@ func TestAdminUpdateOIDCProviderHandler_InvalidRequest(t *testing.T) {
 	router := gin.New()
 	router.PUT("/api/v1/admin/oidc-providers/:id", AdminUpdateOIDCProviderHandler)
 
-	// Missing required fields
 	reqBody, _ := json.Marshal(map[string]any{"name": "Updated"})
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/oidc-providers/"+p.Id, bytes.NewReader(reqBody))
@@ -326,7 +325,6 @@ func TestAdminDeleteOIDCProviderHandler_Success(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// Verify it's actually deleted
 	_, err := gorm.G[models.OIDCProvider](db.DB).Where("id = ?", p.Id).First(t.Context())
 	if err == nil {
 		t.Error("expected provider to be deleted from DB")
@@ -442,7 +440,6 @@ func TestAdminCreateOIDCProviderHandler_Success(t *testing.T) {
 		)
 	}
 
-	// Verify the secret was encrypted in DB (not stored as plaintext)
 	provider, err := gorm.G[models.OIDCProvider](db.DB).Where("id = ?", body.Id).First(t.Context())
 	if err != nil {
 		t.Fatalf("failed to find provider: %v", err)
@@ -601,7 +598,6 @@ func TestAdminUpdateOIDCProviderHandler_UpdatesClientSecret(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// Verify the new secret in DB
 	updated, err := gorm.G[models.OIDCProvider](db.DB).Where("id = ?", p.Id).First(t.Context())
 	if err != nil {
 		t.Fatalf("failed to find provider: %v", err)

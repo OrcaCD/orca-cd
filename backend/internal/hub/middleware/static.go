@@ -68,7 +68,6 @@ func RegisterStatic(router *gin.Engine) error {
 			return
 		}
 
-		// Return 404 for API routes
 		if strings.HasPrefix(reqPath, "api/") {
 			c.JSON(http.StatusNotFound, gin.H{"error": "This endpoint does not exist"})
 			return
@@ -129,7 +128,6 @@ func (f *FileServerWithCaching) ServeHTTP(w http.ResponseWriter, r *http.Request
 	if ifModifiedSince != "" {
 		ifModifiedSinceTime, err := time.Parse(http.TimeFormat, ifModifiedSince)
 		if err == nil && f.lastModified.Before(ifModifiedSinceTime.Add(1*time.Second)) {
-			// The asset hasn't changed since the client's cached version
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -140,13 +138,11 @@ func (f *FileServerWithCaching) ServeHTTP(w http.ResponseWriter, r *http.Request
 		w.Header().Set("Cache-Control", defaultCacheHeader)
 	}
 
-	// Check if the asset is available pre-compressed
 	available, ok := f.preCompressedFiles[r.URL.Path]
 	if ok {
 		// Inform proxies and CDNs that the response may vary based on Accept-Encoding
 		w.Header().Add("Vary", "Accept-Encoding")
 
-		// Try to select the best encoding based on the client's Accept-Encoding header
 		ext, ce := f.selectEncoding(r, available)
 		if ext != "" {
 			ct := mime.TypeByExtension(path.Ext(r.URL.Path))

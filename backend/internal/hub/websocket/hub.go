@@ -73,7 +73,6 @@ type healthReport struct {
 	failingSince time.Time
 }
 
-// recordHealthReport remembers the health reported for the application at now.
 func (c *Client) recordHealthReport(applicationID string, health models.HealthStatus, now time.Time) {
 	report := healthReport{health: health, at: now}
 	if isFailingHealth(health) {
@@ -401,8 +400,7 @@ func (h *Hub) IsRegistered(id string) bool {
 	return ok
 }
 
-// Send sends a message to a specific client by Id.
-// Returns false if the client doesn't exist or the buffer is full.
+// Send returns false if the client doesn't exist or the buffer is full.
 func (h *Hub) Send(id string, msg *messages.ServerMessage) bool {
 	return h.send(id, msg, nil)
 }
@@ -468,7 +466,6 @@ func (h *Hub) sendToClient(id string, msg *messages.ServerMessage, canSend func(
 	}
 }
 
-// Broadcast sends a message to all connected clients.
 func (h *Hub) Broadcast(msg *messages.ServerMessage) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -525,8 +522,7 @@ func (h *Hub) SendAgentSettings(ctx context.Context, agentID string, apps []mode
 
 const writeWait = 10 * time.Second
 
-// WritePump writes outgoing messages to the WebSocket connection.
-// Must be run in a goroutine. Exits when the client's Send channel is closed.
+// WritePump must be run in a goroutine. It exits when the client's Send channel is closed.
 func (h *Hub) WritePump(c *Client, log *zerolog.Logger) {
 	defer func() {
 		// BeginDisconnect usually closed the socket already.

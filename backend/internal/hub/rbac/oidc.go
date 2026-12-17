@@ -99,7 +99,6 @@ func SyncOIDCRoles(ctx context.Context, tx *gorm.DB, userIDs []string) ([]string
 	return changed, nil
 }
 
-// adminSourcesOf returns the sources of the admin role of the users.
 func adminSourcesOf(ctx context.Context, tx *gorm.DB, userIDs []string, adminID string) (map[string][]models.UserRoleSource, error) {
 	assignments, err := gorm.G[models.UserRole](tx).Where("role_id = ? AND user_id IN ?", adminID, userIDs).Find(ctx)
 	if err != nil {
