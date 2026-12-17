@@ -33,12 +33,10 @@ export const ModeToggle = ({
 	buttonVariant = "outline",
 }: ThemeToggleButtonProps) => {
 	const handleClick = useCallback(() => {
-		// Inject animation styles for this specific transition
 		const styleId = `theme-transition-${Date.now()}`;
 		const style = document.createElement("style");
 		style.id = styleId;
 
-		// Generate animation CSS based on variant
 		let css = "";
 		const positions = {
 			center: "center",
@@ -162,7 +160,6 @@ export const ModeToggle = ({
 			style.textContent = css;
 			document.head.appendChild(style);
 
-			// Clean up animation styles after transition
 			setTimeout(() => {
 				const styleEl = document.getElementById(styleId);
 				if (styleEl) {
@@ -171,7 +168,6 @@ export const ModeToggle = ({
 			}, 3000);
 		}
 
-		// Call the onClick handler if provided
 		onClick?.();
 	}, [onClick, variant, start, url, theme]);
 
@@ -209,7 +205,6 @@ export const ModeToggle = ({
 	);
 };
 
-// Export a helper hook for using with View Transitions API
 export const useThemeTransition = () => {
 	const startTransition = useCallback((updateFn: () => void) => {
 		// The circular reveal sweeps the whole screen, so it is skipped when less motion is requested.
