@@ -47,7 +47,7 @@ func SyncRepository(ctx context.Context, repo *models.Repository, origin SyncOri
 		return
 	}
 
-	apps, err := gorm.G[models.Application](db.DB).Where("repository_id = ?", repo.Id).Find(ctx)
+	apps, err := GetAllApplicationsForRepo(ctx, repo)
 	if err != nil {
 		log.Error().Err(err).Str("repositoryId", repo.Id).Msg("failed to load applications for sync")
 		markRepositoryFailed(ctx, repo, "failed to load applications", log)
@@ -84,20 +84,31 @@ func SyncApplications(ctx context.Context, repo *models.Repository, provider rep
 			}
 			continue
 		}
-		// Polls of an already deployed commit are dropped by the queue, so they
-		// skip the extra provider request. Every commit that may be deployed is verified.
-		if origin.Source != models.ApplicationEventSourceRepositoryPolling || !allAtCommit(branchApps, hash) {
-			if repeated, err := verifySyncCommit(ctx, provider, repo, branch, hash, origin); err != nil {
-				lastErrMsg = err.Error()
-				if repeated {
-					continue
+		// Unchanged polls shouldn't consume queue slots or tell clients to
+		// refresh the application list. A pending file edit can still need a
+		// deployment at the same commit.
+		if origin.Source == models.ApplicationEventSourceRepositoryPolling {
+			pending := branchApps[:0]
+			for i := range branchApps {
+				if !pollAlreadyProcessed(&branchApps[i], hash) {
+					pending = append(pending, branchApps[i])
 				}
-				log.Warn().Err(err).Str("repositoryId", repo.Id).Str("branch", branch).Msg("rejected commit during sync")
-				for i := range branchApps {
-					recordSyncFailure(ctx, &branchApps[i], origin, hash, message, lastErrMsg, log)
-				}
+			}
+			branchApps = pending
+			if len(branchApps) == 0 {
 				continue
 			}
+		}
+		if repeated, err := verifySyncCommit(ctx, provider, repo, branch, hash, origin); err != nil {
+			lastErrMsg = err.Error()
+			if repeated {
+				continue
+			}
+			log.Warn().Err(err).Str("repositoryId", repo.Id).Str("branch", branch).Msg("rejected commit during sync")
+			for i := range branchApps {
+				recordSyncFailure(ctx, &branchApps[i], origin, hash, message, lastErrMsg, log)
+			}
+			continue
 		}
 		if DefaultQueue != nil {
 			DefaultQueue.Enqueue(repo, provider, branchApps, hash, message, origin)
@@ -161,15 +172,6 @@ func verifySyncCommit(ctx context.Context, provider repositories.Provider, repo 
 		delete(rejectedCommits.byBranch, key)
 	}
 	return false, err
-}
-
-func allAtCommit(apps []models.Application, hash string) bool {
-	for i := range apps {
-		if !pollAlreadyProcessed(&apps[i], hash) {
-			return false
-		}
-	}
-	return true
 }
 
 func markRepositorySyncing(ctx context.Context, id string, log *zerolog.Logger) {

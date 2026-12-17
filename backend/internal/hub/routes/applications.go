@@ -165,12 +165,7 @@ var ListApplicationsHandler = restapi.Handler(huma.Operation{
 		return nil, err
 	}
 
-	applications, err := gorm.G[models.Application](db.DB).
-		Scopes(perms.Scope(models.ResourceApplication, models.ActionRead, "id")).
-		Preload("Repository", nil).
-		Preload("Agent", nil).
-		Order("created_at ASC").
-		Find(ctx)
+	applications, err := hubApplications.ListSummaries(ctx, perms)
 	if err != nil {
 		return nil, internalError()
 	}
@@ -194,6 +189,7 @@ var GetApplicationHandler = restapi.Handler(huma.Operation{
 	Errors:      []int{http.StatusNotFound, http.StatusForbidden},
 }, func(ctx context.Context, input *idInput) (*applicationOutput, error) {
 	application, err := gorm.G[models.Application](db.DB).
+		Omit("additional_files").
 		Preload("Repository", nil).
 		Preload("Agent", nil).
 		Where("id = ?", input.ID).
@@ -852,18 +848,8 @@ func toApplicationResponse(app *models.Application) applicationResponse {
 	return resp
 }
 
-// sendAgentSettings fetches all applications for agentID and pushes an
-// AgentSettings message to that agent if it is currently connected.
 func sendAgentSettings(c *gin.Context, agentID string) {
-	if websocket.DefaultHub == nil {
-		return
-	}
-	ctx := c.Request.Context()
-	apps, err := gorm.G[models.Application](db.DB).Where("agent_id = ?", agentID).Find(ctx)
-	if err != nil {
-		return
-	}
-	websocket.DefaultHub.SendAgentSettings(ctx, agentID, apps)
+	websocket.SendAgentSettings(c.Request.Context(), agentID, &hubApplications.Log)
 }
 
 type applicationBundle struct {

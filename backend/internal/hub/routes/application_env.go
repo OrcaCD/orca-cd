@@ -274,7 +274,7 @@ func loadEnvTarget(ctx context.Context, id string) (models.Application, models.A
 		return application, agent, huma.Error500InternalServerError("hub not initialized")
 	}
 
-	application, err := gorm.G[models.Application](db.DB).Where("id = ?", id).First(ctx)
+	application, err := gorm.G[models.Application](db.DB).Select("id", "agent_id", "name").Where("id = ?", id).First(ctx)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return application, agent, huma.Error404NotFound("application not found")

@@ -143,7 +143,7 @@ func TestSyncRepository_PollingRejectedCommitIsRecordedOnce(t *testing.T) {
 
 func TestSyncRepository_PollingDeployedCommitSkipsVerification(t *testing.T) {
 	setupTestDB(t)
-	setupSyncQueue(t)
+	queue := setupSyncQueue(t)
 	repo := seedSigningRepo(t)
 	app := seedApp(t, repo.Id, seedAgent(t).Id, "compose: v1")
 	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
@@ -161,6 +161,44 @@ func TestSyncRepository_PollingDeployedCommitSkipsVerification(t *testing.T) {
 
 	if len(provider.verifyCalls) != 0 {
 		t.Fatalf("expected no verification for an already deployed commit, got %v", provider.verifyCalls)
+	}
+	if len(queue.jobs) != 0 {
+		t.Fatal("an unchanged poll must not enqueue work")
+	}
+}
+
+func TestSyncRepository_PollVerifiesOnlyWhenWorkRemains(t *testing.T) {
+	setupTestDB(t)
+	queue := setupSyncQueue(t)
+	repo := seedSigningRepo(t)
+	agent := seedAgent(t)
+	provider := &signingMockProvider{latestCommit: repositories.CommitInfo{Hash: signedTestCommit}}
+	repositories.Register(testSigningProvider, provider)
+	var pendingID string
+	for _, state := range []models.Application{
+		{Commit: signedTestCommit},
+		{Commit: signedTestCommit, PendingFilesRevision: "deferred", CatchUpPending: true},
+		{Commit: signedTestCommit, PendingFilesRevision: "failed", FailedFilesCommit: signedTestCommit, FailedFilesRevision: "failed"},
+		{Commit: signedTestCommit, PendingFilesRevision: "edited", AdditionalFilePaths: []string{"config"}},
+	} {
+		app := seedApp(t, repo.Id, agent.Id, "services: {}")
+		if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).Updates(t.Context(), state); err != nil {
+			t.Fatal(err)
+		}
+		if state.PendingFilesRevision == "edited" {
+			pendingID = app.Id
+		}
+	}
+
+	log := zerolog.Nop()
+	SyncRepository(t.Context(), &repo, SyncOrigin{Source: models.ApplicationEventSourceRepositoryPolling}, &log)
+	if len(provider.verifyCalls) != 1 || len(queue.jobs) != 1 {
+		t.Fatalf("expected one verification and one job, got %d and %d", len(provider.verifyCalls), len(queue.jobs))
+	}
+	job := <-queue.jobs
+	if job.Application.Id != pendingID || job.Application.PendingFilesRevision != "edited" ||
+		len(job.Application.AdditionalFilePaths) != 1 || job.Application.AdditionalFilePaths[0] != "config" || job.Application.ComposeFile != "" {
+		t.Fatalf("unexpected queued application: %+v", job.Application)
 	}
 }
 

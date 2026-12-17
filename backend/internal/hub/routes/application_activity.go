@@ -115,7 +115,10 @@ var ApplicationActivityHandler = restapi.Handler(huma.Operation{
 func recentDeployments(ctx context.Context, visible func(*gorm.Statement)) ([]applicationActivityDeployment, error) {
 	events, err := gorm.G[models.ApplicationEvent](db.DB).
 		Scopes(visible).
-		Preload("Application", nil).
+		Preload("Application", func(q gorm.PreloadBuilder) error {
+			q.Select("id", "name", "icon")
+			return nil
+		}).
 		Where("status IN ?", []models.ApplicationEventStatus{
 			models.ApplicationEventRunning,
 			models.ApplicationEventSucceeded,

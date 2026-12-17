@@ -187,7 +187,7 @@ func loadContainerTarget(ctx context.Context, id string) (models.Application, er
 		return application, huma.Error500InternalServerError("hub not initialized")
 	}
 
-	application, err := gorm.G[models.Application](db.DB).Where("id = ?", id).First(ctx)
+	application, err := gorm.G[models.Application](db.DB).Select("id", "agent_id").Where("id = ?", id).First(ctx)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return application, huma.Error404NotFound("application not found")

@@ -22,7 +22,7 @@ func isUniqueConstraintError(err error) bool {
 // populate rows created before the column existed) and after key rotation (when
 // the blind-index key derived from APP_SECRET has changed).
 func BackfillNameHashes(ctx context.Context, gdb *gorm.DB) error {
-	apps, err := gorm.G[models.Application](gdb).Find(ctx)
+	apps, err := gorm.G[models.Application](gdb).Select("id", "name", "name_hash").Find(ctx)
 	if err != nil {
 		return err
 	}

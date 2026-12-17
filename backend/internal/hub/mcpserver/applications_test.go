@@ -33,6 +33,9 @@ func TestListApplications_OnlyReadable(t *testing.T) {
 func TestGetApplication_ReturnsComposeAndRecentErrors(t *testing.T) {
 	setupTestDB(t)
 	app := seedApplication(t, "web")
+	if err := db.DB.Exec("UPDATE applications SET additional_files = X'01' WHERE id = ?", app.Id).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	failed := "pull access denied for nginx"
 	completed := time.Now()

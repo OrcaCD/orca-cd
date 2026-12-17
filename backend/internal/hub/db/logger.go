@@ -63,11 +63,12 @@ func (l *zerologGormLogger) Trace(_ context.Context, begin time.Time, fc func() 
 	}
 
 	elapsed := time.Since(begin)
-	sql, rows := fc()
-
+	// Formatting SQL can invoke driver.Valuer again, including encryption of
+	// deployment files. Only do that for queries we actually log.
 	switch {
 	case err != nil && l.logLevel >= gormlogger.Error &&
 		(!l.ignoreRecordNotFoundError || !errors.Is(err, gorm.ErrRecordNotFound)):
+		sql, rows := fc()
 		l.logger.Error().
 			Err(err).
 			Dur("elapsed", elapsed).
@@ -76,6 +77,7 @@ func (l *zerologGormLogger) Trace(_ context.Context, begin time.Time, fc func() 
 			Msg("query error")
 
 	case l.slowThreshold > 0 && elapsed > l.slowThreshold && l.logLevel >= gormlogger.Warn:
+		sql, rows := fc()
 		l.logger.Warn().
 			Dur("elapsed", elapsed).
 			Dur("threshold", l.slowThreshold).
@@ -84,6 +86,7 @@ func (l *zerologGormLogger) Trace(_ context.Context, begin time.Time, fc func() 
 			Msg("slow query")
 
 	case l.logLevel >= gormlogger.Info:
+		sql, rows := fc()
 		l.logger.Debug().
 			Dur("elapsed", elapsed).
 			Int64("rows", rows).
