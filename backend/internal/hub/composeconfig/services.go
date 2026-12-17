@@ -9,6 +9,7 @@ import (
 
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/releaseage"
+	"go.yaml.in/yaml/v3"
 )
 
 // serviceReleaseAgePrefix names the release age of a service in
@@ -95,6 +96,17 @@ func (c *Config) disabledAutoUpdates() []string {
 		}
 	}
 	return services
+}
+
+// ServiceNames returns the names of the services of a compose file, sorted.
+// It reports false for a file that isn't valid YAML.
+func ServiceNames(compose string) ([]string, bool) {
+	var document map[string]any
+	if len(compose) > maxComposeSize || yaml.Unmarshal([]byte(compose), &document) != nil {
+		return nil, false
+	}
+	services, _ := asMap(document["services"])
+	return sortedKeys(services), true
 }
 
 // asMap returns a YAML mapping with string keys. Mappings with keys that

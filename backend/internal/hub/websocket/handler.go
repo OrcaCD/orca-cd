@@ -427,6 +427,13 @@ func handleAgentInfo(parent context.Context, client *Client, info *messages.Agen
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 
+	// The settings sent on connect paused image polling of the applications
+	// with services without automatic updates, as the capabilities weren't
+	// known yet.
+	if client.hasCapability(CapabilitySelectiveImageUpdates) {
+		resendSettingsForDisabledAutoUpdates(ctx, client.Id, log)
+	}
+
 	agentVersion := sanitizeReportedVersion(info.Version)
 	dockerVersion := sanitizeReportedVersion(info.DockerVersion)
 	status := models.AgentStatusOnline
@@ -745,4 +752,19 @@ func performHandshake(conn WSConn, agentID string, agentSigningPubKey ed25519.Pu
 
 	log.Debug().Str("agent_id", agentID).Msg("WS handshake complete")
 	return wscrypto.NewSession(sessionKey, wscrypto.RoleHub)
+}
+
+// resendSettingsForDisabledAutoUpdates sends the settings to the agent again
+// when one of its applications has services without automatic updates.
+func resendSettingsForDisabledAutoUpdates(ctx context.Context, agentID string, log *zerolog.Logger) {
+	count, err := gorm.G[models.Application](db.DB).
+		Where("agent_id = ? AND auto_update_disabled_services NOT IN ('[]', 'null')", agentID).
+		Count(ctx, "id")
+	if err != nil {
+		log.Error().Err(err).Str("agent_id", agentID).Msg("failed to look up applications with services without automatic image updates")
+		return
+	}
+	if count > 0 {
+		SendAgentSettings(ctx, agentID, log)
+	}
 }

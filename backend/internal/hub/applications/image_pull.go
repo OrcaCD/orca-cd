@@ -2,6 +2,7 @@ package applications
 
 import (
 	"context"
+	"errors"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/applicationevents"
 	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
@@ -11,6 +12,24 @@ import (
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/google/uuid"
 )
+
+// ErrAgentSelectiveImageUpdatesUnsupported is returned for an image pull that
+// names services, or of an application with services without automatic
+// updates, when its connected agent would update every service.
+var ErrAgentSelectiveImageUpdatesUnsupported = errors.New("upgrade the agent to update the images of single services or leave services without automatic image updates")
+
+// CheckImagePull returns ErrAgentSelectiveImageUpdatesUnsupported when the
+// agent of the application can't run an image pull of services, or one that
+// leaves its services without automatic updates as they are.
+func CheckImagePull(app *models.Application, services []string) error {
+	if hubws.DefaultHub == nil || (len(services) == 0 && len(app.AutoUpdateDisabledServices) == 0) {
+		return nil
+	}
+	if hubws.DefaultHub.LacksCapability(app.AgentId, hubws.CapabilitySelectiveImageUpdates) {
+		return ErrAgentSelectiveImageUpdatesUnsupported
+	}
+	return nil
+}
 
 // TriggerImagePull sends a PullImagesRequest to the agent for the given application
 // and records a correlated image_update history event for the explicit trigger.
@@ -52,6 +71,10 @@ func triggerImagePull(app *models.Application, origin SyncOrigin) bool {
 		failImagePullEvent(ctx, requestID, app.Id, "hub not initialized")
 		return false
 	}
+	if err := CheckImagePull(app, origin.Services); err != nil {
+		failImagePullEvent(ctx, requestID, app.Id, err.Error())
+		return false
+	}
 	// Without the global settings the pull would skip the release age.
 	global, err := releaseage.Global(ctx)
 	if err != nil {
@@ -69,6 +92,7 @@ func triggerImagePull(app *models.Application, origin SyncOrigin) bool {
 				ImageRetention:  imageRetention(ctx, app),
 				ReleaseAge:      releaseage.Policy(app, global),
 				WebhookImages:   origin.WebhookImages,
+				Services:        origin.Services,
 			},
 		},
 	})
