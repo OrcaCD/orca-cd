@@ -130,6 +130,7 @@ type applicationResponse struct {
 	AutoSyncPaused           bool                      `json:"autoSyncPaused" required:"true" doc:"Automatic syncs are paused after a rollback until they are resumed"`
 	Rollback                 rollbackSettingsResponse  `json:"rollback" required:"true"`
 	ReleaseAge               releaseAgeSettings        `json:"releaseAge" required:"true"`
+	AutoUpdate               autoUpdateSettings        `json:"autoUpdate" required:"true"`
 	ImageWebhookEnabled      bool                      `json:"imageWebhookEnabled" required:"true"`
 	ImageWebhookUrl          *string                   `json:"imageWebhookUrl,omitempty"`
 	Warnings                 []composewarnings.Warning `json:"warnings" required:"true" doc:"Problems found in the compose file"`
@@ -493,7 +494,8 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	omit := []string{"SyncStatus", "HealthStatus", "LastSyncedAt", "LastSyncError", "LastSyncSource", "FailedFilesCommit", "FailedFilesRevision",
 		"CurrentDeploymentId", "RolledBackAt", "RolledBackCommit", "RolledBackReason", "AutoSyncPaused",
 		"RollbackEnabled", "RollbackOnDeployFailure", "RollbackOnUnhealthy", "RollbackHealthTimeoutSeconds", "RollbackPauseAutoSync",
-		"MinimumReleaseAgeSeconds", "ReleaseAgeAllowedRegistries", "ReleaseAgeServiceOverrides", "ReleaseAgeExemptServices"}
+		"MinimumReleaseAgeSeconds", "ReleaseAgeAllowedRegistries", "ReleaseAgeServiceOverrides", "ReleaseAgeExemptServices",
+		"AutoUpdateDisabledServices"}
 	if targetChanged {
 		application.CatchUpPending = false
 	} else {
@@ -834,6 +836,7 @@ func toApplicationResponse(app *models.Application) applicationResponse {
 			PauseAutoSync:        app.RollbackPauseAutoSync,
 		},
 		ReleaseAge:          toReleaseAgeSettings(app),
+		AutoUpdate:          autoUpdateSettings{DisabledServices: nonNil(app.AutoUpdateDisabledServices)},
 		ImageWebhookEnabled: app.ImageWebhookSecret != nil,
 		Warnings:            warnings,
 		ManagedSettings:     nonNil(app.ManagedSettings),
