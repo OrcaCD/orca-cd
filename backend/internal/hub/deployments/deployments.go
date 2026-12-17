@@ -382,9 +382,15 @@ func Verifying(ctx context.Context, applicationID string) (*models.ApplicationDe
 	return &deployment, nil
 }
 
-// AllVerifying returns every deployment whose health gate is running.
+// AllVerifying loads the timing and policy for every active health gate.
+// Checking a gate does not need either copy of the deployment files.
 func AllVerifying(ctx context.Context) ([]models.ApplicationDeployment, error) {
 	return gorm.G[models.ApplicationDeployment](db.DB).
+		Select("id", "application_id", "request_id", "previous_deployment_id", "deployed_at", "verify_until", "status").
+		Preload("Application", func(q gorm.PreloadBuilder) error {
+			q.Select("id", "agent_id", "rollback_enabled", "rollback_on_unhealthy", "rollback_health_timeout_seconds")
+			return nil
+		}).
 		Where("status = ?", models.DeploymentVerifying).
 		Find(ctx)
 }

@@ -75,20 +75,45 @@ func resolveHealthGates(parent context.Context, now time.Time, log *zerolog.Logg
 	}
 	for i := range verifying {
 		deployment := &verifying[i]
-		app, err := gorm.G[models.Application](db.DB).Where("id = ?", deployment.ApplicationId).First(ctx)
+		if deployment.Application.Id == "" {
+			continue // The application was deleted between the two queries.
+		}
+		result := evaluateHealthGate(&deployment.Application, deployment, now)
+		if result == nil {
+			continue
+		}
+		// Only a rollback needs the current file bundle to check agent capabilities.
+		query := gorm.G[models.Application](db.DB).Where("id = ?", deployment.ApplicationId)
+		if !result.rollback {
+			query = query.Select("id", "agent_id", "name", "commit", "rollback_enabled", "rollback_on_unhealthy",
+				"rollback_health_timeout_seconds", "delete_old_images", "image_poll_enabled")
+		}
+		app, err := query.First(ctx)
 		if err != nil {
 			log.Error().Err(err).Str("applicationId", deployment.ApplicationId).Msg("failed to load application for health check")
 			continue
 		}
-		resolveHealthGate(ctx, &app, deployment, now, log)
+		if app.AgentId != deployment.Application.AgentId || app.HealthGate() != deployment.Application.HealthGate() {
+			continue // Re-evaluate the new agent or policy on the next tick.
+		}
+		if result.failure == "" {
+			passHealthGate(ctx, &app, deployment, log)
+		} else {
+			failHealthGate(ctx, &app, deployment, result.failure, result.rollback, log)
+		}
 	}
 }
 
-func resolveHealthGate(ctx context.Context, app *models.Application, deployment *models.ApplicationDeployment, now time.Time, log *zerolog.Logger) {
+type healthGateResult struct {
+	failure  string
+	rollback bool
+}
+
+// evaluateHealthGate returns nil while the deployment still needs observation.
+func evaluateHealthGate(app *models.Application, deployment *models.ApplicationDeployment, now time.Time) *healthGateResult {
 	// Turning the health check off ends the running one, without rolling back.
 	if app.HealthGate() == 0 {
-		passHealthGate(ctx, app, deployment, log)
-		return
+		return &healthGateResult{}
 	}
 	report, reported := deploymentHealthReport(app, deployment)
 	end := gateEnd(deployment)
@@ -100,20 +125,21 @@ func resolveHealthGate(ctx context.Context, app *models.Application, deployment 
 		}
 		if failing := now.Sub(failingSince); failing >= healthGateGrace {
 			reason := fmt.Sprintf("health check failed: application was %s for %s after the deployment", report.health, formatSeconds(failing))
-			failHealthGate(ctx, app, deployment, reason, true, log)
-			return
+			return &healthGateResult{failure: reason, rollback: true}
 		}
 	}
 	switch {
 	case now.Before(end):
+		return nil
 	case reported && report.health == models.Healthy:
-		passHealthGate(ctx, app, deployment, log)
+		return &healthGateResult{}
 	case reported:
 		reason := fmt.Sprintf("health check failed: application did not become healthy within %s", formatSeconds(gateDuration(deployment)))
-		failHealthGate(ctx, app, deployment, reason, true, log)
+		return &healthGateResult{failure: reason, rollback: true}
 	case !now.Before(end.Add(healthReportTimeout)):
-		reason := "health check failed: the agent did not report the application's health"
-		failHealthGate(ctx, app, deployment, reason, false, log)
+		return &healthGateResult{failure: "health check failed: the agent did not report the application's health"}
+	default:
+		return nil
 	}
 }
 

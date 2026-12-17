@@ -648,11 +648,18 @@ func TestSucceedWithHealthGate(t *testing.T) {
 		t.Errorf("rollback target = %v, want the deployment before the verifying one", target)
 	}
 
+	// A waiting gate must not try to decrypt either file bundle.
+	if err := db.DB.Exec("UPDATE application_deployments SET additional_files = X'01' WHERE id = ?", gated.Id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DB.Exec("UPDATE applications SET additional_files = X'01' WHERE id = ?", app.Id).Error; err != nil {
+		t.Fatal(err)
+	}
 	verifying, err := AllVerifying(t.Context())
 	if err != nil {
 		t.Fatalf("AllVerifying: %v", err)
 	}
-	if len(verifying) != 1 || verifying[0].Id != gated.Id {
+	if len(verifying) != 1 || verifying[0].Id != gated.Id || verifying[0].Application.AgentId != app.AgentId {
 		t.Errorf("expected the gated deployment to be verified, got %v", verifying)
 	}
 }
