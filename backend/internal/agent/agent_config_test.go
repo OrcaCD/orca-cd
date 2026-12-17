@@ -595,3 +595,31 @@ func TestClearSecretEnv_ReportsNoHubSecretsWhenAbsent(t *testing.T) {
 		t.Fatalf("expected no hub secrets to be reported, got %v", foundHubSecrets)
 	}
 }
+
+func TestDefaultConfig_DisableSelfUpdate(t *testing.T) {
+	tests := []struct {
+		input string
+		want  bool
+	}{
+		{"", false},
+		{"false", false},
+		{"true", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.input, func(t *testing.T) {
+			token, _, _ := makeTestAuthToken(t)
+			t.Setenv("HUB_URL", "https://hub.example.com")
+			t.Setenv("AUTH_TOKEN", token)
+			t.Setenv("DISABLE_SELF_UPDATE", tt.input)
+
+			cfg, err := DefaultConfig()
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if cfg.DisableSelfUpdate != tt.want {
+				t.Errorf("DisableSelfUpdate = %v, want %v", cfg.DisableSelfUpdate, tt.want)
+			}
+		})
+	}
+}

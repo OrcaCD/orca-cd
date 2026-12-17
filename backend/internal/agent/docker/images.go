@@ -96,7 +96,10 @@ var isLocalOnlyImage = func(ctx context.Context, cli client.APIClient, imageRef 
 	if err != nil {
 		return false
 	}
+	return IsLocalImage(result)
+}
 
+func IsLocalImage(result client.ImageInspectResult) bool {
 	if id := result.Identity; id != nil && (len(id.Pull) > 0 || len(id.Build) > 0) {
 		return len(id.Pull) == 0
 	}
