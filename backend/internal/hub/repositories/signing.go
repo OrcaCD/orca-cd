@@ -13,7 +13,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/shared/logger"
 )
 
-var signingLog = logger.New("repositories", false)
+var signingLog = logger.New("repositories")
 
 // CommitSignatureVerifier is an optional capability for providers whose API
 // exposes enough signature data to check a commit against trusted keys.

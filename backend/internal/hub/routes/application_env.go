@@ -26,7 +26,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var applicationEnvLog = logger.New("application-env", false)
+var applicationEnvLog = logger.New("application-env")
 
 const (
 	envListTimeout   = 30 * time.Second

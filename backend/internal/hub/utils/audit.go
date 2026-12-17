@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var Log = logger.New("audit-log", false)
+var Log = logger.New("audit-log")
 
 func RecordAuditLog(c *gin.Context, eventType string, targetType string, targetId string, targetName ...string) {
 	var userIdPtr *string

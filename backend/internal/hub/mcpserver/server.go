@@ -25,7 +25,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-var Log = logger.New("mcp", false)
+var Log = logger.New("mcp")
 
 // errInternal hides database errors from the client, they are logged instead.
 var errInternal = errors.New("internal server error")

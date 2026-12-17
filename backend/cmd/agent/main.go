@@ -15,6 +15,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/shared/logger"
 	"github.com/OrcaCD/orca-cd/internal/shared/utils"
 	"github.com/OrcaCD/orca-cd/internal/version"
+	"github.com/rs/zerolog"
 	"github.com/spf13/cobra"
 )
 
@@ -36,8 +37,7 @@ func main() {
 			cfg, err := agent.DefaultConfig()
 			if err != nil {
 				if _, ok := errors.AsType[*agent.FatalConfigError](err); ok {
-					logJSON := utils.EnvBool("LOG_JSON")
-					agent.Log = logger.New("agent", logJSON)
+					logger.Configure(utils.EnvBool("LOG_JSON"), zerolog.InfoLevel)
 					agent.Log.Error().Msg(err.Error())
 					quit := make(chan os.Signal, 1)
 					signal.Notify(quit, os.Interrupt, syscall.SIGTERM)

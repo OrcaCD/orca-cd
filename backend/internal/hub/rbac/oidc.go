@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var oidcLog = logger.New("rbac", false)
+var oidcLog = logger.New("rbac")
 
 type oidcRoleRow struct {
 	UserId string

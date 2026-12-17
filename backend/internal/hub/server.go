@@ -19,10 +19,8 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
 	"github.com/OrcaCD/orca-cd/internal/hub/githubactions"
 	"github.com/OrcaCD/orca-cd/internal/hub/healthhistory"
-	"github.com/OrcaCD/orca-cd/internal/hub/mcpserver"
 	"github.com/OrcaCD/orca-cd/internal/hub/middleware"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
-	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
 	"github.com/OrcaCD/orca-cd/internal/hub/setupcode"
 	"github.com/OrcaCD/orca-cd/internal/hub/sse"
 	"github.com/OrcaCD/orca-cd/internal/hub/websocket"
@@ -126,14 +124,11 @@ func DefaultConfig() (Config, error) {
 // Must not be lower than the webhook body limit in routes.
 const maxRequestBodyBytes = 10 << 20 // 10 MiB
 
-var Log = logger.New("hub", false)
+var Log = logger.New("hub")
 
 func Run(cfg Config) error {
 	gin.SetMode(gin.ReleaseMode)
-	Log = logger.New("hub", cfg.LogJSON).Level(cfg.LogLevel)
-	applications.Log = Log
-	mcpserver.Log = Log
-	seclog.Init(Log)
+	logger.Configure(cfg.LogJSON, cfg.LogLevel)
 
 	if cfg.Demo {
 		httpclient.Disable()

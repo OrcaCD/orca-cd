@@ -12,7 +12,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-var Log = logger.New("hub", false)
+var Log = logger.New("hub")
 
 const defaultWorkerCount = 4
 const maxQueueSize = defaultWorkerCount * 6

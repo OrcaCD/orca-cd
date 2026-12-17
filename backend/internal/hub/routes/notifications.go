@@ -83,7 +83,7 @@ type validateMessageTemplateRequest struct {
 
 var sendTestNotification = hubnotifications.SendTestNotification
 
-var notificationsLog = logger.New("notifications", false)
+var notificationsLog = logger.New("notifications")
 
 type notificationResponse struct {
 	Id               string                     `json:"id" required:"true"`

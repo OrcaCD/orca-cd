@@ -14,7 +14,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var permissionsLog = logger.New("permissions", false)
+var permissionsLog = logger.New("permissions")
 
 // permissionsFor returns the permissions of the authenticated user.
 func permissionsFor(c *gin.Context) (*rbac.Permissions, error) {

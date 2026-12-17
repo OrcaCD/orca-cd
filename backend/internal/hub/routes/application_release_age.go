@@ -23,7 +23,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-var releaseAgeLog = logger.New("release-age", false)
+var releaseAgeLog = logger.New("release-age")
 
 // releaseAgeSettings are the release age settings of an application. A nil
 // MinimumSeconds uses the global default.
