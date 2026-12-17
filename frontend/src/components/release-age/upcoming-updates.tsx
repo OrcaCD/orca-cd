@@ -110,12 +110,12 @@ export function UpcomingUpdates({
 						<Table className="min-w-5xl table-fixed">
 							<TableHeader>
 								<TableRow>
-									<TableHead className="w-32">{m.upcomingUpdatesAutoUpdate()}</TableHead>
+									<TableHead className="w-28">{m.upcomingUpdatesAutoUpdate()}</TableHead>
 									<TableHead>{m.upcomingUpdatesImage()}</TableHead>
 									<TableHead>{m.upcomingUpdatesVersion()}</TableHead>
 									<TableHead>{m.upcomingUpdatesPushed()}</TableHead>
-									<TableHead>{m.upcomingUpdatesStatus()}</TableHead>
-									<TableHead className="w-60">{m.upcomingUpdatesMinimumAge()}</TableHead>
+									<TableHead className="w-52">{m.upcomingUpdatesStatus()}</TableHead>
+									<TableHead className="w-56">{m.upcomingUpdatesMinimumAge()}</TableHead>
 									<TableHead className="w-24">{m.upcomingUpdatesWait()}</TableHead>
 								</TableRow>
 							</TableHeader>
@@ -156,10 +156,11 @@ export function UpcomingUpdates({
 											<TableCell className={cn(autoUpdateOff && "opacity-60")}>
 												<VersionCell image={image} />
 											</TableCell>
-											<TableCell className={cn(autoUpdateOff && "opacity-60")}>
+											<TableCell className={cn("whitespace-normal", autoUpdateOff && "opacity-60")}>
 												<PushedCell image={image} />
 											</TableCell>
-											<TableCell>
+											{/* Long statuses wrap instead of running into the next column */}
+											<TableCell className="whitespace-normal [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:whitespace-normal">
 												<StatusCell image={image} />
 											</TableCell>
 											<TableCell className="whitespace-normal">
