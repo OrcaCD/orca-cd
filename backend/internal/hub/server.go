@@ -196,6 +196,9 @@ func Run(cfg Config) error {
 		applications.DefaultImagePullDebouncer = applications.NewImagePullDebouncer(&Log)
 		defer applications.DefaultImagePullDebouncer.Stop()
 
+		applications.DefaultCatchUp = applications.NewCatchUpCoordinator(&Log)
+		defer applications.DefaultCatchUp.Stop()
+
 		defer db.StartVacuumScheduler()()
 		defer healthhistory.StartPruner(&Log)()
 		defer githubactions.StartPruner(&Log)()
@@ -333,17 +336,22 @@ func recoverInterruptedState(ctx context.Context, log *zerolog.Logger) {
 		log.Warn().Err(err).Msg("failed to reset agent status")
 	}
 
+	if _, err := deployments.InterruptAllPending(ctx, interruptedHubRestartMessage); err != nil {
+		log.Warn().Err(err).Msg("failed to preserve interrupted deployments for catch-up")
+		if discardErr := deployments.DiscardAllPending(ctx); discardErr != nil {
+			log.Warn().Err(discardErr).Msg("failed to discard pending deployments at startup")
+		}
+	}
+
 	recovered, err := applicationevents.RecoverRunning(ctx, "hub restarted before the operation result was received")
 	if err != nil {
 		log.Warn().Err(err).Msg("failed to recover interrupted application events")
 	} else if recovered > 0 {
 		log.Info().Int64("count", recovered).Msg("marked interrupted application events as failed")
 	}
-
-	if err := deployments.DiscardAllPending(ctx); err != nil {
-		log.Warn().Err(err).Msg("failed to discard interrupted deployments")
-	}
 }
+
+const interruptedHubRestartMessage = "hub restarted before the deployment result was received; queued for automatic catch-up on reconnect"
 
 // releaseManagedSettings lets the settings that came from x-orcacd be changed
 // through the API, as DISABLE_COMPOSE_SETTINGS turned x-orcacd off. They keep

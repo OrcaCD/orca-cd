@@ -440,6 +440,93 @@ func TestRecoverInterruptedState(t *testing.T) {
 	}
 }
 
+func TestRecoverInterruptedState_MarksPendingDeploymentForCatchUp(t *testing.T) {
+	setupRecoveryTestDB(t)
+
+	repo := models.Repository{
+		Name:       "owner/repo-catchup",
+		Url:        "https://github.com/owner/repo-catchup",
+		Provider:   models.GitHub,
+		AuthMethod: models.AuthMethodNone,
+		SyncType:   models.SyncTypeManual,
+		SyncStatus: models.SyncStatusSuccess,
+		CreatedBy:  "user-1",
+	}
+	if err := db.DB.Select("*").Create(&repo).Error; err != nil {
+		t.Fatalf("seed repo: %v", err)
+	}
+	agent := models.Agent{
+		Name:   crypto.EncryptedString("catchup-agent"),
+		KeyId:  crypto.EncryptedString("catchup-key"),
+		Status: models.AgentStatusOnline,
+	}
+	if err := db.DB.Select("*").Create(&agent).Error; err != nil {
+		t.Fatalf("seed agent: %v", err)
+	}
+	app := models.Application{
+		Name:         crypto.EncryptedString("catchup-app"),
+		RepositoryId: repo.Id,
+		AgentId:      agent.Id,
+		SyncStatus:   models.Syncing,
+		HealthStatus: models.UnknownHealth,
+		Branch:       "main",
+		Commit:       "abc1234",
+		Path:         "compose.yml",
+		ComposeFile:  crypto.EncryptedString("services: {}\n"),
+	}
+	if err := db.DB.Select("*").Create(&app).Error; err != nil {
+		t.Fatalf("seed app: %v", err)
+	}
+	reqID := "req-interrupted-deploy"
+	pendingDeploy := models.ApplicationDeployment{
+		ApplicationId: app.Id,
+		RequestId:     &reqID,
+		Status:        models.DeploymentPending,
+		Commit:        app.Commit,
+		ComposeFile:   app.ComposeFile,
+		Images:        []models.DeployedImage{},
+	}
+	if err := db.DB.Create(&pendingDeploy).Error; err != nil {
+		t.Fatalf("seed pending deployment: %v", err)
+	}
+	linkedEvent := models.ApplicationEvent{
+		ApplicationId: app.Id,
+		RequestId:     &reqID,
+		DeploymentId:  &pendingDeploy.Id,
+		Type:          models.ApplicationEventCommitSync,
+		Source:        models.ApplicationEventSourceRepositoryWebhook,
+		Status:        models.ApplicationEventRunning,
+	}
+	if err := db.DB.Create(&linkedEvent).Error; err != nil {
+		t.Fatalf("seed linked event: %v", err)
+	}
+
+	nop := zerolog.Nop()
+	recoverInterruptedState(t.Context(), &nop)
+
+	var recoveredApp models.Application
+	if err := db.DB.First(&recoveredApp, "id = ?", app.Id).Error; err != nil {
+		t.Fatalf("load app: %v", err)
+	}
+	if !recoveredApp.CatchUpPending || recoveredApp.SyncStatus != models.OutOfSync {
+		t.Fatalf("expected CatchUpPending=true and OutOfSync, got %+v", recoveredApp)
+	}
+	var recoveredEvent models.ApplicationEvent
+	if err := db.DB.First(&recoveredEvent, "id = ?", linkedEvent.Id).Error; err != nil {
+		t.Fatalf("load event: %v", err)
+	}
+	if recoveredEvent.Status != models.ApplicationEventDeferred || recoveredEvent.CompletedAt == nil {
+		t.Fatalf("expected linked event deferred, got %+v", recoveredEvent)
+	}
+	var remainingPending int64
+	if err := db.DB.Model(&models.ApplicationDeployment{}).Where("status = ?", models.DeploymentPending).Count(&remainingPending).Error; err != nil {
+		t.Fatalf("count pending: %v", err)
+	}
+	if remainingPending != 0 {
+		t.Errorf("expected pending deployments discarded, got %d", remainingPending)
+	}
+}
+
 func TestRun_GracefulShutdown(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("process self-signaling not supported on Windows")

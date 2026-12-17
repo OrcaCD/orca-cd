@@ -648,8 +648,20 @@
           "agentName": {
             "type": "string"
           },
+          "agentStatus": {
+            "enum": [
+              "online",
+              "offline",
+              "error"
+            ],
+            "type": "string"
+          },
           "branch": {
             "type": "string"
+          },
+          "catchUpPending": {
+            "description": "Set when the latest desired revision is waiting for an offline agent to reconnect",
+            "type": "boolean"
           },
           "commit": {
             "type": "string"
@@ -709,12 +721,14 @@
           "name",
           "healthStatus",
           "syncStatus",
+          "catchUpPending",
           "branch",
           "commit",
           "lastSyncedAt",
           "path",
           "agentId",
           "agentName",
+          "agentStatus",
           "repositoryId",
           "rolledBackAt",
           "rolledBackCommit",
@@ -740,12 +754,24 @@
           "agentName": {
             "type": "string"
           },
+          "agentStatus": {
+            "enum": [
+              "online",
+              "offline",
+              "error"
+            ],
+            "type": "string"
+          },
           "autoSyncPaused": {
             "description": "Automatic syncs are paused after a rollback until they are resumed",
             "type": "boolean"
           },
           "branch": {
             "type": "string"
+          },
+          "catchUpPending": {
+            "description": "Set when the latest desired revision is waiting for an offline agent to reconnect",
+            "type": "boolean"
           },
           "commit": {
             "type": "string"
@@ -896,7 +922,9 @@
           "repositorySyncType",
           "agentId",
           "agentName",
+          "agentStatus",
           "syncStatus",
+          "catchUpPending",
           "healthStatus",
           "branch",
           "commit",

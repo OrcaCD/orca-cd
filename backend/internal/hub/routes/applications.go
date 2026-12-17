@@ -79,6 +79,7 @@ type applicationListResponse struct {
 	Name             string  `json:"name" required:"true"`
 	HealthStatus     string  `json:"healthStatus" required:"true"`
 	SyncStatus       string  `json:"syncStatus" required:"true"`
+	CatchUpPending   bool    `json:"catchUpPending" required:"true" doc:"Set when the latest desired revision is waiting for an offline agent to reconnect"`
 	Branch           string  `json:"branch" required:"true"`
 	Commit           string  `json:"commit" required:"true"`
 	LastSyncedAt     *string `json:"lastSyncedAt" required:"true" nullable:"true" format:"date-time"`
@@ -86,6 +87,7 @@ type applicationListResponse struct {
 	LastSyncError    *string `json:"lastSyncError,omitempty"`
 	AgentId          string  `json:"agentId" required:"true"`
 	AgentName        string  `json:"agentName" required:"true"`
+	AgentStatus      string  `json:"agentStatus" required:"true" enum:"online,offline,error"`
 	RepositoryId     string  `json:"repositoryId" required:"true"`
 	RolledBackAt     *string `json:"rolledBackAt" required:"true" nullable:"true" format:"date-time" doc:"Set while the application runs a deployment it was rolled back to"`
 	RolledBackCommit *string `json:"rolledBackCommit" required:"true" nullable:"true"`
@@ -102,7 +104,9 @@ type applicationResponse struct {
 	RepositorySyncType       string                    `json:"repositorySyncType" required:"true"`
 	AgentId                  string                    `json:"agentId" required:"true"`
 	AgentName                string                    `json:"agentName" required:"true"`
+	AgentStatus              string                    `json:"agentStatus" required:"true" enum:"online,offline,error"`
 	SyncStatus               string                    `json:"syncStatus" required:"true"`
+	CatchUpPending           bool                      `json:"catchUpPending" required:"true" doc:"Set when the latest desired revision is waiting for an offline agent to reconnect"`
 	HealthStatus             string                    `json:"healthStatus" required:"true"`
 	Branch                   string                    `json:"branch" required:"true"`
 	Commit                   string                    `json:"commit" required:"true"`
@@ -321,7 +325,12 @@ var CreateApplicationHandler = restapi.Handler(huma.Operation{
 		}); err != nil {
 			hubApplications.Log.Error().Err(err).Str("applicationId", createdApplication.Id).Msg("failed to record initial deployment event")
 		}
-		_ = application_deployer.DefaultApplicationDeployer.TriggerApplicationDeploy(c, &createdApplication, bundle.compose, requestID)
+		err := application_deployer.TriggerOrDefer(c, application_deployer.DefaultApplicationDeployer, &createdApplication, bundle.compose, requestID)
+		if errors.Is(err, application_deployer.ErrDeploymentDeferred) {
+			createdApplication.SyncStatus = models.OutOfSync
+			createdApplication.CatchUpPending = true
+			hubApplications.DefaultCatchUp.ScheduleIfReady(createdApplication.AgentId)
+		}
 	}
 
 	return &applicationOutput{Body: toApplicationResponse(&createdApplication)}, nil
@@ -432,9 +441,10 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 
 	nameHash := crypto.BlindIndex(models.NormalizeName(req.Name))
 	oldAgentId := application.AgentId
+	targetChanged := oldAgentId != req.AgentId || composeProjectChanged(application.Name.String(), req.Name)
 	// Moving to another agent or renaming to a different compose project would
 	// leave the old containers running, so tear down the old deployment first.
-	if oldAgentId != req.AgentId || composeProjectChanged(application.Name.String(), req.Name) {
+	if targetChanged {
 		// Check the name is free on the target agent before tearing down the old
 		// deployment, so a conflict doesn't leave the application undeployed.
 		conflicts, err := gorm.G[models.Application](db.DB).
@@ -446,6 +456,9 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 		if conflicts > 0 {
 			return nil, huma.Error409Conflict("an application with this name already exists")
 		}
+
+		unlockCatchUp := hubApplications.DefaultCatchUp.LockApplication(id)
+		defer unlockCatchUp()
 
 		if status, msg := undeployApplication(ctx, &application, "move or rename"); status != 0 {
 			return nil, huma.NewError(status, msg)
@@ -479,11 +492,18 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	settingColumns := cfg.Apply(&application)
 
 	// The other settings have their own endpoints, so they are only saved
-	// when x-orcacd changed them.
-	omit := slices.DeleteFunc([]string{"SyncStatus", "HealthStatus", "LastSyncedAt", "LastSyncError", "LastSyncSource", "FailedFilesCommit", "FailedFilesRevision",
+	// when x-orcacd changed them. Moving or renaming clears any stale catch-up
+	// intent from the old target.
+	omit := []string{"SyncStatus", "HealthStatus", "LastSyncedAt", "LastSyncError", "LastSyncSource", "FailedFilesCommit", "FailedFilesRevision",
 		"CurrentDeploymentId", "RolledBackAt", "RolledBackCommit", "RolledBackReason", "AutoSyncPaused",
 		"RollbackEnabled", "RollbackOnDeployFailure", "RollbackOnUnhealthy", "RollbackHealthTimeoutSeconds", "RollbackPauseAutoSync",
-		"MinimumReleaseAgeSeconds", "ReleaseAgeAllowedRegistries", "ReleaseAgeServiceOverrides", "ReleaseAgeExemptServices"},
+		"MinimumReleaseAgeSeconds", "ReleaseAgeAllowedRegistries", "ReleaseAgeServiceOverrides", "ReleaseAgeExemptServices"}
+	if targetChanged {
+		application.CatchUpPending = false
+	} else {
+		omit = append(omit, "CatchUpPending")
+	}
+	omit = slices.DeleteFunc(omit,
 		func(column string) bool { return slices.Contains(settingColumns, column) })
 	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", id).
 		Select("*").
@@ -614,6 +634,9 @@ var DeleteApplicationHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
+	unlockCatchUp := hubApplications.DefaultCatchUp.LockApplication(id)
+	defer unlockCatchUp()
+
 	if status, msg := undeployApplication(ctx, &application, "delete"); status != 0 {
 		return nil, huma.NewError(status, msg)
 	}
@@ -732,6 +755,7 @@ func toApplicationListResponse(app *models.Application) applicationListResponse 
 		Name:             app.Name.String(),
 		HealthStatus:     string(app.HealthStatus),
 		SyncStatus:       string(app.SyncStatus),
+		CatchUpPending:   app.CatchUpPending,
 		Branch:           app.Branch,
 		Commit:           app.Commit,
 		LastSyncedAt:     formatTimestamp(app.LastSyncedAt),
@@ -741,6 +765,7 @@ func toApplicationListResponse(app *models.Application) applicationListResponse 
 		RepositoryName:   app.Repository.Name,
 		AgentId:          app.AgentId,
 		AgentName:        app.Agent.Name.String(),
+		AgentStatus:      toAgentStatus(app.Agent.Status),
 		RolledBackAt:     formatTimestamp(app.RolledBackAt),
 		RolledBackCommit: app.RolledBackCommit,
 	}
@@ -781,7 +806,9 @@ func toApplicationResponse(app *models.Application) applicationResponse {
 		RepositorySyncType:       string(app.Repository.SyncType),
 		AgentId:                  app.AgentId,
 		AgentName:                app.Agent.Name.String(),
+		AgentStatus:              toAgentStatus(app.Agent.Status),
 		SyncStatus:               string(app.SyncStatus),
+		CatchUpPending:           app.CatchUpPending,
 		HealthStatus:             string(app.HealthStatus),
 		Branch:                   app.Branch,
 		Commit:                   app.Commit,
