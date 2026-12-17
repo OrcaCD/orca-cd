@@ -45,11 +45,20 @@ type syncJob struct {
 }
 
 func GetMatchingApplications(ctx context.Context, repository *models.Repository, branch string) ([]models.Application, error) {
-	return gorm.G[models.Application](db.DB).Where("repository_id = ? AND branch = ?", repository.Id, branch).Find(ctx)
+	// GitHub Actions also uses these rows to trigger image pulls, which need
+	// the release age and rollback settings, but no deployment contents.
+	return gorm.G[models.Application](db.DB).
+		Omit("compose_file", "previous_compose_file", "additional_files").
+		Where("repository_id = ? AND branch = ?", repository.Id, branch).Find(ctx)
 }
 
 func GetAllApplicationsForRepo(ctx context.Context, repository *models.Repository) ([]models.Application, error) {
-	return gorm.G[models.Application](db.DB).Where("repository_id = ?", repository.Id).Find(ctx)
+	// Queue only the source and revision state. Workers load the current
+	// application and deployment files once they have fetched the new version.
+	return gorm.G[models.Application](db.DB).
+		Select("id", "repository_id", "agent_id", "branch", "path", "additional_file_paths",
+			"commit", "pending_files_revision", "catch_up_pending", "failed_files_commit", "failed_files_revision").
+		Where("repository_id = ?", repository.Id).Find(ctx)
 }
 
 var errSettingsChangedDuringSync = errors.New("application changed during sync; sync again to deploy the current settings")
@@ -59,8 +68,7 @@ var sendApplicationSyncNotification = notifications.SendForApplication
 func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	polling := job.Origin.Source == models.ApplicationEventSourceRepositoryPolling
 	queued := job.Application
-	// The repository sync can omit commit verification for polls that
-	// already had nothing to deploy when they were queued.
+	// Never process a poll that was already up to date at queue time.
 	if polling && pollAlreadyProcessed(&queued, job.Commit) {
 		return
 	}

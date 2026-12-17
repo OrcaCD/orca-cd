@@ -159,6 +159,9 @@ func TestGetMatchingApplications_ReturnsMatchingApps(t *testing.T) {
 	if apps[0].Id != app.Id {
 		t.Errorf("expected app id %q, got %q", app.Id, apps[0].Id)
 	}
+	if apps[0].ComposeFile != "" || apps[0].Name != app.Name {
+		t.Error("expected application metadata without deployment contents")
+	}
 }
 
 func TestGetMatchingApplications_EmptyWhenBranchMismatch(t *testing.T) {
