@@ -18,9 +18,6 @@ import (
 // updates, when its connected agent would update every service.
 var ErrAgentSelectiveImageUpdatesUnsupported = errors.New("upgrade the agent to update the images of single services or leave services without automatic image updates")
 
-// CheckImagePull returns ErrAgentSelectiveImageUpdatesUnsupported when the
-// agent of the application can't run an image pull of services, or one that
-// leaves its services without automatic updates as they are.
 func CheckImagePull(app *models.Application, services []string) error {
 	if hubws.DefaultHub == nil || (len(services) == 0 && len(app.AutoUpdateDisabledServices) == 0) {
 		return nil

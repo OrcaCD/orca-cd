@@ -754,8 +754,6 @@ func performHandshake(conn WSConn, agentID string, agentSigningPubKey ed25519.Pu
 	return wscrypto.NewSession(sessionKey, wscrypto.RoleHub)
 }
 
-// resendSettingsForDisabledAutoUpdates sends the settings to the agent again
-// when one of its applications has services without automatic updates.
 func resendSettingsForDisabledAutoUpdates(ctx context.Context, agentID string, log *zerolog.Logger) {
 	count, err := gorm.G[models.Application](db.DB).
 		Where("agent_id = ? AND auto_update_disabled_services NOT IN ('[]', 'null')", agentID).
