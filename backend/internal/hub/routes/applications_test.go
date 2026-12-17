@@ -112,7 +112,7 @@ func mockApplicationRepositoryHTTPClient(composeFile string) func() {
 	}
 }
 
-func seedTestAgent(t testing.TB, name string) models.Agent {
+func seedTestAgent(t *testing.T, name string) models.Agent {
 	t.Helper()
 
 	agent := models.Agent{
@@ -128,7 +128,7 @@ func seedTestAgent(t testing.TB, name string) models.Agent {
 	return agent
 }
 
-func seedTestRepository(t testing.TB, url string) models.Repository {
+func seedTestRepository(t *testing.T, url string) models.Repository {
 	t.Helper()
 
 	repo := models.Repository{
@@ -147,7 +147,7 @@ func seedTestRepository(t testing.TB, url string) models.Repository {
 	return repo
 }
 
-func seedTestApplication(t testing.TB, repoId, agentId, name string) models.Application {
+func seedTestApplication(t *testing.T, repoId, agentId, name string) models.Application {
 	t.Helper()
 
 	now := time.Now().UTC().Truncate(time.Second)

@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func seedActivityEvent(t testing.TB, appID string, status models.ApplicationEventStatus, createdAt time.Time) models.ApplicationEvent {
+func seedActivityEvent(t *testing.T, appID string, status models.ApplicationEventStatus, createdAt time.Time) models.ApplicationEvent {
 	t.Helper()
 	commit := "abcdef1234567"
 	event := models.ApplicationEvent{

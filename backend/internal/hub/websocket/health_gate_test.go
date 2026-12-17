@@ -2,12 +2,10 @@ package websocket
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/applicationevents"
-	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	application_deployer "github.com/OrcaCD/orca-cd/internal/hub/deployer"
 	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
@@ -611,46 +609,5 @@ func TestHealthReports(t *testing.T) {
 	client.Close()
 	if _, ok := DefaultHub.lastHealthReport("agent-1", app.Id); ok {
 		t.Error("a closing connection's reports must not count")
-	}
-}
-
-func BenchmarkWaitingHealthGates(b *testing.B) {
-	for _, sizeKiB := range []int{0, 256} {
-		b.Run(fmt.Sprintf("%dKiB", sizeKiB), func(b *testing.B) {
-			setupDeployTestEnv(b)
-			now := time.Now()
-			until := now.Add(5 * time.Minute)
-			log := zerolog.Nop()
-			var files crypto.EncryptedBlob
-			if sizeKiB > 0 {
-				var err error
-				files, err = models.EncodeDeploymentFiles(models.DeploymentFiles{"config": make([]byte, sizeKiB<<10)})
-				if err != nil {
-					b.Fatal(err)
-				}
-			}
-			for range 16 {
-				app := seedDeployApp(b, models.Syncing)
-				if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
-					Updates(b.Context(), models.Application{RollbackEnabled: true, RollbackOnUnhealthy: true,
-						RollbackHealthTimeoutSeconds: 300, AdditionalFiles: files}); err != nil {
-					b.Fatal(err)
-				}
-				deployment := models.ApplicationDeployment{
-					ApplicationId: app.Id, Status: models.DeploymentVerifying,
-					ComposeFile: app.ComposeFile, AdditionalFiles: files, DeployedAt: &now, VerifyUntil: &until,
-				}
-				if err := gorm.G[models.ApplicationDeployment](db.DB).Create(b.Context(), &deployment); err != nil {
-					b.Fatal(err)
-				}
-			}
-			b.ReportAllocs()
-			for b.Loop() {
-				resolveHealthGates(b.Context(), now, &log)
-			}
-			if gates, err := deployments.AllVerifying(b.Context()); err != nil || len(gates) != 16 {
-				b.Fatalf("expected 16 waiting gates, got %d: %v", len(gates), err)
-			}
-		})
 	}
 }

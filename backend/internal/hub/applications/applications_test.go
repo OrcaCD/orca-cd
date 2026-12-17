@@ -89,7 +89,7 @@ func setupTestDB(t *testing.T) {
 	}
 }
 
-func seedRepo(t testing.TB) models.Repository {
+func seedRepo(t *testing.T) models.Repository {
 	t.Helper()
 	repo := models.Repository{
 		Name:       "owner/repo",
@@ -106,7 +106,7 @@ func seedRepo(t testing.TB) models.Repository {
 	return repo
 }
 
-func seedAgent(t testing.TB) models.Agent {
+func seedAgent(t *testing.T) models.Agent {
 	t.Helper()
 	agent := models.Agent{
 		Name:   crypto.EncryptedString("test-agent"),

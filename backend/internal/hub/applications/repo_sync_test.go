@@ -37,7 +37,7 @@ func TestStaticCommit(t *testing.T) {
 	}
 }
 
-func setupSyncQueue(t testing.TB) *Queue {
+func setupSyncQueue(t *testing.T) *Queue {
 	t.Helper()
 	nop := zerolog.Nop()
 	q := NewQueue(&nop)
