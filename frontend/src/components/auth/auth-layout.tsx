@@ -6,7 +6,7 @@ import { m } from "@/lib/paraglide/messages";
 export function AuthLayout({ children }: { children: ReactNode }) {
 	return (
 		<div className="grid min-h-svh bg-background lg:grid-cols-2">
-			<div className="depth-canvas flex flex-col gap-4 p-6 md:p-10">
+			<div className="flex flex-col gap-4 p-6 md:p-10">
 				<div className="flex justify-center md:justify-start">
 					<div className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
 						<img src="/assets/logo-dark.svg" alt={m.appLogoAlt()} className="size-8" />

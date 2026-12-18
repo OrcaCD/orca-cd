@@ -35,9 +35,6 @@ function ConnectionStatus({ agent }: { agent: Agent }) {
 	return (
 		<span className="flex items-center gap-1.5">
 			<span className="relative flex size-2 shrink-0">
-				{dockerUnreachable ? null : (
-					<span className="absolute inline-flex size-full rounded-full bg-emerald-500 opacity-60 motion-safe:animate-ping" />
-				)}
 				<span
 					className={cn(
 						"relative inline-flex size-2 rounded-full",

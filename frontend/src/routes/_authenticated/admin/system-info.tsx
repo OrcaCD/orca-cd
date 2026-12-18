@@ -98,7 +98,7 @@ function Mono({ children }: { children: ReactNode }) {
 
 function MonoList({ values }: { values: string[] }) {
 	if (!values || values.length === 0) {
-		return <span className="text-muted-foreground text-xs italic">{m.noneConfigured()}</span>;
+		return <span className="text-muted-foreground text-xs">{m.noneConfigured()}</span>;
 	}
 	return values.map((value) => <Mono key={value}>{value}</Mono>);
 }

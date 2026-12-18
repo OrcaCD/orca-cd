@@ -151,7 +151,7 @@ const StepperSeparatorWithStatus = ({
 			aria-hidden
 			data-orientation="horizontal"
 			data-status={status}
-			className="self-center bg-muted data-[status=previous]:bg-primary data-disabled:opacity-50 transition-all duration-300 ease-in-out data-[orientation=horizontal]:h-0.5 data-[orientation=horizontal]:min-w-4 data-[orientation=horizontal]:flex-1"
+			className="self-center bg-muted data-[status=previous]:bg-primary data-disabled:opacity-50 transition-[background-color,opacity] duration-300 ease-out data-[orientation=horizontal]:h-0.5 data-[orientation=horizontal]:min-w-4 data-[orientation=horizontal]:flex-1"
 		/>
 	);
 };
@@ -196,7 +196,7 @@ function ProviderStepContent({ form }: { form: RepoFormApi }) {
 											/>
 											<FieldTitle className="justify-center text-base">{p.label}</FieldTitle>
 											{p.disabled ? (
-												<span className="text-[0.625rem] text-muted-foreground">
+												<span className="text-xs text-muted-foreground">
 													{m.repositoryProviderUnavailable()}
 												</span>
 											) : null}
