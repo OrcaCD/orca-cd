@@ -14,6 +14,7 @@ import {
 	TriangleAlert,
 	type LucideIcon,
 } from "lucide-react";
+import { Mono } from "@/components/diagnostics/primitives";
 import CopyButton from "@/components/copy-btn";
 import { RelativeTime } from "@/components/relative-time";
 import { Badge } from "@/components/ui/badge";
@@ -88,12 +89,6 @@ export const Route = createFileRoute("/_authenticated/admin/system-info")({
 function formatListenAddress(host: string, port: string) {
 	const resolvedHost = host || "0.0.0.0";
 	return `${resolvedHost.includes(":") ? `[${resolvedHost}]` : resolvedHost}:${port}`;
-}
-
-function Mono({ children }: { children: ReactNode }) {
-	return (
-		<code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs break-all">{children}</code>
-	);
 }
 
 function MonoList({ values }: { values: string[] }) {

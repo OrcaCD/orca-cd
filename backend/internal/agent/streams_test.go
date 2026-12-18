@@ -20,6 +20,12 @@ var (
 	_ agentLogStreamer  = (*agentdocker.Client)(nil)
 )
 
+func (m *streamManager) count() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.streams)
+}
+
 type logsFunc func(ctx context.Context, req agentdocker.LogsRequest, started func(), emit func(*messages.LogLine) error) error
 type statsFunc func(ctx context.Context, appID, containerID string, started func(), emit func(*messages.ContainerStatsSample) error) error
 

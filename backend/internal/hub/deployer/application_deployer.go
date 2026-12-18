@@ -148,7 +148,7 @@ func (d *ApplicationDeployer) triggerApplicationDeploy(ctx context.Context, app 
 		ComposeFile:     composeFile,
 		AdditionalFiles: files,
 		DeleteOldImages: app.DeleteOldImages,
-		ImageRetention:  d.imageRetention(ctx, app),
+		ImageRetention:  ImageRetention(ctx, app, d.log),
 	})
 	if errors.Is(err, ErrAgentOffline) || errors.Is(err, ErrSendBufferFull) ||
 		errors.Is(err, ErrDeploymentDeferred) || errors.Is(err, ErrAgentFileSyncUnsupported) {
@@ -185,7 +185,7 @@ func (d *ApplicationDeployer) TriggerRollback(ctx context.Context, app *models.A
 		AdditionalFiles: files,
 		DeleteOldImages: app.DeleteOldImages,
 		PinnedImages:    deployments.ToServiceImages(target.Images),
-		ImageRetention:  d.imageRetention(ctx, app),
+		ImageRetention:  ImageRetention(ctx, app, d.log),
 	})
 }
 
@@ -207,12 +207,12 @@ func deploymentFiles(ctx context.Context, app *models.Application, stored crypto
 	return &messages.DeploymentFiles{Files: files}, required, nil
 }
 
-// imageRetention keeps the images a rollback needs when old images are
+// ImageRetention keeps the images a rollback needs when old images are
 // deleted. Without it the agent deletes them, and a rollback pulls them again.
-func (d *ApplicationDeployer) imageRetention(ctx context.Context, app *models.Application) *messages.ImageRetention {
+func ImageRetention(ctx context.Context, app *models.Application, log *zerolog.Logger) *messages.ImageRetention {
 	retention, err := deployments.ImageRetention(ctx, app)
 	if err != nil {
-		d.log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to determine images to keep for rollbacks")
+		log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to determine images to keep for rollbacks")
 	}
 	return retention
 }
@@ -282,7 +282,7 @@ func (d *ApplicationDeployer) recordDeferredDispatch(ctx context.Context, app *m
 }
 
 func (d *ApplicationDeployer) recordDispatchFailure(ctx context.Context, app *models.Application, requestID, message string) {
-	_ = updateApplicationStatus(ctx, app.Id, models.Application{
+	UpdateApplicationStatus(ctx, app.Id, models.Application{
 		SyncStatus:    models.OutOfSync,
 		HealthStatus:  models.UnknownHealth,
 		LastSyncError: &message,
@@ -303,7 +303,8 @@ func (d *ApplicationDeployer) completeEvent(ctx context.Context, requestID, appl
 	}
 }
 
-func updateApplicationStatus(ctx context.Context, applicationID string, updates models.Application, log *zerolog.Logger) error {
+// UpdateApplicationStatus writes nonzero status fields and notifies subscribers.
+func UpdateApplicationStatus(ctx context.Context, applicationID string, updates models.Application, log *zerolog.Logger) {
 	_, err := gorm.G[models.Application](db.DB).
 		Where("id = ?", applicationID).
 		Updates(ctx, updates)
@@ -311,7 +312,6 @@ func updateApplicationStatus(ctx context.Context, applicationID string, updates 
 		log.Error().Err(err).Str("applicationId", applicationID).Msg("failed to update application status")
 	}
 	sse.PublishUpdate(sse.TopicApplications.For(applicationID))
-	return err
 }
 
 func markDeploymentInProgress(ctx context.Context, applicationID string, clearError, clearCatchUp bool, log *zerolog.Logger) error {

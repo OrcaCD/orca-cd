@@ -75,13 +75,13 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 		if clearCatchUp(ctx, result.ApplicationId, log) {
 			columns = append(columns, "CatchUpPending")
 		}
-		err = updateApplicationColumns(ctx, agentID, result.ApplicationId, models.Application{
+		err = updateApplicationStatus(ctx, agentID, result.ApplicationId, models.Application{
 			SyncStatus:     models.Synced,
 			LastSyncedAt:   &now,
 			LastSyncError:  &cleared,
 			LastSyncSource: &source,
 			CatchUpPending: false,
-		}, "SyncStatus", columns, log)
+		}, columns, log)
 		if err != nil {
 			return deployment != nil || hadRunningEvent
 		}
@@ -108,11 +108,11 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 	if clearCatchUp(ctx, result.ApplicationId, log) {
 		columns = append(columns, "CatchUpPending")
 	}
-	_ = updateApplicationColumns(ctx, agentID, result.ApplicationId, models.Application{
+	_ = updateApplicationStatus(ctx, agentID, result.ApplicationId, models.Application{
 		SyncStatus:     models.OutOfSync,
 		LastSyncError:  &errMsg,
 		CatchUpPending: false,
-	}, "SyncStatus", columns, log)
+	}, columns, log)
 	var target *models.ApplicationDeployment
 	if event != nil && ctx.Err() == nil {
 		var previous *string
@@ -127,7 +127,7 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 		triggerAutomaticRollback(ctx, app, target, models.ApplicationEventSourceDeploymentFailure, event, log)
 	}
 
-	writeCtx, cancelWrite := failureEventWriteContext(ctx)
+	writeCtx, cancelWrite := applicationevents.WriteContext(ctx)
 	defer cancelWrite()
 	completeDeployEvent(writeCtx, result, models.ApplicationEventFailed, &errMsg, log)
 	if ctx.Err() != nil {
@@ -138,12 +138,6 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 		triggerAutomaticRollback(ctx, app, target, models.ApplicationEventSourceDeploymentFailure, event, log)
 	}
 	return discarded != nil || hadRunningEvent
-}
-
-// A result already received from an agent should survive cancellation of the
-// context that carried it, with a deadline of its own for the database write.
-func failureEventWriteContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 }
 
 // forgetCurrentDeployment clears the current deployment of an application
@@ -235,21 +229,10 @@ func clearCatchUp(ctx context.Context, applicationID string, log *zerolog.Logger
 	return !hasPending
 }
 
-func updateApplicationColumns(ctx context.Context, agentID string, applicationID string, updates models.Application, column string, columns []any, log *zerolog.Logger) error {
+func updateApplicationStatus(ctx context.Context, agentID string, applicationID string, updates models.Application, extraColumns []any, log *zerolog.Logger) error {
 	_, err := gorm.G[models.Application](db.DB).
 		Where("id = ? AND agent_id = ?", applicationID, agentID).
-		Select(column, columns...).
-		Updates(ctx, updates)
-	if err != nil {
-		log.Error().Err(err).Str("applicationId", applicationID).Msg("failed to update application status")
-	}
-	sse.PublishUpdate(sse.TopicApplications.For(applicationID))
-	return err
-}
-
-func updateApplicationStatus(ctx context.Context, agentID string, applicationID string, updates models.Application, log *zerolog.Logger) error {
-	_, err := gorm.G[models.Application](db.DB).
-		Where("id = ? AND agent_id = ?", applicationID, agentID).
+		Select("SyncStatus", extraColumns...).
 		Updates(ctx, updates)
 	if err != nil {
 		log.Error().Err(err).Str("applicationId", applicationID).Msg("failed to update application status")

@@ -7,8 +7,6 @@ import (
 	"strings"
 )
 
-type FileUtils struct{}
-
 // DoesNotLookLikeFilePath validates that a path is safe and doesn't contain path traversal sequences.
 func DoesNotLookLikeFilePath(name string) error {
 	if strings.TrimSpace(name) == "" {

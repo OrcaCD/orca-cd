@@ -12,21 +12,21 @@ export interface UserDetail {
 	updatedAt: string;
 }
 
-export interface UserDetailWithEnrollment extends UserDetail {
+interface UserDetailWithEnrollment extends UserDetail {
 	enrollmentToken: string;
 }
 
-export interface UserDetailWithOptionalEnrollment extends UserDetail {
+interface UserDetailWithOptionalEnrollment extends UserDetail {
 	enrollmentToken?: string;
 }
 
-export interface CreateUserRequest {
+interface CreateUserRequest {
 	name: string;
 	email: string;
 	roleIds: string[];
 }
 
-export interface UpdateUserRequest {
+interface UpdateUserRequest {
 	name: string;
 	email: string;
 	roleIds: string[];

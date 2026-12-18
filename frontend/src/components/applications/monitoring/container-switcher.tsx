@@ -4,7 +4,7 @@ import { containerKey, isScaled, type ContainerInfo } from "@/lib/application-co
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
 
-export function containerLabel(container: ContainerInfo, containers: ContainerInfo[]): string {
+function containerLabel(container: ContainerInfo, containers: ContainerInfo[]): string {
 	return isScaled(container, containers)
 		? m.monitoringReplica({ service: container.service, number: container.containerNumber })
 		: container.service;

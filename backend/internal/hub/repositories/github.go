@@ -18,7 +18,7 @@ import (
 const githubAPIBase = "https://api.github.com"
 const githubRawContentType = "application/vnd.github.raw+json"
 
-type githubProvider struct{}
+type githubProvider struct{ tokenAuth }
 
 type githubBranch struct {
 	Name string `json:"name"`
@@ -90,13 +90,6 @@ func parseGitHubURL(rawURL string) (owner, repo string, err error) {
 
 func (githubProvider) ParseURL(rawURL string) (string, string, error) {
 	return parseGitHubURL(rawURL)
-}
-
-func (githubProvider) SupportedAuthMethods() []models.RepositoryAuthMethod {
-	return []models.RepositoryAuthMethod{
-		models.AuthMethodNone,
-		models.AuthMethodToken,
-	}
 }
 
 func (githubProvider) TestConnection(ctx context.Context, repo *models.Repository) error {

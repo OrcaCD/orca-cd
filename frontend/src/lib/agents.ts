@@ -1,6 +1,6 @@
 import { fetcher } from "./api";
 
-export const AGENT_LOGS_CAPABILITY = "agent-logs";
+const AGENT_LOGS_CAPABILITY = "agent-logs";
 
 export enum AgentStatus {
 	Offline = "offline",
@@ -37,13 +37,13 @@ export interface AgentWithTokenResponse extends Agent {
 	agentImage: string;
 }
 
-export interface CreateAgentRequest {
+interface CreateAgentRequest {
 	name: string;
 	icon: string;
 	allowedIps?: string[];
 }
 
-export interface UpdateAgentRequest {
+interface UpdateAgentRequest {
 	name: string;
 	icon: string;
 	allowedIps?: string[];

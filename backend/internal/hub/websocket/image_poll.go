@@ -122,7 +122,7 @@ func handleFailedImagePull(ctx context.Context, app *models.Application, r *mess
 		triggerAutomaticRollback(ctx, app, target, models.ApplicationEventSourceDeploymentFailure, event, log)
 	}
 
-	writeCtx, cancelWrite := failureEventWriteContext(ctx)
+	writeCtx, cancelWrite := applicationevents.WriteContext(ctx)
 	defer cancelWrite()
 	recordImagePullHistory(writeCtx, r, false, log)
 	sse.PublishUpdate(sse.TopicApplications.For(r.ApplicationId))

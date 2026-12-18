@@ -11,7 +11,7 @@ export enum HealthChangeReason {
 	AgentOffline = "agent_offline",
 }
 
-export interface ServiceHealth {
+interface ServiceHealth {
 	name: string;
 	status: HealthStatus;
 }

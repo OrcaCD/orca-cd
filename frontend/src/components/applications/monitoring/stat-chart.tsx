@@ -13,7 +13,7 @@ import {
 } from "@/lib/container-stats";
 import { getLocale } from "@/lib/paraglide/runtime";
 
-export interface ChartSeries {
+interface ChartSeries {
 	key: string;
 	label: string;
 	color: string;

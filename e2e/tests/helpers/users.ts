@@ -5,7 +5,7 @@ import { uniqueId, useNewClientIp, type ApiAdminUser } from "./oidc.ts";
 
 import { enroll, installAuthenticator } from "./passkeys.ts";
 
-export interface TestUser extends ApiAdminUser {
+interface TestUser extends ApiAdminUser {
 	enrollmentToken: string;
 }
 

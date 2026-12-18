@@ -18,7 +18,7 @@ export interface RepositoryFileSource {
 	loadFailed: boolean;
 }
 
-export interface RepositoryFile {
+interface RepositoryFile {
 	path: string;
 	displayPath: string;
 }

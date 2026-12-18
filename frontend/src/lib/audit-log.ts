@@ -34,7 +34,7 @@ export enum TargetType {
 	Settings = "settings",
 }
 
-export enum EventType {
+enum EventType {
 	Created = "created",
 	Updated = "updated",
 	Deleted = "deleted",

@@ -4,7 +4,7 @@ import { APP_URL } from "../const.ts";
 import { api } from "./api.ts";
 import { gotoApp } from "./navigation.ts";
 
-export interface ApiToken {
+interface ApiToken {
 	id: string;
 	name: string;
 	prefix: string;

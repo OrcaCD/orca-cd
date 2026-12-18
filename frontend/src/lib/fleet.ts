@@ -73,7 +73,7 @@ export function getFleetCategory(app: ApplicationListItem): FleetCategory {
 	return "unknown";
 }
 
-export interface StatusIndicator {
+interface StatusIndicator {
 	label: () => string;
 	dotClass: string;
 }

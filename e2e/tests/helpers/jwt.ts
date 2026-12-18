@@ -15,9 +15,9 @@ const hubKey = deriveSigningKey(APP_SECRET);
 
 const base64url = (value: Buffer | string) => Buffer.from(value).toString("base64url");
 
-export type Claims = Record<string, unknown>;
+type Claims = Record<string, unknown>;
 
-export interface TokenOptions {
+interface TokenOptions {
 	subject: string;
 	/** Seconds relative to now, negative values produce an expired token */
 	expiresIn?: number;

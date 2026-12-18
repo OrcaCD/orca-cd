@@ -15,7 +15,7 @@ function getSyncStatusColor(syncStatus: RepositorySyncStatus): string {
 	}
 }
 
-export function getRepositorySyncStatusLabel(syncStatus: RepositorySyncStatus): string {
+function getRepositorySyncStatusLabel(syncStatus: RepositorySyncStatus): string {
 	switch (syncStatus) {
 		case "syncing":
 			return m.repoSyncStatusSyncing();

@@ -22,7 +22,7 @@ export type PermissionAction =
 
 export type RoleBuiltIn = "admin" | "user";
 
-export type UserRoleSource = "manual" | "oidc";
+type UserRoleSource = "manual" | "oidc";
 
 export const permissionResources: PermissionResource[] = [
 	"application",

@@ -213,7 +213,7 @@ func failHealthGate(ctx context.Context, app *models.Application, deployment *mo
 	}
 	if rollbackBeforeCompletion {
 		triggerAutomaticRollback(ctx, app, target, models.ApplicationEventSourceHealthCheck, event, log)
-		writeCtx, cancelWrite := failureEventWriteContext(ctx)
+		writeCtx, cancelWrite := applicationevents.WriteContext(ctx)
 		defer cancelWrite()
 		if _, err := applicationevents.Complete(writeCtx, *deployment.RequestId, app.Id, models.ApplicationEventFailed, &reason); err != nil {
 			log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to complete rejected deployment event")

@@ -29,6 +29,15 @@ type Provider interface {
 	GetLatestCommit(ctx context.Context, repo *models.Repository, branch string) (CommitInfo, error)
 }
 
+type tokenAuth struct{}
+
+func (tokenAuth) SupportedAuthMethods() []models.RepositoryAuthMethod {
+	return []models.RepositoryAuthMethod{
+		models.AuthMethodNone,
+		models.AuthMethodToken,
+	}
+}
+
 const maxProviderResponseBytes = 32 << 20 // 32 MiB
 
 // maxProviderPages bounds paginated listings so a hostile server cannot keep returning "next page" forever.

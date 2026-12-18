@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { APP_URL } from "../const.ts";
 
-export interface StreamEvent {
+interface StreamEvent {
 	name: string;
 	data: any;
 }

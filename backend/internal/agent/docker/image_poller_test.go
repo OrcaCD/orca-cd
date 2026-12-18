@@ -37,6 +37,17 @@ func newTestPoller(t *testing.T, sender MessageSender) *ImagePoller {
 	return NewImagePoller(c, sender, zerolog.Nop(), 0)
 }
 
+// SettingsFor returns a copy of the current settings for appID, or nil if not configured.
+func (p *ImagePoller) SettingsFor(appID string) *PollSettings {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if state, ok := p.apps[appID]; ok {
+		copy := state.settings
+		return &copy
+	}
+	return nil
+}
+
 func applyOne(p *ImagePoller, appID, appName string, settings PollSettings) {
 	p.ApplySettings([]AppPollConfig{{AppID: appID, AppName: appName, Settings: settings}})
 }

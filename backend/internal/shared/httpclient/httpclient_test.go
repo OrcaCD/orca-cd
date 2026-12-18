@@ -91,6 +91,14 @@ func TestNewRequest_WithBody(t *testing.T) {
 	}
 }
 
+func Get(ctx context.Context, url string) (*http.Response, error) {
+	req, err := NewRequest(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	return Default.Do(req)
+}
+
 func TestGet_BlocksSSRFToLocalhost(t *testing.T) {
 	// httptest.NewServer binds to 127.0.0.1, which the SSRF-safe dialer must reject.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

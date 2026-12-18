@@ -5,15 +5,11 @@ import {
 	BreadcrumbPage,
 } from "@/components/ui/breadcrumb";
 import {
-	SidebarGroup,
-	SidebarGroupLabel,
-	SidebarGroupContent,
-	SidebarMenu,
-	useSidebar,
-	SidebarMenuItem,
-	SidebarMenuButton,
-} from "@/components/ui/sidebar";
-import { SidebarLayout, sidebarMenuButtonClass } from "@/components/sidebar-layout";
+	SidebarLayout,
+	ResourceSidebar,
+	type ResourceGroup,
+	isActivePath,
+} from "@/components/sidebar-layout";
 import { useFetch } from "@/lib/api";
 import type { Repository } from "@/lib/repositories";
 import { m } from "@/lib/paraglide/messages";
@@ -24,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/repositories/$id")({
 	component: RepositorySettingsLayout,
 });
 
-const sidebarItems = [
+const sidebarItems: ResourceGroup["children"] = [
 	{
 		title: () => m.editRepositoryAuthShort(),
 		icon: KeyRound,
@@ -42,30 +38,18 @@ const sidebarItems = [
 	},
 ];
 
+const sidebarGroups = [{ title: () => m.repositorySettings(), children: sidebarItems }];
+
 function RepositorySettingsLayout() {
 	const { id } = Route.useParams();
 	const { data: repository } = useFetch<Repository>(`/repositories/${id}`);
 	const pathname = useRouterState({ select: (state) => state.location.pathname });
 
-	const currentPage = sidebarItems.find((item) => {
-		const path = item.to.replace("$id", id);
-		return pathname === path || pathname.startsWith(`${path}/`);
-	});
+	const currentPage = sidebarItems.find((item) => isActivePath(pathname, item.to, id));
 
 	return (
 		<SidebarLayout
-			sidebar={
-				<SidebarGroup>
-					<SidebarGroupLabel>{m.repositorySettings()}</SidebarGroupLabel>
-					<SidebarGroupContent>
-						<SidebarMenu>
-							{sidebarItems.map((item) => (
-								<SidebarItem key={item.to} item={item} pathname={pathname} id={id} />
-							))}
-						</SidebarMenu>
-					</SidebarGroupContent>
-				</SidebarGroup>
-			}
+			sidebar={<ResourceSidebar groups={sidebarGroups} pathname={pathname} id={id} />}
 			breadcrumb={
 				<>
 					<BreadcrumbItem>
@@ -88,37 +72,5 @@ function RepositorySettingsLayout() {
 		>
 			<Outlet />
 		</SidebarLayout>
-	);
-}
-
-function SidebarItem({
-	item,
-	pathname,
-	id,
-}: {
-	item: (typeof sidebarItems)[number];
-	pathname: string;
-	id: string;
-}) {
-	const { isMobile, setOpenMobile } = useSidebar();
-
-	const targetPath = item.to.replace("$id", id);
-	const isActive = pathname === targetPath || pathname.startsWith(`${targetPath}/`);
-
-	const Icon = item.icon;
-
-	return (
-		<SidebarMenuItem className="mb-0.5">
-			<SidebarMenuButton
-				isActive={isActive}
-				className={sidebarMenuButtonClass}
-				render={
-					<Link to={item.to} params={{ id }} onClick={() => isMobile && setOpenMobile(false)}>
-						{Icon && <Icon className="h-4 w-4" />}
-						<span>{item.title()}</span>
-					</Link>
-				}
-			/>
-		</SidebarMenuItem>
 	);
 }

@@ -43,7 +43,7 @@ export interface ApiApplication {
 	};
 }
 
-export interface ApiApplicationEvent {
+interface ApiApplicationEvent {
 	id: string;
 	type: string;
 	source: string;

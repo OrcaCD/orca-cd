@@ -1,32 +1,18 @@
+import type { BranchDefinitions, RecordedRequest } from "../../mock/gitea/store.ts";
+import { mockControl } from "./mock-control.ts";
 import { GITEA_MOCK_API_PORT, GITEA_MOCK_CONTROL_URL } from "../const.ts";
 
-export const GITEA_MOCK_HOST_URL = `https://host.docker.internal:${GITEA_MOCK_API_PORT}`;
-
-export interface MockRequest {
-	method: string;
-	path: string;
-	authorized: boolean;
-}
+const GITEA_MOCK_HOST_URL = `https://host.docker.internal:${GITEA_MOCK_API_PORT}`;
 
 export function repoUrl(name: string) {
 	return `${GITEA_MOCK_HOST_URL}/${name}`;
 }
 
-async function control(path: string, method: string, body?: unknown) {
-	const response = await fetch(`${GITEA_MOCK_CONTROL_URL}/__control/repos/${path}`, {
-		method,
-		headers: { "Content-Type": "application/json" },
-		body: body === undefined ? undefined : JSON.stringify(body),
-	});
-	if (!response.ok) {
-		throw new Error(`Gitea mock ${method} ${path} failed: ${response.status}`);
-	}
-	return response;
-}
+const control = mockControl("Gitea", `${GITEA_MOCK_CONTROL_URL}/__control/repos`);
 
 export async function createRepo(
 	name: string,
-	options: { branches?: Record<string, { files?: Record<string, string> }>; token?: string } = {},
+	options: { branches?: BranchDefinitions; token?: string } = {},
 ) {
 	await control(name, "PUT", options);
 }
@@ -63,7 +49,7 @@ export async function requireToken(name: string, token: string | null) {
 }
 
 export async function requests(name: string) {
-	return (await (await control(`${name}/requests`, "GET")).json()) as MockRequest[];
+	return (await (await control(`${name}/requests`, "GET")).json()) as RecordedRequest[];
 }
 
 export async function deleteRepo(name: string) {

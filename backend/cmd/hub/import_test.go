@@ -14,39 +14,12 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
-func setupImportTestEnv(t *testing.T) {
-	t.Helper()
-
-	originalWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("failed to get working directory: %v", err)
-	}
-	workDir := t.TempDir()
-	if err := os.Chdir(workDir); err != nil {
-		t.Fatalf("failed to change working directory: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Join(workDir, "data"), 0750); err != nil {
-		t.Fatalf("failed to create data dir: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = db.Close()
-		_ = os.Chdir(originalWD)
-	})
-
-	t.Setenv("APP_URL", "http://localhost")
-	t.Setenv("APP_SECRET", "test-secret-that-is-long-enough-32ch")
-}
-
-func runBackupCommand(out *bytes.Buffer, backupPath string) error {
-	return runExportCommand(out, backupPath)
-}
-
 func TestRunImportCommand_Succeeds(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	var backupOut bytes.Buffer
-	if err := runBackupCommand(&backupOut, "test-backup.db"); err != nil {
-		t.Fatalf("runBackupCommand() unexpected error: %v", err)
+	if err := runExportCommand(&backupOut, "test-backup.db"); err != nil {
+		t.Fatalf("runExportCommand() unexpected error: %v", err)
 	}
 
 	backupPath := filepath.Join("data", "test-backup.db")
@@ -73,13 +46,13 @@ func TestRunImportCommand_Succeeds(t *testing.T) {
 }
 
 func TestRunImportCommand_InitializesCipherBeforeConnecting(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 	t.Setenv("APP_SECRET", testOldAppSecret)
 	seedKeyRotateCommandDatabase(t)
 
 	backupPath := filepath.Join("data", "test-backup.db")
-	if err := runBackupCommand(&bytes.Buffer{}, "test-backup.db"); err != nil {
-		t.Fatalf("runBackupCommand() unexpected error: %v", err)
+	if err := runExportCommand(&bytes.Buffer{}, "test-backup.db"); err != nil {
+		t.Fatalf("runExportCommand() unexpected error: %v", err)
 	}
 	clearDefaultCipher(t)
 
@@ -89,11 +62,11 @@ func TestRunImportCommand_InitializesCipherBeforeConnecting(t *testing.T) {
 }
 
 func TestRunImportCommand_ReplacesDatabaseEncryptedWithAnotherSecret(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 	t.Setenv("APP_SECRET", testNewAppSecret)
 
-	if err := runBackupCommand(&bytes.Buffer{}, "test-backup.db"); err != nil {
-		t.Fatalf("runBackupCommand() unexpected error: %v", err)
+	if err := runExportCommand(&bytes.Buffer{}, "test-backup.db"); err != nil {
+		t.Fatalf("runExportCommand() unexpected error: %v", err)
 	}
 	// The live database now holds an application the current secret cannot decrypt.
 	seedKeyRotateCommandDatabase(t)
@@ -105,11 +78,11 @@ func TestRunImportCommand_ReplacesDatabaseEncryptedWithAnotherSecret(t *testing.
 }
 
 func TestRunImportCommand_ExplainsBackupEncryptedWithAnotherSecret(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 	t.Setenv("APP_SECRET", testOldAppSecret)
 	seedKeyRotateCommandDatabase(t)
-	if err := runBackupCommand(&bytes.Buffer{}, "test-backup.db"); err != nil {
-		t.Fatalf("runBackupCommand() unexpected error: %v", err)
+	if err := runExportCommand(&bytes.Buffer{}, "test-backup.db"); err != nil {
+		t.Fatalf("runExportCommand() unexpected error: %v", err)
 	}
 	t.Setenv("APP_SECRET", testNewAppSecret)
 
@@ -121,11 +94,11 @@ func TestRunImportCommand_ExplainsBackupEncryptedWithAnotherSecret(t *testing.T)
 }
 
 func TestRunImportCommand_OutputContainsSourcePath(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	var backupOut bytes.Buffer
-	if err := runBackupCommand(&backupOut, "test-backup.db"); err != nil {
-		t.Fatalf("runBackupCommand() unexpected error: %v", err)
+	if err := runExportCommand(&backupOut, "test-backup.db"); err != nil {
+		t.Fatalf("runExportCommand() unexpected error: %v", err)
 	}
 
 	backupPath := filepath.Join("data", "test-backup.db")
@@ -145,7 +118,7 @@ func TestRunImportCommand_OutputContainsSourcePath(t *testing.T) {
 }
 
 func TestRunImportCommand_FailsIfFileNotFound(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	var out bytes.Buffer
 	err := runImportCommand(&out, "nonexistent-backup.db", true)
@@ -158,7 +131,7 @@ func TestRunImportCommand_FailsIfFileNotFound(t *testing.T) {
 }
 
 func TestRunImportCommand_FailsInDemoMode(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 	t.Setenv("DEMO", "true")
 
 	backupPath := filepath.Join("data", "test-backup.db")
@@ -177,11 +150,11 @@ func TestRunImportCommand_FailsInDemoMode(t *testing.T) {
 }
 
 func TestRunImportCommand_AbsoluteBackupPath(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	var backupOut bytes.Buffer
-	if err := runBackupCommand(&backupOut, "test-backup.db"); err != nil {
-		t.Fatalf("runBackupCommand() unexpected error: %v", err)
+	if err := runExportCommand(&backupOut, "test-backup.db"); err != nil {
+		t.Fatalf("runExportCommand() unexpected error: %v", err)
 	}
 
 	relBackupPath := filepath.Join("data", "test-backup.db")
@@ -201,7 +174,7 @@ func TestRunImportCommand_AbsoluteBackupPath(t *testing.T) {
 }
 
 func TestRunImportCommand_FailsIfBackupIsInvalid(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	backupPath := filepath.Join("data", "invalid-backup.db")
 	if err := os.WriteFile(backupPath, []byte("invalid data"), 0600); err != nil {
@@ -222,11 +195,11 @@ func TestRunImportCommand_FailsIfBackupIsInvalid(t *testing.T) {
 }
 
 func TestRunImportCommand_RejectsNewerBackup(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	var backupOut bytes.Buffer
-	if err := runBackupCommand(&backupOut, "newer-backup.db"); err != nil {
-		t.Fatalf("runBackupCommand() unexpected error: %v", err)
+	if err := runExportCommand(&backupOut, "newer-backup.db"); err != nil {
+		t.Fatalf("runExportCommand() unexpected error: %v", err)
 	}
 	backupPath := filepath.Join("data", "newer-backup.db")
 
@@ -273,7 +246,7 @@ func TestRunImportCommand_RejectsNewerBackup(t *testing.T) {
 }
 
 func TestRunImportCommand_MissingAppSecret(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	backupPath := filepath.Join("data", "test-backup.db")
 	if err := os.WriteFile(backupPath, []byte("test"), 0600); err != nil {
@@ -293,7 +266,7 @@ func TestRunImportCommand_MissingAppSecret(t *testing.T) {
 }
 
 func TestRunImportCommand_MissingAppURL(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	backupPath := filepath.Join("data", "test-backup.db")
 	if err := os.WriteFile(backupPath, []byte("test"), 0600); err != nil {
@@ -313,7 +286,7 @@ func TestRunImportCommand_MissingAppURL(t *testing.T) {
 }
 
 func TestRunImportCommand_UserCancellation(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	backupPath := filepath.Join("data", "test-backup.db")
 	if err := os.WriteFile(backupPath, []byte("test"), 0600); err != nil {
@@ -332,7 +305,7 @@ func TestRunImportCommand_UserCancellation(t *testing.T) {
 }
 
 func TestRunImportCommand_InvalidUserInput(t *testing.T) {
-	setupImportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	backupPath := filepath.Join("data", "test-backup.db")
 	if err := os.WriteFile(backupPath, []byte("test"), 0600); err != nil {

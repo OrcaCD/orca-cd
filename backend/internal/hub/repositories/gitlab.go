@@ -17,7 +17,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/shared/httpclient"
 )
 
-type gitlabProvider struct{}
+type gitlabProvider struct{ tokenAuth }
 
 type parsedGitLabRepositoryURL struct {
 	baseURL   string
@@ -115,13 +115,6 @@ func parseGitLabRepositoryURL(rawURL string) (parsedGitLabRepositoryURL, error) 
 
 func (gitlabProvider) ParseURL(rawURL string) (string, string, error) {
 	return parseGitLabURL(rawURL)
-}
-
-func (gitlabProvider) SupportedAuthMethods() []models.RepositoryAuthMethod {
-	return []models.RepositoryAuthMethod{
-		models.AuthMethodNone,
-		models.AuthMethodToken,
-	}
 }
 
 func (gitlabProvider) TestConnection(ctx context.Context, repo *models.Repository) error {

@@ -16,14 +16,7 @@ const (
 
 type AgentUpdateBlocker string
 
-const (
-	AgentUpdateBlockerNone           AgentUpdateBlocker = ""
-	AgentUpdateBlockerNotInContainer AgentUpdateBlocker = "not_in_container"
-	AgentUpdateBlockerLocalImage     AgentUpdateBlocker = "local_image"
-	AgentUpdateBlockerOrchestrated   AgentUpdateBlocker = "orchestrated"
-	AgentUpdateBlockerAutoRemove     AgentUpdateBlocker = "auto_remove"
-	AgentUpdateBlockerDisabled       AgentUpdateBlocker = "disabled"
-)
+const AgentUpdateBlockerDisabled AgentUpdateBlocker = "disabled"
 
 type Agent struct {
 	Base
