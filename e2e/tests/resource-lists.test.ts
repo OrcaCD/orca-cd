@@ -89,7 +89,7 @@ for (const [path, resource] of Object.entries(resources)) {
 				await expect(menu.getByText(action, { exact: true })).toBeVisible();
 			}
 			const details = menu.getByText("Details", { exact: true });
-			if (path === "applications" || path === "agents") {
+			if (path === "applications" || path === "agents" || path === "repositories") {
 				const href = `/${path}/${resource.id}`;
 				await expect(details).toHaveAttribute("href", href);
 				await page.keyboard.press("Escape");
@@ -100,9 +100,7 @@ for (const [path, resource] of Object.entries(resources)) {
 			} else {
 				await details.click();
 				const dialog = page.getByRole("dialog", { name: resource.name });
-				await expect(dialog).toContainText(
-					path === "repositories" ? "Storefront" : "Deployment failed",
-				);
+				await expect(dialog).toContainText("Deployment failed");
 				await page.keyboard.press("Escape");
 				await expect(dialog).toBeHidden();
 				await page.getByRole("button", { name: resource.name, exact: true }).click();
