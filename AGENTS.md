@@ -35,7 +35,7 @@ just lint           # golangci-lint + go mod verify + buf lint
 just fmt            # golangci-lint fmt + buf format
 just test           # all tests with race detection (gotestsum, -failfast)
 just test-coverage  # tests + HTML coverage report
-just proto          # regenerate internal/proto/messages.pb.go from messages.proto
+just proto          # regenerate Go bindings for internal/proto/*.proto
 ```
 
 Tests require `CGO_ENABLED=1` (SQLite, race detector). Running a single package or test:
@@ -108,7 +108,7 @@ Hub (Go, port 8080)  ◄── WebSocket (encrypted, protobuf) ──►  Agent 
 
 ### Shared (`backend/internal/shared/`, `backend/internal/proto/`)
 
-- `proto/messages.proto` — all Hub↔Agent WebSocket message types (regenerate with `just proto`)
+- `proto/messages.proto` — Hub↔Agent WebSocket envelopes. Payloads are grouped by domain in adjacent `.proto` files (regenerate with `just proto`).
 - `wscrypto/` — hybrid ML-KEM-768 + X25519 handshake that derives the WebSocket session key
 - `agenttoken/` — agent auth tokens
 

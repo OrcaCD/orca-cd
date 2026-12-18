@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package messages;
+
+import "health.proto";
+
+option go_package = "./messages";
+
+message ContainerListRequest {
+  string request_id = 1;
+  string application_id = 2;
+}
+
+message PortBinding {
+  string ip = 1;
+  // Zero when not published.
+  uint32 public_port = 2;
+  uint32 private_port = 3;
+  string protocol = 4;
+}
+
+message NetworkInfo {
+  string name = 1;
+  string ip_address = 2;
+  repeated string aliases = 3;
+}
+
+message MountInfo {
+  string type = 1;
+  string name = 2;
+  string destination = 3;
+  bool read_only = 4;
+}
+
+message ContainerInfo {
+  string id = 1;
+  string name = 2;
+  string service = 3;
+  string state = 4;
+  HealthStatus health = 5;
+  string health_raw = 6;
+  string image = 7;
+  string image_id = 8;
+  // Empty for images that did not come from a registry.
+  string image_digest = 9;
+  int32 restart_count = 10;
+  int32 exit_code = 11;
+  int64 created_at_ms = 12;
+  // Zero when unset.
+  int64 started_at_ms = 13;
+  int64 finished_at_ms = 14;
+  repeated PortBinding ports = 15;
+  repeated NetworkInfo networks = 16;
+  repeated MountInfo mounts = 17;
+  // Compose replica number, 0 when unknown.
+  int32 container_number = 18;
+  bool oom_killed = 19;
+  // Why the container could not start, from the Docker state.
+  string error = 20;
+  string restart_policy = 21;
+  string log_driver = 22;
+  int32 health_failing_streak = 23;
+  double cpu_limit = 24;
+}
+
+message ContainerListResult {
+  string request_id = 1;
+  string application_id = 2;
+  bool success = 3;
+  string error_message = 4;
+  repeated ContainerInfo containers = 5;
+}
+
+message ContainerInspectRequest {
+  string request_id = 1;
+  string application_id = 2;
+  string container_id = 3;
+}
+
+message ContainerInspectResult {
+  string request_id = 1;
+  string application_id = 2;
+  bool success = 3;
+  string error_message = 4;
+  // Sanitized by the agent: no environment variables, secrets redacted.
+  string inspect_json = 5;
+}

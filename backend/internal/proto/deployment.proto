@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package messages;
+
+import "images.proto";
+
+option go_package = "./messages";
+
+message DeployRequest {
+  string request_id = 1;
+  string application_id = 2;
+  string application_name = 3;
+  string compose_file = 4;
+  bool delete_old_images = 5;
+  // Images to run instead of the ones the compose file names, so a rollback
+  // runs the exact images of an earlier deployment.
+  repeated ServiceImage pinned_images = 6;
+  ImageRetention image_retention = 7;
+  // Absent leaves the agent's managed files alone. Present replaces the whole
+  // set, including an empty set when files were deselected.
+  DeploymentFiles additional_files = 8;
+}
+
+message DeploymentFiles {
+  // Destinations relative to the deployed Compose file.
+  map<string, bytes> files = 1;
+}
+
+message DeployResult {
+  string request_id = 1;
+  string application_id = 2;
+  bool success = 3;
+  string error_message = 4;
+  // Images the services run after a successful deployment.
+  repeated ServiceImage images = 5;
+  repeated ComposeWarning warnings = 6;
+  string compose_file_sha256 = 7;
+}
+
+message ComposeWarning {
+  string code = 1;
+  string service = 2;
+  string field = 3;
+}
+
+message DeleteRequest {
+  string request_id = 1;
+  string application_id = 2;
+  string application_name = 3;
+}
+
+message DeleteResult {
+  string request_id = 1;
+  string application_id = 2;
+  bool success = 3;
+  string error_message = 4;
+}
