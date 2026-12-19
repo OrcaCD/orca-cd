@@ -58,7 +58,7 @@ export function HistoryTimeline({
 		<div className="ml-1.5 space-y-6 border-l border-border">
 			{groupByDay(events).map((group) => (
 				<section key={group.day} className="space-y-3">
-					<h2 className="pl-6 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+					<h2 className="pl-6 text-xs font-medium text-muted-foreground">
 						{formatDay(group.date)}
 					</h2>
 					<ol>

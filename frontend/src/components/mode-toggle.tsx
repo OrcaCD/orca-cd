@@ -180,7 +180,7 @@ export const ModeToggle = ({
 						size={showLabel ? "default" : "icon"}
 						onClick={handleClick}
 						className={cn(
-							"relative overflow-hidden transition-all",
+							"relative overflow-hidden transition-colors",
 							showLabel && "gap-2",
 							className,
 						)}

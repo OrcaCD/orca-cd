@@ -31,10 +31,8 @@ export function ErrorPage({ icon, code, title, description, details, onRetry }: 
 			<div className="relative flex w-full max-w-md flex-col items-center gap-6">
 				<div className="text-foreground [&_svg]:size-14 [&_svg]:stroke-[1.5]">{icon}</div>
 				<div className="flex flex-col gap-2">
-					{code && (
-						<span className="text-sm font-semibold tracking-widest text-primary">{code}</span>
-					)}
-					<h1 className="text-3xl font-bold tracking-tight text-balance">{title}</h1>
+					{code && <span className="font-mono text-sm text-muted-foreground">{code}</span>}
+					<h1 className="text-3xl font-medium tracking-tight text-balance">{title}</h1>
 					<p className="text-balance text-muted-foreground">{description}</p>
 				</div>
 				{details && (
