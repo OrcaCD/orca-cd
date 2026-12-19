@@ -30,6 +30,10 @@
         "release-age": {
           "$ref": "#/$defs/duration",
           "description": "The minimum release age of the image of this service, at most 365d. The global minimum still applies when it is higher."
+        },
+        "auto-update": {
+          "type": "boolean",
+          "description": "Whether image polling, image pull webhooks and image pulls of the whole application update the image of this service. A pull that names the service still updates it. Defaults to true."
         }
       }
     },

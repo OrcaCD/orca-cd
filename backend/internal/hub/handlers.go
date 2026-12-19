@@ -167,6 +167,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			protected.PUT("/applications/:id/rollback/settings", app(models.ActionUpdate), routes.UpdateRollbackSettingsHandler)
 			protected.PUT("/applications/:id/release-age/settings", app(models.ActionUpdate), routes.UpdateReleaseAgeSettingsHandler)
 			protected.PUT("/applications/:id/release-age/services/:service", app(models.ActionPullImages), routes.UpdateServiceReleaseAgeHandler)
+			protected.PUT("/applications/:id/auto-update/services/:service", app(models.ActionPullImages), routes.UpdateServiceAutoUpdateHandler)
 			protected.GET("/applications/:id/image-updates", app(models.ActionRead), routes.ListApplicationImageUpdatesHandler)
 			protected.GET("/settings/release-age", routes.GetReleaseAgeSettingsHandler)
 			protected.PUT("/applications/:id", app(models.ActionUpdate), routes.UpdateApplicationHandler)

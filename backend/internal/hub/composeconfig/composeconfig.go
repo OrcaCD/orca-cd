@@ -41,6 +41,9 @@ type Config struct {
 	// serviceReleaseAges holds the release ages that x-orcacd of the compose
 	// services sets, by service name.
 	serviceReleaseAges map[string]int64
+	// serviceAutoUpdates holds whether x-orcacd of the compose services turns
+	// automatic image updates on or off, by service name.
+	serviceAutoUpdates map[string]bool
 }
 
 // maxComposeSize is the largest compose file that is parsed. Larger files
@@ -52,7 +55,7 @@ const maxComposeSize = 1 << 20
 // isn't valid YAML leaves the settings as they are, the agent reports it when
 // it deploys the file.
 func Parse(compose string) (*Config, error) {
-	cfg := &Config{values: map[string]any{}, serviceReleaseAges: map[string]int64{}}
+	cfg := &Config{values: map[string]any{}, serviceReleaseAges: map[string]int64{}, serviceAutoUpdates: map[string]bool{}}
 	var document map[string]any
 	if len(compose) > maxComposeSize || yaml.Unmarshal([]byte(compose), &document) != nil {
 		cfg.unreadable = true
@@ -138,6 +141,9 @@ func (c *Config) Managed() []string {
 	for _, service := range sortedKeys(c.serviceReleaseAges) {
 		names = append(names, ServiceReleaseAgeSetting(service))
 	}
+	for _, service := range sortedKeys(c.serviceAutoUpdates) {
+		names = append(names, ServiceAutoUpdateSetting(service))
+	}
 	return names
 }
 
@@ -197,6 +203,7 @@ func CopySettings(dst, src *models.Application) {
 	}
 	dst.ManagedSettings = src.ManagedSettings
 	dst.ReleaseAgeServiceOverrides = src.ReleaseAgeServiceOverrides
+	dst.AutoUpdateDisabledServices = src.AutoUpdateDisabledServices
 	dst.ComposeSettingsDisabled = src.ComposeSettingsDisabled
 }
 

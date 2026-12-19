@@ -711,3 +711,131 @@ func TestAdminUpdateReleaseAgeSettingsHandler_KeepsManagedAges(t *testing.T) {
 		t.Errorf("service overrides = %v, want %v", got.ReleaseAgeServiceOverrides, want)
 	}
 }
+
+func TestUpdateServiceAutoUpdateHandler(t *testing.T) {
+	setupTestDBWithApplications(t)
+	repo := seedTestRepository(t, "https://github.com/owner/repo-auto-update")
+	agent := seedTestAgent(t, "agent-auto-update")
+	app := seedTestApplication(t, repo.Id, agent.Id, "Auto Update App")
+	setService := func(appID, service, body string) *httptest.ResponseRecorder {
+		return invokeReleaseAgeHandler(t, UpdateServiceAutoUpdateHandler, http.MethodPut,
+			"/api/v1/applications/"+appID+"/auto-update/services/"+service, body,
+			gin.Params{{Key: "id", Value: appID}, {Key: "service", Value: service}})
+	}
+
+	if got := decodeApplication(t, setService(app.Id, "db", `{"enabled":true}`)).AutoUpdate.DisabledServices; got == nil || len(got) != 0 {
+		t.Errorf("expected no disabled services, got %v", got)
+	}
+	decodeApplication(t, setService(app.Id, "db", `{"enabled":false}`))
+	// Turning a service off twice keeps it once.
+	decodeApplication(t, setService(app.Id, "db", `{"enabled":false}`))
+	response := decodeApplication(t, setService(app.Id, "web", `{"enabled":false}`))
+	if got := response.AutoUpdate.DisabledServices; !slices.Equal(got, []string{"db", "web"}) {
+		t.Errorf("disabled services = %v, want [db web]", got)
+	}
+
+	response = decodeApplication(t, setService(app.Id, "db", `{"enabled":true}`))
+	if got := response.AutoUpdate.DisabledServices; !slices.Equal(got, []string{"web"}) {
+		t.Errorf("disabled services = %v, want [web]", got)
+	}
+	stored, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("load application: %v", err)
+	}
+	if !slices.Equal(stored.AutoUpdateDisabledServices, []string{"web"}) {
+		t.Errorf("stored disabled services = %v, want [web]", stored.AutoUpdateDisabledServices)
+	}
+
+	for _, body := range []string{`not json`, `{}`} {
+		if w := setService(app.Id, "db", body); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: expected 400, got %d", body, w.Code)
+		}
+	}
+	if w := setService(app.Id, strings.Repeat("s", maxServiceNameLength+1), `{"enabled":false}`); w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for a too long service name, got %d", w.Code)
+	}
+	if w := setService("missing", "db", `{"enabled":false}`); w.Code != http.StatusNotFound {
+		t.Errorf("expected 404 for an unknown application, got %d", w.Code)
+	}
+}
+
+func TestUpdateServiceAutoUpdateHandler_ManagedAndLimit(t *testing.T) {
+	setupTestDBWithApplications(t)
+	repo := seedTestRepository(t, "https://github.com/owner/repo-auto-update-limit")
+	agent := seedTestAgent(t, "agent-auto-update-limit")
+	app := seedTestApplication(t, repo.Id, agent.Id, "Auto Update Limit App")
+	disabled := make([]string, 0, maxDisabledAutoUpdates)
+	for i := range maxDisabledAutoUpdates {
+		disabled = append(disabled, fmt.Sprintf("service-%d", i))
+	}
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Select("AutoUpdateDisabledServices", "ManagedSettings").
+		Updates(t.Context(), models.Application{
+			AutoUpdateDisabledServices: disabled,
+			ManagedSettings:            []string{composeconfig.ServiceAutoUpdateSetting("service-0")},
+		}); err != nil {
+		t.Fatalf("update application: %v", err)
+	}
+	setService := func(service, body string) *httptest.ResponseRecorder {
+		return invokeReleaseAgeHandler(t, UpdateServiceAutoUpdateHandler, http.MethodPut,
+			"/api/v1/applications/"+app.Id+"/auto-update/services/"+service, body,
+			gin.Params{{Key: "id", Value: app.Id}, {Key: "service", Value: service}})
+	}
+
+	if w := setService("service-0", `{"enabled":true}`); w.Code != http.StatusConflict {
+		t.Errorf("expected 409 for a service x-orcacd manages, got %d", w.Code)
+	}
+	if w := setService("one-too-many", `{"enabled":false}`); w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 above the limit, got %d", w.Code)
+	}
+	// A disabled service can still be turned off again and on.
+	decodeApplication(t, setService("service-1", `{"enabled":false}`))
+	decodeApplication(t, setService("service-1", `{"enabled":true}`))
+}
+
+func TestListApplicationImageUpdatesHandler_DisabledServices(t *testing.T) {
+	setupTestDBWithApplications(t)
+	repo := seedTestRepository(t, "https://github.com/owner/repo-image-updates-disabled")
+	agent := seedTestAgent(t, "agent-image-updates-disabled")
+	app := seedTestApplication(t, repo.Id, agent.Id, "Image Updates Disabled App")
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Select("AutoUpdateDisabledServices").
+		Updates(t.Context(), models.Application{AutoUpdateDisabledServices: []string{"db", "cache"}}); err != nil {
+		t.Fatalf("update application: %v", err)
+	}
+
+	checkedAt := time.Now().UTC().Truncate(time.Second)
+	rows := []models.ApplicationImageUpdate{
+		{ApplicationId: app.Id, Service: "web", Image: "ghcr.io/org/web:1", Status: models.ImageUpdateAvailable, NewDigest: "sha256:web", CheckedAt: checkedAt},
+		{ApplicationId: app.Id, Service: "db", Image: "postgres:17", Status: models.ImageUpdateAvailable, NewDigest: "sha256:db", NewVersion: "17.2", CheckedAt: checkedAt},
+		{ApplicationId: app.Id, Service: "cache", Image: "redis:7", Status: models.ImageUpdateFailed, Reason: "unauthorized", CheckedAt: checkedAt},
+	}
+	if err := gorm.G[models.ApplicationImageUpdate](db.DB).CreateInBatches(t.Context(), &rows, 10); err != nil {
+		t.Fatalf("seed image updates: %v", err)
+	}
+
+	w := invokeReleaseAgeHandler(t, ListApplicationImageUpdatesHandler, http.MethodGet,
+		"/api/v1/applications/"+app.Id+"/image-updates", "", gin.Params{{Key: "id", Value: app.Id}})
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var response imageUpdatesResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	images := map[string]imageUpdateResponse{}
+	for _, image := range response.Images {
+		images[image.Service] = image
+	}
+	// A disabled service still shows the version it would update to, a failed
+	// check stays visible.
+	if db := images["db"]; db.Status != string(models.ImageUpdateDisabled) || db.NewVersion != "17.2" || db.NewDigest != "sha256:db" {
+		t.Errorf("unexpected db update %+v", db)
+	}
+	if got := images["cache"].Status; got != string(models.ImageUpdateFailed) {
+		t.Errorf("cache status = %q, want failed", got)
+	}
+	if got := images["web"].Status; got != string(models.ImageUpdateAvailable) {
+		t.Errorf("web status = %q, want available", got)
+	}
+}
