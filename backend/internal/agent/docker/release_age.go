@@ -37,6 +37,9 @@ type ReleaseAgePolicy struct {
 	// Services limit the pull to these services, which are updated even when
 	// their automatic updates are off.
 	Services []string
+	// waitingServices are services without automatic updates that a pull
+	// named, but that wait for their release age. Later pulls finish them.
+	waitingServices []string
 }
 
 func ReleaseAgePolicyFromProto(policy *messages.ReleaseAgePolicy, webhookImages, pullServices []string) ReleaseAgePolicy {
@@ -84,7 +87,8 @@ func (p ReleaseAgePolicy) skipReason(service composetypes.ServiceConfig) (messag
 		!slices.ContainsFunc(p.WebhookImages, func(image string) bool { return sameTag(image, service.Image) }) {
 		return messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED, "not part of this pull, image polling updates it"
 	}
-	if len(p.Services) == 0 && slices.Contains(p.AutoUpdateDisabledServices, service.Name) {
+	if len(p.Services) == 0 && slices.Contains(p.AutoUpdateDisabledServices, service.Name) &&
+		!slices.Contains(p.waitingServices, service.Name) {
 		return messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE, "automatic image updates are turned off for this service"
 	}
 	return messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UNSPECIFIED, ""
@@ -200,6 +204,49 @@ func (c *Client) firstSeenAt(appID, image, digest string) time.Time {
 	now := time.Now()
 	c.firstSeen[key] = firstSeenDigest{digest: digest, at: now}
 	return now
+}
+
+// namedWaits returns the services without automatic updates of the
+// application that a pull named and that wait for their release age.
+func (c *Client) namedWaits(appID string) []string {
+	c.releaseAgeMu.Lock()
+	defer c.releaseAgeMu.Unlock()
+	return slices.Clone(c.waiting[appID])
+}
+
+// rememberNamedWaits keeps the services without automatic updates that a pull
+// named, or that waited before, while they wait for their release age, so a
+// later pull updates them once they are old enough. Like the first seen times
+// they are kept in memory only.
+func (c *Client) rememberNamedWaits(appID string, policy ReleaseAgePolicy, updates []*messages.ImageUpdate) {
+	waiting := slices.Clone(policy.waitingServices)
+	for _, update := range updates {
+		service := update.Service
+		named := slices.Contains(policy.Services, service) || slices.Contains(policy.waitingServices, service)
+		if !named || !slices.Contains(policy.AutoUpdateDisabledServices, service) {
+			waiting = slices.DeleteFunc(waiting, func(name string) bool { return name == service })
+			continue
+		}
+		switch update.Status {
+		case messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING, messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_BLOCKED:
+			if !slices.Contains(waiting, service) {
+				waiting = append(waiting, service)
+			}
+		case messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED, messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UP_TO_DATE:
+			waiting = slices.DeleteFunc(waiting, func(name string) bool { return name == service })
+		}
+	}
+
+	c.releaseAgeMu.Lock()
+	defer c.releaseAgeMu.Unlock()
+	if len(waiting) == 0 {
+		delete(c.waiting, appID)
+		return
+	}
+	if c.waiting == nil {
+		c.waiting = make(map[string][]string)
+	}
+	c.waiting[appID] = waiting
 }
 
 // isHeldBack reports whether an update waits for the release age policy.

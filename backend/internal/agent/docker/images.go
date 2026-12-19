@@ -213,6 +213,7 @@ func (c *Client) checkImages(ctx context.Context, appID, appName string, policy 
 // CheckImages compares the images of the application with their registries
 // without pulling them. Updates a pull would apply are reported as available.
 func (c *Client) CheckImages(ctx context.Context, appID, appName string, policy ReleaseAgePolicy) ([]*messages.ImageUpdate, error) {
+	policy.waitingServices = c.namedWaits(appID)
 	check, err := c.checkImages(ctx, appID, appName, policy)
 	if err != nil {
 		return nil, err
@@ -230,11 +231,13 @@ func (c *Client) CheckImages(ctx context.Context, appID, appName string, policy 
 // pulls them and redeploys. Returns true if at least one image was updated,
 // and the update state of every service image.
 func (c *Client) CheckAndPullImages(ctx context.Context, appID, appName string, deleteOldImages bool, policy ReleaseAgePolicy) (bool, []*messages.ImageUpdate, error) {
+	policy.waitingServices = c.namedWaits(appID)
 	check, err := c.checkImages(ctx, appID, appName, policy)
 	if err != nil {
 		return false, nil, err
 	}
 	project, units, updates, digestErr := check.project, check.units, check.updates, check.digestErr
+	defer c.rememberNamedWaits(appID, policy, updates)
 	dockerCLI := c.cli.Client()
 
 	var stale []*messages.ImageUpdate
@@ -296,8 +299,7 @@ func (c *Client) CheckAndPullImages(ctx context.Context, appID, appName string, 
 
 	// Like Deploy, don't block on healthchecks: health is observed after the
 	// containers are recreated and reported separately. Only the services
-	// whose images were updated are recreated. The others keep running, even
-	// when a tag they share now points to the new image.
+	// whose images were updated are recreated, the others keep running.
 	if err := upProject(ctx, c.compose, project, api.UpOptions{
 		Create: api.CreateOptions{
 			Services:             recreatedServices(project, updatedUnits),

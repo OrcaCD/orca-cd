@@ -395,6 +395,42 @@ func TestCheckAndPullImages_NamedServices(t *testing.T) {
 	checkRecreated(t, options, "db")
 }
 
+// A named service without automatic updates that waits for its release age is
+// updated by a later pull that doesn't name it, once its image is old enough.
+func TestCheckAndPullImages_FinishesNamedWait(t *testing.T) {
+	c := setupStaleImage(t)
+	pushed := map[string]time.Time{"postgres:17": time.Now().Add(-time.Hour)}
+	stubPushTimes(t, pushed)
+	stubUnitProject(t, composetypes.Services{"db": serviceWith("postgres:17")})
+	options := stubUpOptions(t)
+
+	policy := ReleaseAgePolicy{MinimumAge: 24 * time.Hour, AutoUpdateDisabledServices: []string{"db"}}
+	named := policy
+	named.Services = []string{"db"}
+	if updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, named); err != nil || updated ||
+		statusesOf(images)["db"] != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING {
+		t.Fatalf("expected db to wait, got updated=%v images=%v err=%v", updated, images, err)
+	}
+	// Still too young: polling keeps it waiting instead of reporting it available.
+	if images, _ := c.CheckImages(t.Context(), "app-1", "myapp", policy); statusesOf(images)["db"] != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING {
+		t.Fatalf("expected db to keep waiting, got %v", images)
+	}
+
+	pushed["postgres:17"] = time.Now().Add(-48 * time.Hour)
+	if updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, policy); err != nil || !updated ||
+		statusesOf(images)["db"] != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED {
+		t.Fatalf("expected db to be updated, got updated=%v images=%v err=%v", updated, images, err)
+	}
+	checkRecreated(t, options, "db")
+	if waiting := c.namedWaits("app-1"); len(waiting) != 0 {
+		t.Errorf("expected the wait to be finished, still waiting for %v", waiting)
+	}
+	// Once updated, a newer image is left to the next named pull again.
+	if images, _ := c.CheckImages(t.Context(), "app-1", "myapp", policy); statusesOf(images)["db"] != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE {
+		t.Errorf("expected db to be available, got %v", images)
+	}
+}
+
 // An image pull webhook only updates the services of the image it announced,
 // also without a minimum release age.
 func TestCheckAndPullImages_WebhookWithoutReleaseAge(t *testing.T) {
