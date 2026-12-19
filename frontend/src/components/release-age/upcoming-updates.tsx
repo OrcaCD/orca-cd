@@ -168,7 +168,7 @@ export function UpcomingUpdates({
 													appAge={policy.age}
 													globalAge={global.minimumSeconds}
 													isAdmin={auth.profile?.isAdmin ?? false}
-													disabled={!canOverride || managed || autoUpdateOff}
+													disabled={!canOverride || managed}
 													onUpdated={onUpdated}
 												/>
 												{managed && <ManagedSettingHint />}
@@ -179,7 +179,7 @@ export function UpcomingUpdates({
 													service={image.service}
 													override={application.releaseAge.serviceOverrides[image.service]}
 													isAdmin={auth.profile?.isAdmin ?? false}
-													disabled={!canOverride || managed || autoUpdateOff}
+													disabled={!canOverride || managed}
 													onUpdated={onUpdated}
 												/>
 											</TableCell>
