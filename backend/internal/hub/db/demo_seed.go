@@ -486,6 +486,7 @@ func seedDemoApplications(ctx context.Context, tx *gorm.DB) error {
 			PreviousComposeFile:          crypto.EncryptedString(demoMonitoringPreviousComposeFile),
 			ImagePollIntervalSeconds:     120,
 			ReleaseAgeServiceOverrides:   map[string]int64{"grafana": 24 * 60 * 60},
+			AutoUpdateDisabledServices:   []string{"prometheus"},
 			CurrentDeploymentId:          &monitoringDeployment,
 			RolledBackAt:                 &rolledBackAt,
 			RolledBackCommit:             &rolledBackCommit,
@@ -528,7 +529,8 @@ func seedDemoApplications(ctx context.Context, tx *gorm.DB) error {
 	return seedDemoDeployments(ctx, tx, now)
 }
 
-// seedDemoImageUpdates shows updates that wait for the minimum release age.
+// seedDemoImageUpdates shows updates that wait for the minimum release age, and
+// one of a service without automatic updates.
 func seedDemoImageUpdates(ctx context.Context, tx *gorm.DB) error {
 	now := time.Now().UTC()
 	checkedAt := now.Add(-3 * time.Minute)
@@ -552,13 +554,17 @@ func seedDemoImageUpdates(ctx context.Context, tx *gorm.DB) error {
 			MinimumAgeSeconds: 3 * 24 * 60 * 60,
 			CheckedAt:         checkedAt,
 		},
+		// Its automatic updates are off, so it keeps its image.
 		{
 			ApplicationId:  "demo-app-monitoring",
 			Service:        "prometheus",
 			Image:          "prom/prometheus:v3.5.0",
-			Status:         models.ImageUpdateUpToDate,
+			Status:         models.ImageUpdateAvailable,
 			CurrentDigest:  "sha256:1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b",
 			CurrentVersion: "3.5.0",
+			NewDigest:      "sha256:5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a",
+			NewVersion:     "3.5.1",
+			Reason:         "automatic image updates are turned off for this service",
 			CheckedAt:      checkedAt,
 		},
 		{
