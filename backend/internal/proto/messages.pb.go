@@ -2042,8 +2042,11 @@ type ReleaseAgePolicy struct {
 	// Services an admin let wait less than enforced_minimum_seconds, so it
 	// doesn't raise their age.
 	EnforcedExemptServices []string `protobuf:"bytes,6,rep,name=enforced_exempt_services,json=enforcedExemptServices,proto3" json:"enforced_exempt_services,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Services whose images are checked but only updated by a pull that names
+	// them in PullImagesRequest.services.
+	AutoUpdateDisabledServices []string `protobuf:"bytes,7,rep,name=auto_update_disabled_services,json=autoUpdateDisabledServices,proto3" json:"auto_update_disabled_services,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *ReleaseAgePolicy) Reset() {
@@ -2118,6 +2121,13 @@ func (x *ReleaseAgePolicy) GetEnforcedExemptServices() []string {
 	return nil
 }
 
+func (x *ReleaseAgePolicy) GetAutoUpdateDisabledServices() []string {
+	if x != nil {
+		return x.AutoUpdateDisabledServices
+	}
+	return nil
+}
+
 type PullImagesRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	RequestId       string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -2129,6 +2139,10 @@ type PullImagesRequest struct {
 	// Limits the pull to these images, e.g. the ones an image pull webhook
 	// announced. They still wait for the release age.
 	WebhookImages []string `protobuf:"bytes,7,rep,name=webhook_images,json=webhookImages,proto3" json:"webhook_images,omitempty"`
+	// Limits the pull to these compose services, which are updated even when
+	// their automatic updates are off. Empty pulls every service whose
+	// automatic updates are on.
+	Services      []string `protobuf:"bytes,8,rep,name=services,proto3" json:"services,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2208,6 +2222,13 @@ func (x *PullImagesRequest) GetReleaseAge() *ReleaseAgePolicy {
 func (x *PullImagesRequest) GetWebhookImages() []string {
 	if x != nil {
 		return x.WebhookImages
+	}
+	return nil
+}
+
+func (x *PullImagesRequest) GetServices() []string {
+	if x != nil {
+		return x.Services
 	}
 	return nil
 }
@@ -5090,17 +5111,18 @@ const file_messages_proto_rawDesc = "" +
 	"\x10application_name\x18\x05 \x01(\tR\x0fapplicationName\x12A\n" +
 	"\x0fimage_retention\x18\x06 \x01(\v2\x18.messages.ImageRetentionR\x0eimageRetention\x12;\n" +
 	"\vrelease_age\x18\a \x01(\v2\x1a.messages.ReleaseAgePolicyR\n" +
-	"releaseAge\"\xd5\x03\n" +
+	"releaseAge\"\x98\x04\n" +
 	"\x10ReleaseAgePolicy\x12'\n" +
 	"\x0fminimum_seconds\x18\x01 \x01(\x03R\x0eminimumSeconds\x12-\n" +
 	"\x12allowed_registries\x18\x02 \x03(\tR\x11allowedRegistries\x12m\n" +
 	"\x17service_minimum_seconds\x18\x03 \x03(\v25.messages.ReleaseAgePolicy.ServiceMinimumSecondsEntryR\x15serviceMinimumSeconds\x128\n" +
 	"\x18enforced_minimum_seconds\x18\x04 \x01(\x03R\x16enforcedMinimumSeconds\x12<\n" +
 	"\x1aenforced_exempt_registries\x18\x05 \x03(\tR\x18enforcedExemptRegistries\x128\n" +
-	"\x18enforced_exempt_services\x18\x06 \x03(\tR\x16enforcedExemptServices\x1aH\n" +
+	"\x18enforced_exempt_services\x18\x06 \x03(\tR\x16enforcedExemptServices\x12A\n" +
+	"\x1dauto_update_disabled_services\x18\a \x03(\tR\x1aautoUpdateDisabledServices\x1aH\n" +
 	"\x1aServiceMinimumSecondsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xd7\x02\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xf3\x02\n" +
 	"\x11PullImagesRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12%\n" +
@@ -5110,7 +5132,8 @@ const file_messages_proto_rawDesc = "" +
 	"\x0fimage_retention\x18\x05 \x01(\v2\x18.messages.ImageRetentionR\x0eimageRetention\x12;\n" +
 	"\vrelease_age\x18\x06 \x01(\v2\x1a.messages.ReleaseAgePolicyR\n" +
 	"releaseAge\x12%\n" +
-	"\x0ewebhook_images\x18\a \x03(\tR\rwebhookImages\"\xa2\x01\n" +
+	"\x0ewebhook_images\x18\a \x03(\tR\rwebhookImages\x12\x1a\n" +
+	"\bservices\x18\b \x03(\tR\bservices\"\xa2\x01\n" +
 	"\x11ImageCheckRequest\x12%\n" +
 	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12)\n" +
 	"\x10application_name\x18\x02 \x01(\tR\x0fapplicationName\x12;\n" +
