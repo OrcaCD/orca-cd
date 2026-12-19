@@ -65,7 +65,7 @@ export interface Notification extends NotificationSubscription {
 	updatedAt: string;
 }
 
-export interface UpsertNotificationRequest extends Partial<NotificationSubscription> {
+interface UpsertNotificationRequest extends Partial<NotificationSubscription> {
 	name: string;
 	enabled?: boolean;
 	type: NotificationType;
@@ -73,7 +73,7 @@ export interface UpsertNotificationRequest extends Partial<NotificationSubscript
 	messageTemplates?: Partial<MessageTemplates>;
 }
 
-export interface UpdateNotificationRequest extends NotificationSubscription {
+interface UpdateNotificationRequest extends NotificationSubscription {
 	enabled: boolean;
 	messageTemplates?: Partial<MessageTemplates>;
 }

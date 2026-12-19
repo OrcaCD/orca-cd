@@ -2,20 +2,20 @@ import useSWR from "swr";
 import type { HealthStatus } from "./applications";
 import { fetcher, useFetch } from "./api";
 
-export interface ContainerPort {
+interface ContainerPort {
 	ip: string;
 	publicPort: number;
 	privatePort: number;
 	protocol: string;
 }
 
-export interface ContainerNetwork {
+interface ContainerNetwork {
 	name: string;
 	ipAddress: string;
 	aliases: string[];
 }
 
-export interface ContainerMount {
+interface ContainerMount {
 	type: string;
 	name: string;
 	destination: string;
@@ -89,7 +89,7 @@ export function findContainer(
 
 const WILDCARD_ADDRESSES = new Set(["", "0.0.0.0", "::"]);
 
-export interface PortMapping {
+interface PortMapping {
 	key: string;
 	hostIp: string | null;
 	publicPort: number | null;

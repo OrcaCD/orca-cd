@@ -22,7 +22,7 @@ const azureDevOpsAPIVersion = "7.1"
 
 var azureDevOpsOrganizationRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,48}[a-zA-Z0-9])?$`)
 
-type azureDevOpsProvider struct{}
+type azureDevOpsProvider struct{ tokenAuth }
 
 type parsedAzureDevOpsRepositoryURL struct {
 	baseURL      string
@@ -183,13 +183,6 @@ func validateAzureDevOpsPathSegment(segment, name string) error {
 
 func (azureDevOpsProvider) ParseURL(rawURL string) (string, string, error) {
 	return parseAzureDevOpsURL(rawURL)
-}
-
-func (azureDevOpsProvider) SupportedAuthMethods() []models.RepositoryAuthMethod {
-	return []models.RepositoryAuthMethod{
-		models.AuthMethodNone,
-		models.AuthMethodToken,
-	}
 }
 
 func (azureDevOpsProvider) TestConnection(ctx context.Context, repo *models.Repository) error {

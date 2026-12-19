@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export interface Branch {
+interface Branch {
 	sha: string;
 	message: string;
 	commits: number;
@@ -13,7 +13,7 @@ export interface RecordedRequest {
 	authorized: boolean;
 }
 
-export interface CommitSignature {
+interface CommitSignature {
 	payload: string;
 	signature: string;
 }

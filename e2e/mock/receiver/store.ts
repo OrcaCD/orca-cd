@@ -5,7 +5,7 @@ export interface RecordedRequest {
 	body: string;
 }
 
-export interface Hook {
+interface Hook {
 	requests: RecordedRequest[];
 	// Status code the receiver answers with, anything but 2xx fails the delivery
 	status: number;

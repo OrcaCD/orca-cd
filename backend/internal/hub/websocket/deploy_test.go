@@ -429,7 +429,7 @@ func TestUpdateApplicationStatus_AppliesUpdate(t *testing.T) {
 
 	err := updateApplicationStatus(context.Background(), app.AgentId, app.Id, models.Application{
 		SyncStatus: models.Synced,
-	}, &nop)
+	}, nil, &nop)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -450,7 +450,7 @@ func TestUpdateApplicationStatus_UnknownApp_NoError(t *testing.T) {
 	// Updating a non-existent id affects zero rows but is not an error.
 	err := updateApplicationStatus(context.Background(), "agent-1", "does-not-exist", models.Application{
 		SyncStatus: models.Synced,
-	}, &nop)
+	}, nil, &nop)
 	if err != nil {
 		t.Fatalf("expected no error for unknown app, got %v", err)
 	}
@@ -470,7 +470,7 @@ func TestUpdateApplicationStatus_ReturnsDatabaseError(t *testing.T) {
 	nop := zerolog.Nop()
 	err := updateApplicationStatus(t.Context(), app.AgentId, app.Id, models.Application{
 		SyncStatus: models.Synced,
-	}, &nop)
+	}, nil, &nop)
 	if err == nil || !strings.Contains(err.Error(), "status update failed") {
 		t.Fatalf("updateApplicationStatus() error = %v, want status update failure", err)
 	}

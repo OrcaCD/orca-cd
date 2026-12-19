@@ -1,23 +1,9 @@
 import { Field, FieldError } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { m } from "@/lib/paraglide/messages";
-
-type EmailBuilderFieldBinding = {
-	name: string;
-	state: {
-		value: string;
-		meta: {
-			isTouched: boolean;
-			isValid: boolean;
-			errors: unknown[];
-		};
-	};
-	handleBlur: () => void;
-	handleChange: (value: string) => void;
-};
+import type { NotificationFieldBinding, FieldErrorList } from "./notification-input";
 
 type EmailBuilderBooleanFieldBinding = {
 	state: {
@@ -26,129 +12,7 @@ type EmailBuilderBooleanFieldBinding = {
 	handleChange: (value: boolean) => void;
 };
 
-type FieldErrorList = Array<{ message?: string } | undefined>;
-
-export function EmailSMTPHostField({ field }: { field: EmailBuilderFieldBinding }) {
-	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-	return (
-		<Field data-invalid={isInvalid}>
-			<Label htmlFor={field.name}>{m.smtpHost()}</Label>
-			<Input
-				id={field.name}
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={(event) => field.handleChange(event.target.value)}
-				placeholder={m.notificationEmailSMTPHostPlaceholder()}
-			/>
-			{isInvalid && <FieldError errors={field.state.meta.errors as FieldErrorList} />}
-		</Field>
-	);
-}
-
-export function EmailSMTPPortField({ field }: { field: EmailBuilderFieldBinding }) {
-	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-	return (
-		<Field data-invalid={isInvalid}>
-			<Label htmlFor={field.name}>{m.smtpPort()}</Label>
-			<Input
-				id={field.name}
-				type="number"
-				min={1}
-				max={65535}
-				step={1}
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={(event) => field.handleChange(event.target.value)}
-				placeholder="587"
-			/>
-			{isInvalid && <FieldError errors={field.state.meta.errors as FieldErrorList} />}
-		</Field>
-	);
-}
-
-export function EmailUsernameField({ field }: { field: EmailBuilderFieldBinding }) {
-	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-	return (
-		<Field data-invalid={isInvalid}>
-			<Label htmlFor={field.name}>
-				{m.smtpUsername()} {m.optional()}
-			</Label>
-			<Input
-				id={field.name}
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={(event) => field.handleChange(event.target.value)}
-				placeholder={m.notificationEmailUsernamePlaceholder()}
-			/>
-			{isInvalid && <FieldError errors={field.state.meta.errors as FieldErrorList} />}
-		</Field>
-	);
-}
-
-export function EmailPasswordField({ field }: { field: EmailBuilderFieldBinding }) {
-	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-	return (
-		<Field data-invalid={isInvalid}>
-			<Label htmlFor={field.name}>
-				{m.password()} {m.optional()}
-			</Label>
-			<Input
-				id={field.name}
-				type="password"
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={(event) => field.handleChange(event.target.value)}
-				placeholder={m.notificationEmailPasswordPlaceholder()}
-			/>
-			{isInvalid && <FieldError errors={field.state.meta.errors as FieldErrorList} />}
-		</Field>
-	);
-}
-
-export function EmailFromAddressField({ field }: { field: EmailBuilderFieldBinding }) {
-	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-	return (
-		<Field data-invalid={isInvalid}>
-			<Label htmlFor={field.name}>{m.fromAddress()}</Label>
-			<Input
-				id={field.name}
-				type="email"
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={(event) => field.handleChange(event.target.value)}
-				placeholder={m.notificationEmailFromAddressPlaceholder()}
-			/>
-			{isInvalid && <FieldError errors={field.state.meta.errors as FieldErrorList} />}
-		</Field>
-	);
-}
-
-export function EmailFromNameField({ field }: { field: EmailBuilderFieldBinding }) {
-	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-	return (
-		<Field data-invalid={isInvalid}>
-			<Label htmlFor={field.name}>
-				{m.fromName()} {m.optional()}
-			</Label>
-			<Input
-				id={field.name}
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={(event) => field.handleChange(event.target.value)}
-				placeholder={m.notificationEmailFromNamePlaceholder()}
-			/>
-			{isInvalid && <FieldError errors={field.state.meta.errors as FieldErrorList} />}
-		</Field>
-	);
-}
-
-export function EmailToAddressesField({ field }: { field: EmailBuilderFieldBinding }) {
+export function EmailToAddressesField({ field }: { field: NotificationFieldBinding }) {
 	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
 
 	return (
@@ -179,7 +43,7 @@ export function EmailUseTLSField({ field }: { field: EmailBuilderBooleanFieldBin
 	);
 }
 
-export type EmailNotificationConfig = {
+type EmailNotificationConfig = {
 	smtpHost: string;
 	smtpPort: number;
 	username?: string;
@@ -190,7 +54,7 @@ export type EmailNotificationConfig = {
 	useTls: boolean;
 };
 
-export type EmailNotificationBuilderValues = {
+type EmailNotificationBuilderValues = {
 	emailSMTPHost: string;
 	emailSMTPPort: string;
 	emailUsername: string;

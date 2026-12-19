@@ -11,7 +11,7 @@ export interface MockUser {
 /** Where the profile claims of a user are served: the id_token or only the userinfo endpoint */
 export type ProfileSource = "id_token" | "userinfo";
 
-export interface MockClient {
+interface MockClient {
 	secret: string;
 	redirectUris: string[];
 	profileSource?: ProfileSource;

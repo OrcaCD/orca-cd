@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { EllipsisVertical, Plus, TriangleAlert, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -49,7 +48,7 @@ import {
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
 
-export interface ResourceOption {
+interface ResourceOption {
 	id: string;
 	name: string;
 	description?: string;
@@ -485,8 +484,4 @@ function ApplicationDependencies({
 			</Alert>
 		</div>
 	);
-}
-
-export function PermissionCountBadge({ count }: { count: number }) {
-	return <Badge variant={count > 0 ? "secondary" : "outline"}>{count}</Badge>;
 }

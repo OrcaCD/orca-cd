@@ -34,25 +34,18 @@ func TestResolveExportPath_RelativeSubdir(t *testing.T) {
 	}
 }
 
-// setupExportTestEnv changes the working directory to an isolated temp dir and
+// setupBackupTestEnv changes the working directory to an isolated temp dir and
 // sets the minimum env vars required by hub.DefaultConfig().
-func setupExportTestEnv(t *testing.T) {
+func setupBackupTestEnv(t *testing.T) {
 	t.Helper()
 
-	originalWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("failed to get working directory: %v", err)
-	}
 	workDir := t.TempDir()
-	if err := os.Chdir(workDir); err != nil {
-		t.Fatalf("failed to change working directory: %v", err)
-	}
+	t.Chdir(workDir)
 	if err := os.MkdirAll(filepath.Join(workDir, "data"), 0750); err != nil {
 		t.Fatalf("failed to create data dir: %v", err)
 	}
 	t.Cleanup(func() {
 		_ = db.Close()
-		_ = os.Chdir(originalWD)
 	})
 
 	t.Setenv("APP_URL", "http://localhost")
@@ -60,7 +53,7 @@ func setupExportTestEnv(t *testing.T) {
 }
 
 func TestRunExportCommand_Succeeds(t *testing.T) {
-	setupExportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	var out bytes.Buffer
 	if err := runExportCommand(&out, "export.db"); err != nil {
@@ -78,7 +71,7 @@ func TestRunExportCommand_Succeeds(t *testing.T) {
 }
 
 func TestRunExportCommand_InitializesCipherBeforeConnecting(t *testing.T) {
-	setupExportTestEnv(t)
+	setupBackupTestEnv(t)
 	t.Setenv("APP_SECRET", testOldAppSecret)
 	seedKeyRotateCommandDatabase(t)
 	clearDefaultCipher(t)
@@ -89,7 +82,7 @@ func TestRunExportCommand_InitializesCipherBeforeConnecting(t *testing.T) {
 }
 
 func TestRunExportCommand_OutputContainsResolvedPath(t *testing.T) {
-	setupExportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	var out bytes.Buffer
 	if err := runExportCommand(&out, "my-export.db"); err != nil {
@@ -129,7 +122,7 @@ func TestRunExportCommand_FailsIfOutputExists(t *testing.T) {
 }
 
 func TestRunExportCommand_FailsInDemoMode(t *testing.T) {
-	setupExportTestEnv(t)
+	setupBackupTestEnv(t)
 	t.Setenv("DEMO", "true")
 
 	var out bytes.Buffer
@@ -143,7 +136,7 @@ func TestRunExportCommand_FailsInDemoMode(t *testing.T) {
 }
 
 func TestRunExportCommand_AbsoluteOutputPath(t *testing.T) {
-	setupExportTestEnv(t)
+	setupBackupTestEnv(t)
 
 	absOutput := filepath.Join(t.TempDir(), "absolute-export.db")
 	var out bytes.Buffer

@@ -8,7 +8,7 @@ export interface LogLine {
 	truncated: boolean;
 }
 
-export type LogEntry = Omit<LogLine, "id">;
+type LogEntry = Omit<LogLine, "id">;
 
 export interface LogsEvent {
 	lines: LogEntry[];

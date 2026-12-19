@@ -27,6 +27,12 @@ type Params struct {
 	DeploymentID  *string
 }
 
+// WriteContext lets an event write finish if the operation that produced it
+// has been cancelled, with a separate deadline for the database write.
+func WriteContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+}
+
 func Start(ctx context.Context, p Params) (*models.ApplicationEvent, error) {
 	return create(ctx, p, models.ApplicationEventRunning, nil)
 }

@@ -11,7 +11,7 @@ type AnimationVariant = "circle" | "circle-blur" | "gif" | "polygon";
 
 type StartPosition = "center" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
-export interface ThemeToggleButtonProps {
+interface ThemeToggleButtonProps {
 	theme?: "light" | "dark";
 	showLabel?: boolean;
 	variant?: AnimationVariant;

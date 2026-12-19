@@ -2,9 +2,6 @@ package routes
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -373,12 +370,6 @@ func makeGitHubEventRequest(appID, event, body, sig string) (*gin.Context, *http
 	return c, w
 }
 
-func imagePullHMAC(secret, body string) string {
-	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte(body))
-	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
-}
-
 func TestImagePullWebhookHandler_GitHubPackage_Published_TriggersPull(t *testing.T) {
 	setupTestDBForImagePullWebhook(t)
 	hub := setupHubForTest(t)
@@ -397,7 +388,7 @@ func TestImagePullWebhookHandler_GitHubPackage_Published_TriggersPull(t *testing
 		t.Fatalf("failed to register agent: %v", err)
 	}
 
-	c, w := makeGitHubPackageRequest(app.Id, body, imagePullHMAC(secret, body))
+	c, w := makeGitHubPackageRequest(app.Id, body, githubSig(secret, body))
 	ImagePullWebhookHandler(c)
 
 	if w.Code != http.StatusNoContent {
@@ -441,7 +432,7 @@ func TestImagePullWebhookHandler_GitHubPackage_AnnouncesPackageImage(t *testing.
 		t.Fatalf("failed to register agent: %v", err)
 	}
 
-	c, w := makeGitHubPackageRequest(app.Id, body, imagePullHMAC(secret, body))
+	c, w := makeGitHubPackageRequest(app.Id, body, githubSig(secret, body))
 	ImagePullWebhookHandler(c)
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d: %s", w.Code, w.Body.String())
@@ -479,7 +470,7 @@ func TestImagePullWebhookHandler_GitHubPackage_Updated_TriggersPull(t *testing.T
 		t.Fatalf("failed to register agent: %v", err)
 	}
 
-	c, w := makeGitHubPackageRequest(app.Id, body, imagePullHMAC(secret, body))
+	c, w := makeGitHubPackageRequest(app.Id, body, githubSig(secret, body))
 	ImagePullWebhookHandler(c)
 
 	if w.Code != http.StatusNoContent {
@@ -526,7 +517,7 @@ func TestImagePullWebhookHandler_GitHubPackage_BurstIsDebounced(t *testing.T) {
 	})
 
 	for range 3 {
-		c, w := makeGitHubPackageRequest(app.Id, body, imagePullHMAC(secret, body))
+		c, w := makeGitHubPackageRequest(app.Id, body, githubSig(secret, body))
 		ImagePullWebhookHandler(c)
 		if w.Code != http.StatusNoContent {
 			t.Fatalf("expected 204, got %d: %s", w.Code, w.Body.String())
@@ -578,7 +569,7 @@ func TestImagePullWebhookHandler_GitHubPackage_MultiArchPush_PullsOnlyForTag(t *
 	signatureTag := "sha256-" + strings.Repeat("ab", 32) + ".sig"
 	for _, tag := range []string{"", "", "", "latest", signatureTag} {
 		body := githubPackageBodyWithTag(tag)
-		c, w := makeGitHubPackageRequest(app.Id, body, imagePullHMAC(secret, body))
+		c, w := makeGitHubPackageRequest(app.Id, body, githubSig(secret, body))
 		ImagePullWebhookHandler(c)
 		if w.Code != http.StatusNoContent {
 			t.Fatalf("tag %q: expected 204, got %d: %s", tag, w.Code, w.Body.String())
@@ -599,7 +590,7 @@ func TestImagePullWebhookHandler_GitHubPackage_InvalidSignature_Returns401(t *te
 	const body = `{"action":"published","package":{"package_type":"CONTAINER"}}`
 	app := seedAppWithWebhookSecret(t, "mysecret")
 
-	c, w := makeGitHubPackageRequest(app.Id, body, imagePullHMAC("wrongsecret", body))
+	c, w := makeGitHubPackageRequest(app.Id, body, githubSig("wrongsecret", body))
 	ImagePullWebhookHandler(c)
 
 	if w.Code != http.StatusUnauthorized {
@@ -615,7 +606,7 @@ func TestImagePullWebhookHandler_GitHubPackage_NonContainer_Returns204NoPull(t *
 	const body = `{"action":"published","package":{"package_type":"NPM"}}`
 	app := seedAppWithWebhookSecret(t, secret)
 
-	c, w := makeGitHubPackageRequest(app.Id, body, imagePullHMAC(secret, body))
+	c, w := makeGitHubPackageRequest(app.Id, body, githubSig(secret, body))
 	ImagePullWebhookHandler(c)
 
 	if w.Code != http.StatusNoContent {
@@ -631,7 +622,7 @@ func TestImagePullWebhookHandler_GitHubPackage_NonPublishedAction_Returns204NoPu
 	const body = `{"action":"deleted","package":{"package_type":"CONTAINER"}}`
 	app := seedAppWithWebhookSecret(t, secret)
 
-	c, w := makeGitHubPackageRequest(app.Id, body, imagePullHMAC(secret, body))
+	c, w := makeGitHubPackageRequest(app.Id, body, githubSig(secret, body))
 	ImagePullWebhookHandler(c)
 
 	if w.Code != http.StatusNoContent {
@@ -781,7 +772,7 @@ func TestImagePullWebhookHandler_GitHubPing_Returns204NoPull(t *testing.T) {
 	const body = `{"zen":"Non-blocking is better than blocking.","hook_id":1}`
 	app := seedAppWithWebhookSecret(t, secret)
 
-	c, w := makeGitHubEventRequest(app.Id, "ping", body, imagePullHMAC(secret, body))
+	c, w := makeGitHubEventRequest(app.Id, "ping", body, githubSig(secret, body))
 	ImagePullWebhookHandler(c)
 
 	if w.Code != http.StatusNoContent {
@@ -795,7 +786,7 @@ func TestImagePullWebhookHandler_GitHubPing_InvalidSignature_Returns401(t *testi
 	const body = `{"zen":"Non-blocking is better than blocking.","hook_id":1}`
 	app := seedAppWithWebhookSecret(t, "mysecret")
 
-	c, w := makeGitHubEventRequest(app.Id, "ping", body, imagePullHMAC("wrongsecret", body))
+	c, w := makeGitHubEventRequest(app.Id, "ping", body, githubSig("wrongsecret", body))
 	ImagePullWebhookHandler(c)
 
 	if w.Code != http.StatusUnauthorized {
@@ -810,7 +801,7 @@ func TestImagePullWebhookHandler_GitHubUnsupportedEvent_Returns400(t *testing.T)
 	const body = `{"action":"created"}`
 	app := seedAppWithWebhookSecret(t, secret)
 
-	c, w := makeGitHubEventRequest(app.Id, "repository", body, imagePullHMAC(secret, body))
+	c, w := makeGitHubEventRequest(app.Id, "repository", body, githubSig(secret, body))
 	ImagePullWebhookHandler(c)
 
 	if w.Code != http.StatusBadRequest {
@@ -825,7 +816,7 @@ func TestImagePullWebhookHandler_GitHubPackage_InvalidJSON_Returns400(t *testing
 	const body = "not-valid-json"
 	app := seedAppWithWebhookSecret(t, secret)
 
-	c, w := makeGitHubPackageRequest(app.Id, body, imagePullHMAC(secret, body))
+	c, w := makeGitHubPackageRequest(app.Id, body, githubSig(secret, body))
 	ImagePullWebhookHandler(c)
 
 	if w.Code != http.StatusBadRequest {

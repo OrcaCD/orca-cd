@@ -12,13 +12,13 @@ const HUB_UID_GID = "65532:65532";
 // oxlint-disable-next-line no-control-regex
 const ANSI_ESCAPE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 
-export interface CliResult {
+interface CliResult {
 	status: number;
 	stdout: string;
 	stderr: string;
 }
 
-export function stripAnsi(text: string) {
+function stripAnsi(text: string) {
 	return text.replace(ANSI_ESCAPE, "");
 }
 
@@ -53,7 +53,7 @@ export function initCliDataVolume() {
 	}
 }
 
-export function cliHubLogs() {
+function cliHubLogs() {
 	const result = spawnSync("docker", ["logs", CLI_HUB_CONTAINER], { encoding: "utf8" });
 	return stripAnsi(`${result.stdout ?? ""}${result.stderr ?? ""}`);
 }

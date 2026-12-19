@@ -43,32 +43,16 @@ import {
 import { ApiError } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
+import { NotificationInput } from "./notification-input";
 import ErrorAlert from "../alerts/error-alert";
 import {
 	buildDiscordNotificationConfig,
-	DiscordAvatarUrlField,
-	DiscordBotNameField,
-	DiscordThreadIdField,
-	DiscordWebhookUrlField,
 	parseDiscordWebhookUrl,
 } from "./discord-notification-builder";
-import {
-	buildSlackNotificationConfig,
-	isValidSlackWebhookUrl,
-	SlackWebhookUrlField,
-} from "./slack-notification-builder";
-import {
-	buildTeamsNotificationConfig,
-	isValidTeamsHost,
-	TeamsHostField,
-	TeamsTitleField,
-} from "./teams-notification-builder";
+import { buildSlackNotificationConfig, isValidSlackWebhookUrl } from "./slack-notification-builder";
+import { buildTeamsNotificationConfig, isValidTeamsHost } from "./teams-notification-builder";
 import {
 	buildGotifyNotificationConfig,
-	GotifyAppTokenField,
-	GotifyCustomPathField,
-	GotifyPriorityField,
-	GotifyServerUrlField,
 	isValidGotifyAppToken,
 	parseGotifyPriority,
 } from "./gotify-notification-builder";
@@ -76,17 +60,10 @@ import {
 	buildWebhookNotificationConfig,
 	parseWebhookHeaders,
 	WebhookHeadersField,
-	WebhookUrlField,
 } from "./webhook-notification-builder";
 import {
 	buildEmailNotificationConfig,
-	EmailFromAddressField,
-	EmailFromNameField,
-	EmailPasswordField,
-	EmailSMTPHostField,
-	EmailSMTPPortField,
 	EmailToAddressesField,
-	EmailUsernameField,
 	EmailUseTLSField,
 	isValidEmailAddress,
 	isValidSMTPHost,
@@ -369,104 +346,53 @@ const notificationSchema = notificationBaseSchema.superRefine((value, ctx) => {
 
 type NotificationFormValues = z.infer<typeof notificationSchema>;
 
+const notificationBuilders = {
+	discord: {
+		build: buildDiscordNotificationConfig,
+		invalid: () => m.validationNotificationWebhookUrlInvalid(),
+	},
+	slack: {
+		build: buildSlackNotificationConfig,
+		invalid: () => m.validationNotificationSlackWebhookUrlInvalid(),
+	},
+	teams: {
+		build: buildTeamsNotificationConfig,
+		invalid: () => m.validationNotificationTeamsHostInvalid(),
+	},
+	gotify: {
+		build: buildGotifyNotificationConfig,
+		invalid: () => m.validationNotificationGotifyConfigInvalid(),
+	},
+	email: {
+		build: buildEmailNotificationConfig,
+		invalid: () => m.validationNotificationEmailConfigInvalid(),
+	},
+	webhook: {
+		build: buildWebhookNotificationConfig,
+		invalid: () => m.validationNotificationGenericWebhookUrlInvalid(),
+	},
+	custom: {
+		build: buildCustomNotificationConfig,
+		invalid: () => m.validationNotificationShoutrrrUrlInvalid(),
+	},
+} satisfies Record<
+	NotificationType,
+	{
+		build: (values: NotificationFormValues) => string | null;
+		invalid: () => string;
+	}
+>;
+
 function buildNotificationConfig(value: NotificationFormValues): string {
-	if (value.type === "discord") {
-		const config = buildDiscordNotificationConfig({
-			discordWebhookUrl: value.discordWebhookUrl,
-			discordBotName: value.discordBotName,
-			discordAvatarUrl: value.discordAvatarUrl,
-			discordThreadId: value.discordThreadId,
-		});
-		if (!config) {
-			throw new Error(m.validationNotificationWebhookUrlInvalid());
-		}
-
-		return config;
+	const builder = notificationBuilders[value.type];
+	const config = builder.build(value);
+	if (!config) {
+		throw new Error(builder.invalid());
 	}
-
-	if (value.type === "slack") {
-		const config = buildSlackNotificationConfig({
-			slackWebhookUrl: value.slackWebhookUrl,
-		});
-		if (!config) {
-			throw new Error(m.validationNotificationSlackWebhookUrlInvalid());
-		}
-
-		return config;
-	}
-
-	if (value.type === "teams") {
-		const config = buildTeamsNotificationConfig({
-			teamsHost: value.teamsHost,
-			teamsTitle: value.teamsTitle,
-		});
-		if (!config) {
-			throw new Error(m.validationNotificationTeamsHostInvalid());
-		}
-
-		return config;
-	}
-
-	if (value.type === "gotify") {
-		const config = buildGotifyNotificationConfig({
-			gotifyServerUrl: value.gotifyServerUrl,
-			gotifyAppToken: value.gotifyAppToken,
-			gotifyPriority: value.gotifyPriority,
-			gotifyCustomPath: value.gotifyCustomPath,
-		});
-		if (!config) {
-			throw new Error(m.validationNotificationGotifyConfigInvalid());
-		}
-
-		return config;
-	}
-
-	if (value.type === "email") {
-		const config = buildEmailNotificationConfig({
-			emailSMTPHost: value.emailSMTPHost,
-			emailSMTPPort: value.emailSMTPPort,
-			emailUsername: value.emailUsername,
-			emailPassword: value.emailPassword,
-			emailFromAddress: value.emailFromAddress,
-			emailFromName: value.emailFromName,
-			emailToAddresses: value.emailToAddresses,
-			emailUseTLS: value.emailUseTLS,
-		});
-		if (!config) {
-			throw new Error(m.validationNotificationEmailConfigInvalid());
-		}
-
-		return config;
-	}
-
-	if (value.type === "webhook") {
-		const config = buildWebhookNotificationConfig({
-			webhookUrl: value.webhookUrl,
-			webhookHeaders: value.webhookHeaders,
-		});
-		if (!config) {
-			throw new Error(m.validationNotificationGenericWebhookUrlInvalid());
-		}
-
-		return config;
-	}
-
-	if (value.type === "custom") {
-		const config = buildCustomNotificationConfig({
-			customShoutrrrUrl: value.customShoutrrrUrl,
-		});
-		if (!config) {
-			throw new Error(m.validationNotificationShoutrrrUrlInvalid());
-		}
-
-		return config;
-	}
-
-	return "";
+	return config;
 }
 
-// Only used for ReturnType inference — never called at runtime
-function useNotificationForm() {
+function useNotificationForm(onSubmit: (args: { value: NotificationFormValues }) => Promise<void>) {
 	return useForm({
 		defaultValues: {
 			name: "",
@@ -498,8 +424,7 @@ function useNotificationForm() {
 			messageTemplates: emptyMessageTemplates,
 		},
 		validators: { onSubmit: notificationSchema },
-		// oxlint-disable-next-line no-empty-function
-		onSubmit: async () => {},
+		onSubmit,
 	});
 }
 type NotificationFormApi = ReturnType<typeof useNotificationForm>;
@@ -722,22 +647,52 @@ function NotificationProviderFields({ form }: { form: NotificationFormApi }) {
 						<FieldGroup>
 							<form.Field
 								name="discordWebhookUrl"
-								children={(field) => <DiscordWebhookUrlField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.webhookUrl()}
+										type="url"
+										placeholder={m.notificationWebhookUrlPlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="discordBotName"
-								children={(field) => <DiscordBotNameField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.notificationBotName()}
+										optional
+										placeholder={m.notificationBotNamePlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="discordAvatarUrl"
-								children={(field) => <DiscordAvatarUrlField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.notificationAvatarUrl()}
+										optional
+										type="url"
+										placeholder={m.notificationAvatarUrlPlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="discordThreadId"
-								children={(field) => <DiscordThreadIdField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.notificationThreadId()}
+										optional
+										inputMode="numeric"
+										placeholder={m.notificationThreadIdPlaceholder()}
+									/>
+								)}
 							/>
 						</FieldGroup>
 					);
@@ -748,22 +703,53 @@ function NotificationProviderFields({ form }: { form: NotificationFormApi }) {
 						<FieldGroup>
 							<form.Field
 								name="gotifyServerUrl"
-								children={(field) => <GotifyServerUrlField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.serverUrl()}
+										type="url"
+										placeholder={m.notificationGotifyServerUrlPlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="gotifyAppToken"
-								children={(field) => <GotifyAppTokenField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.appToken()}
+										type="password"
+										placeholder={m.notificationGotifyAppTokenPlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="gotifyPriority"
-								children={(field) => <GotifyPriorityField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.priority()}
+										type="number"
+										min={-2}
+										max={10}
+										step={1}
+										placeholder="5"
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="gotifyCustomPath"
-								children={(field) => <GotifyCustomPathField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.customPath()}
+										optional
+										placeholder={m.notificationGotifyCustomPathPlaceholder()}
+									/>
+								)}
 							/>
 						</FieldGroup>
 					);
@@ -774,7 +760,14 @@ function NotificationProviderFields({ form }: { form: NotificationFormApi }) {
 						<FieldGroup>
 							<form.Field
 								name="slackWebhookUrl"
-								children={(field) => <SlackWebhookUrlField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.webhookUrl()}
+										type="url"
+										placeholder={m.notificationSlackWebhookUrlPlaceholder()}
+									/>
+								)}
 							/>
 							<p className="text-sm text-muted-foreground">
 								{m.notificationSlackAppSettingsNote()}
@@ -788,32 +781,77 @@ function NotificationProviderFields({ form }: { form: NotificationFormApi }) {
 						<FieldGroup>
 							<form.Field
 								name="emailSMTPHost"
-								children={(field) => <EmailSMTPHostField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.smtpHost()}
+										placeholder={m.notificationEmailSMTPHostPlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="emailSMTPPort"
-								children={(field) => <EmailSMTPPortField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.smtpPort()}
+										type="number"
+										min={1}
+										max={65535}
+										step={1}
+										placeholder="587"
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="emailUsername"
-								children={(field) => <EmailUsernameField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.smtpUsername()}
+										optional
+										placeholder={m.notificationEmailUsernamePlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="emailPassword"
-								children={(field) => <EmailPasswordField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.password()}
+										optional
+										type="password"
+										placeholder={m.notificationEmailPasswordPlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="emailFromAddress"
-								children={(field) => <EmailFromAddressField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.fromAddress()}
+										type="email"
+										placeholder={m.notificationEmailFromAddressPlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
 								name="emailFromName"
-								children={(field) => <EmailFromNameField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.fromName()}
+										optional
+										placeholder={m.notificationEmailFromNamePlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
@@ -832,11 +870,28 @@ function NotificationProviderFields({ form }: { form: NotificationFormApi }) {
 				if (type === "teams") {
 					return (
 						<FieldGroup>
-							<form.Field name="teamsHost" children={(field) => <TeamsHostField field={field} />} />
+							<form.Field
+								name="teamsHost"
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.webhookUrl()}
+										type="url"
+										placeholder={m.notificationTeamsHostPlaceholder()}
+									/>
+								)}
+							/>
 
 							<form.Field
 								name="teamsTitle"
-								children={(field) => <TeamsTitleField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.title()}
+										optional
+										placeholder={m.notificationTeamsTitlePlaceholder()}
+									/>
+								)}
 							/>
 						</FieldGroup>
 					);
@@ -847,7 +902,14 @@ function NotificationProviderFields({ form }: { form: NotificationFormApi }) {
 						<FieldGroup>
 							<form.Field
 								name="webhookUrl"
-								children={(field) => <WebhookUrlField field={field} />}
+								children={(field) => (
+									<NotificationInput
+										field={field}
+										label={m.webhookUrl()}
+										type="url"
+										placeholder={m.notificationGenericWebhookUrlPlaceholder()}
+									/>
+								)}
 							/>
 
 							<form.Field
@@ -934,64 +996,32 @@ export default function CreateNotificationDialog({
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | undefined>();
 
-	const form = useForm({
-		defaultValues: {
-			name: "",
-			type: "discord" as NotificationType,
-			discordWebhookUrl: "",
-			discordBotName: "",
-			discordAvatarUrl: "",
-			discordThreadId: "",
-			gotifyServerUrl: "",
-			gotifyAppToken: "",
-			gotifyPriority: "5",
-			gotifyCustomPath: "",
-			slackWebhookUrl: "",
-			emailSMTPHost: "",
-			emailSMTPPort: "587",
-			emailUsername: "",
-			emailPassword: "",
-			emailFromAddress: "",
-			emailFromName: "",
-			emailToAddresses: "",
-			emailUseTLS: true,
-			teamsHost: "",
-			teamsTitle: "",
-			webhookUrl: "",
-			webhookHeaders: "",
-			customShoutrrrUrl: "",
-			enabled: true,
-			subscription: defaultSubscription,
-			messageTemplates: emptyMessageTemplates,
-		},
-		validators: {
-			onSubmit: notificationSchema,
-		},
-		onSubmit: async ({ value }) => {
-			setIsSubmitting(true);
-			setError(undefined);
-			try {
-				const payload = {
-					name: value.name,
-					type: value.type,
-					config: buildNotificationConfig(value),
-					enabled: value.enabled,
-					...normalizeNotificationSubscription(value.subscription),
-					messageTemplates: trimMessageTemplates(value.messageTemplates),
-				};
+	const form = useNotificationForm(handleSubmit);
 
-				await createNotification(payload);
-				toast.add({ type: "success", title: m.notificationCreated() });
+	async function handleSubmit({ value }: { value: NotificationFormValues }) {
+		setIsSubmitting(true);
+		setError(undefined);
+		try {
+			const payload = {
+				name: value.name,
+				type: value.type,
+				config: buildNotificationConfig(value),
+				enabled: value.enabled,
+				...normalizeNotificationSubscription(value.subscription),
+				messageTemplates: trimMessageTemplates(value.messageTemplates),
+			};
 
-				setOpen(false);
-				form.reset();
-			} catch (err) {
-				setError(err instanceof Error ? err.message : m.failedSaveNotification());
-			} finally {
-				setIsSubmitting(false);
-			}
-		},
-	});
+			await createNotification(payload);
+			toast.add({ type: "success", title: m.notificationCreated() });
+
+			setOpen(false);
+			form.reset();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : m.failedSaveNotification());
+		} finally {
+			setIsSubmitting(false);
+		}
+	}
 
 	const handleClose = () => {
 		setOpen(false);
