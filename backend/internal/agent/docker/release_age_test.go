@@ -386,6 +386,24 @@ func TestCheckAndPullImages_MissingImageSkipsReleaseAge(t *testing.T) {
 	}
 }
 
+// An image missing locally is deployed, also for a service whose automatic
+// updates are off, as compose up couldn't create its container without it.
+func TestCheckAndPullImages_MissingImageOfServiceWithoutAutomaticUpdates(t *testing.T) {
+	c := setupStaleImage(t)
+	getLocalDigests = func(context.Context, client.APIClient, string) ([]string, error) {
+		return nil, errNoSuchImage
+	}
+	pullProject = func(context.Context, api.Compose, *composetypes.Project, api.PullOptions) error { return nil }
+	upProject = func(context.Context, api.Compose, *composetypes.Project, api.UpOptions) error { return nil }
+	options := stubUpOptions(t)
+
+	updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, ReleaseAgePolicy{AutoUpdateDisabledServices: []string{"app"}})
+	if err != nil || !updated || len(images) != 1 || images[0].Status != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED {
+		t.Fatalf("expected the missing image to be pulled, got updated=%v images=%v err=%v", updated, images, err)
+	}
+	checkRecreated(t, options, "app")
+}
+
 // Only the services that are updated may be pulled. The others keep the image
 // they run.
 func TestCheckAndPullImages_OnlyUpdatedServicesChangeTheirImage(t *testing.T) {

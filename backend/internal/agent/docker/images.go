@@ -244,7 +244,7 @@ func (c *Client) CheckAndPullImages(ctx context.Context, appID, appName string, 
 			continue
 		}
 		updatedUnits = append(updatedUnits, unit)
-		for _, use := range unit.selected {
+		for _, use := range unit.uses {
 			if !use.hook {
 				stale = append(stale, use.update)
 			}
@@ -344,11 +344,9 @@ type imageUse struct {
 // imageUnit is an image tag and every use of it. They are updated together,
 // as pulling the tag for one of them changes the image of all of them.
 type imageUnit struct {
-	ref  string
-	uses []*imageUse
-	// selected are the uses the pull may update, the others keep their image.
-	selected []*imageUse
-	updated  bool
+	ref     string
+	uses    []*imageUse
+	updated bool
 	// pinned is the reference the unit is pulled by if its release age was
 	// checked, so a tag moved since the check can't change what is pulled.
 	pinned string
@@ -445,39 +443,26 @@ func (c *Client) checkImageUnit(ctx context.Context, appID string, policy Releas
 		update.NewDigest = remoteDigest
 		update.Status = messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED
 	})
-	if !missing {
-		version := c.imageVersion(ctx, unit.ref, remoteDigest)
-		setAll(func(update *messages.ImageUpdate) { update.NewVersion = version })
-	}
-	// The uses the pull leaves as they are don't hold back the others: their
-	// containers keep running the image they have.
-	unit.selected = nil
-	for _, use := range unit.uses {
-		if status, reason := policy.skipReason(use.service); reason != "" {
-			use.update.Status, use.update.Reason = status, reason
-			policy.reportMinimumAge(use.service, use.update)
-			continue
-		}
-		unit.selected = append(unit.selected, use)
-	}
-	if len(unit.selected) == 0 {
-		return nil
-	}
-	// An image missing locally is deployed rather than updated, so its
-	// release age isn't checked.
+	// An image missing locally is deployed rather than updated, so neither the
+	// services the pull leaves out nor its release age hold it back.
 	if missing {
 		unit.updated = true
 		return nil
 	}
 
+	version := c.imageVersion(ctx, unit.ref, remoteDigest)
+	setAll(func(update *messages.ImageUpdate) { update.NewVersion = version })
+	if skipUses(unit.uses, policy) {
+		return nil
+	}
 	checked := false
-	for _, use := range unit.selected {
+	for _, use := range unit.uses {
 		if c.evaluateUpdate(ctx, appID, policy, use.service, remoteDigest, use.update) {
 			checked = true
 		}
 	}
-	if holder := holdingUse(unit.selected); holder != nil {
-		holdTogether(unit.selected, holder)
+	if holder := holdingUse(unit.uses); holder != nil {
+		holdTogether(unit, holder)
 		c.log.Info().Str("image", unit.ref).Str("reason", holder.update.Reason).Msg("image update held back")
 		return nil
 	}
@@ -492,6 +477,33 @@ func (c *Client) checkImageUnit(ctx context.Context, appID string, policy Releas
 	}
 	unit.updated = true
 	return nil
+}
+
+// skipUses records why the pull leaves the image of a use as it is, and
+// reports whether it leaves any. The pull then leaves every use of the tag:
+// pulling it would move the tag of the uses left out too, and the next deploy
+// would recreate their containers from it.
+func skipUses(uses []*imageUse, policy ReleaseAgePolicy) bool {
+	var holder *imageUse
+	for _, use := range uses {
+		if status, reason := policy.skipReason(use.service); reason != "" {
+			use.update.Status, use.update.Reason = status, reason
+			if holder == nil {
+				holder = use
+			}
+		}
+	}
+	if holder == nil {
+		return false
+	}
+	for _, use := range uses {
+		if use.update.Status == messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED {
+			use.update.Status = holder.update.Status
+			use.update.Reason = fmt.Sprintf("service %s uses the same image tag: %s", holder.service.Name, holder.update.Reason)
+		}
+		policy.reportMinimumAge(use.service, use.update)
+	}
+	return true
 }
 
 // holdingUse returns the use that holds back the update of its unit the
@@ -522,13 +534,13 @@ func holdingUse(uses []*imageUse) *imageUse {
 	return holder
 }
 
-// holdTogether holds back the other uses as long as holder.
-func holdTogether(uses []*imageUse, holder *imageUse) {
+// holdTogether holds back the other uses of the unit as long as holder.
+func holdTogether(unit *imageUnit, holder *imageUse) {
 	name := "service " + holder.service.Name
 	if holder.hook {
 		name = "a pre_start hook of " + name
 	}
-	for _, use := range uses {
+	for _, use := range unit.uses {
 		if use == holder || use.update.Status == messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_BLOCKED {
 			continue
 		}
@@ -611,7 +623,7 @@ func pullTargetProject(project *composetypes.Project, units []*imageUnit) *compo
 func recreatedServices(project *composetypes.Project, units []*imageUnit) []string {
 	recreated := map[string]bool{}
 	for _, unit := range units {
-		for _, use := range unit.selected {
+		for _, use := range unit.uses {
 			recreated[use.service.Name] = true
 		}
 	}

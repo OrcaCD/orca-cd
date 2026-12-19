@@ -287,12 +287,12 @@ func checkRecreated(t *testing.T, options *api.UpOptions, want ...string) {
 }
 
 // A service whose automatic updates are off reports its new image without
-// being pulled or recreated, also when it shares the tag of an updated service.
+// being pulled or recreated.
 func TestCheckAndPullImages_LeavesServicesWithoutAutomaticUpdates(t *testing.T) {
 	c := setupStaleImage(t)
 	_, upped, _ := stubUnitProject(t, composetypes.Services{
 		"web":    serviceWith("ghcr.io/org/app:1.0"),
-		"worker": serviceWith("ghcr.io/org/app:1.0"),
+		"worker": serviceWith("ghcr.io/org/worker:1.0"),
 		"db":     serviceWith("postgres:17"),
 	})
 	options := stubUpOptions(t)
@@ -318,6 +318,42 @@ func TestCheckAndPullImages_LeavesServicesWithoutAutomaticUpdates(t *testing.T) 
 	checkRecreated(t, options, "web")
 	if *upped == nil {
 		t.Fatal("expected compose up")
+	}
+}
+
+// Pulling a tag would also move it for a service whose automatic updates are
+// off, and the next deploy would recreate that service from it, so every
+// service of the tag keeps its image.
+func TestCheckAndPullImages_SharedTagWithoutAutomaticUpdates(t *testing.T) {
+	c := setupStaleImage(t)
+	pulled, upped, _ := stubUnitProject(t, composetypes.Services{
+		"web":    serviceWith("ghcr.io/org/app:1.0"),
+		"worker": serviceWith("ghcr.io/org/app:1.0"),
+	})
+
+	updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, ReleaseAgePolicy{AutoUpdateDisabledServices: []string{"worker"}})
+	if err != nil || updated || *pulled != nil || *upped != nil {
+		t.Fatalf("expected nothing to be pulled, got updated=%v err=%v", updated, err)
+	}
+	for _, update := range images {
+		if update.Status != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE || update.NewVersion != "1.1.0" {
+			t.Errorf("%s: expected the new version to be available, got %+v", update.Service, update)
+		}
+		if update.Service == "web" && !strings.Contains(update.Reason, "service worker uses the same image tag") {
+			t.Errorf("web reason = %q, want the service that holds it back", update.Reason)
+		}
+	}
+
+	// A pull that names only web leaves the tag too.
+	updated, images, err = c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, ReleaseAgePolicy{Services: []string{"web"}})
+	if err != nil || updated {
+		t.Fatalf("expected nothing to be pulled, got updated=%v err=%v", updated, err)
+	}
+	if got, want := statusesOf(images), map[string]messages.ImageUpdateStatus{
+		"web":    messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED,
+		"worker": messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED,
+	}; !maps.Equal(got, want) {
+		t.Errorf("statuses = %v, want %v", got, want)
 	}
 }
 
@@ -424,7 +460,7 @@ func TestRecreatedServices_FollowsSharedNamespacesAndVolumes(t *testing.T) {
 	add("external", func(s *composetypes.ServiceConfig) { s.VolumesFrom = []string{"container:web"} })
 	add("other", func(s *composetypes.ServiceConfig) { s.NetworkMode = "host" })
 
-	units := []*imageUnit{{selected: []*imageUse{{service: project.Services["web"]}}}}
+	units := []*imageUnit{{uses: []*imageUse{{service: project.Services["web"]}}}}
 	if got, want := recreatedServices(project, units), []string{"data", "ipc", "pid", "web"}; !slices.Equal(got, want) {
 		t.Errorf("recreatedServices() = %v, want %v", got, want)
 	}
