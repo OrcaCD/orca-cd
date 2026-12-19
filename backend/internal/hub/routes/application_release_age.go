@@ -34,6 +34,10 @@ type releaseAgeSettings struct {
 	ExemptServices    []string         `json:"exemptServices" required:"true" doc:"Services whose override an admin set below the global minimum release age or to 0, which the global one doesn't raise"`
 }
 
+type autoUpdateSettings struct {
+	DisabledServices []string `json:"disabledServices" required:"true" doc:"Compose services that image polling, image pull webhooks and image pulls of the whole application leave as they are"`
+}
+
 type globalReleaseAgeSettings struct {
 	MinimumSeconds    int64    `json:"minimumSeconds" required:"true" doc:"The default minimum release age of applications and the least one of every image not from an allowed registry"`
 	AllowedRegistries []string `json:"allowedRegistries" required:"true" doc:"Registry hosts whose images skip the global minimum release age"`
@@ -272,7 +276,73 @@ var UpdateServiceReleaseAgeHandler = restapi.Handler(huma.Operation{
 	return updatedApplication(restapi.GinContext(ctx), id)
 })
 
-// updatedApplication returns the application after its release age settings
+const maxDisabledAutoUpdates = 100
+
+type updateServiceAutoUpdateRequest struct {
+	Enabled bool `json:"enabled" required:"true" doc:"Whether image polling, image pull webhooks and image pulls of the whole application update the images of the service"`
+}
+
+// autoUpdateMu serializes changes to the services without automatic image
+// updates, which are read, changed and written back as a whole.
+var autoUpdateMu sync.Mutex
+
+var UpdateServiceAutoUpdateHandler = restapi.Handler(huma.Operation{
+	OperationID: "update-service-auto-update",
+	Method:      http.MethodPut,
+	Path:        "/applications/{id}/auto-update/services/{service}",
+	Summary:     "Turn automatic image updates of a service on or off",
+	Description: "Sets whether image polling, image pull webhooks and image pulls of the whole application update the images of one compose service. " +
+		"Its images are still checked, and a pull that names the service still updates it. At most 100 services can have them turned off. " +
+		"Not possible when x-orcacd of the service sets it (409). " +
+		requires(models.ResourceApplication, models.ActionPullImages),
+	Tags:     []string{tagApplications},
+	Security: restapi.Authenticated,
+	Errors:   []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden, http.StatusConflict},
+}, func(ctx context.Context, input *struct {
+	ID      string `path:"id" doc:"The ID of the application"`
+	Service string `path:"service" doc:"The name of the compose service"`
+	Body    updateServiceAutoUpdateRequest
+}) (*applicationOutput, error) {
+	id, service, enabled := input.ID, input.Service, input.Body.Enabled
+
+	if service == "" || len(service) > maxServiceNameLength {
+		return nil, huma.Error400BadRequest("invalid request")
+	}
+
+	autoUpdateMu.Lock()
+	defer autoUpdateMu.Unlock()
+
+	application, err := gorm.G[models.Application](db.DB).Where("id = ?", id).First(ctx)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, huma.Error404NotFound("application not found")
+		}
+		return nil, internalError()
+	}
+	if setting := composeconfig.ServiceAutoUpdateSetting(service); slices.Contains(application.ManagedSettings, setting) {
+		return nil, huma.Error409Conflict(composeconfig.ManagedError([]string{setting}))
+	}
+
+	disabled := slices.DeleteFunc(slices.Clone(application.AutoUpdateDisabledServices), func(name string) bool { return name == service })
+	if !enabled {
+		if len(disabled) >= maxDisabledAutoUpdates {
+			return nil, huma.Error400BadRequest("automatic image updates can be turned off for at most 100 services")
+		}
+		disabled = append(disabled, service)
+	}
+	if disabled == nil {
+		disabled = []string{}
+	}
+	if _, err := gorm.G[models.Application](db.DB).
+		Where("id = ?", id).
+		Select("AutoUpdateDisabledServices").
+		Updates(ctx, models.Application{AutoUpdateDisabledServices: disabled}); err != nil {
+		return nil, internalError()
+	}
+	return updatedApplication(restapi.GinContext(ctx), id)
+})
+
+// updatedApplication returns the application after its image update settings
 // changed and sends them to its agent.
 func updatedApplication(c *gin.Context, id string) (*applicationOutput, error) {
 	application, err := gorm.G[models.Application](db.DB).
@@ -442,7 +512,7 @@ func sendAllAgentSettings(c *gin.Context) {
 type imageUpdateResponse struct {
 	Service           string  `json:"service" required:"true"`
 	Image             string  `json:"image" required:"true"`
-	Status            string  `json:"status" required:"true"`
+	Status            string  `json:"status" required:"true" enum:"up_to_date,waiting,blocked,updated,failed,available,disabled" doc:"disabled means automatic image updates of the service are turned off, the other fields still show the last check"`
 	CurrentDigest     string  `json:"currentDigest" required:"true"`
 	CurrentVersion    string  `json:"currentVersion" required:"true"`
 	NewDigest         string  `json:"newDigest" required:"true"`
@@ -514,7 +584,7 @@ var ListApplicationImageUpdatesHandler = restapi.Handler(huma.Operation{
 		response.Images = append(response.Images, imageUpdateResponse{
 			Service:            row.Service,
 			Image:              row.Image,
-			Status:             string(row.Status),
+			Status:             string(displayedStatus(row, &application)),
 			CurrentDigest:      row.CurrentDigest,
 			CurrentVersion:     row.CurrentVersion,
 			NewDigest:          row.NewDigest,
@@ -537,6 +607,15 @@ var ListApplicationImageUpdatesHandler = restapi.Handler(huma.Operation{
 	}
 	return &struct{ Body imageUpdatesResponse }{Body: response}, nil
 })
+
+// displayedStatus shows the image of a service without automatic updates as
+// disabled, unless its check failed, as its other fields are then outdated.
+func displayedStatus(row *models.ApplicationImageUpdate, app *models.Application) models.ImageUpdateStatus {
+	if row.Status != models.ImageUpdateFailed && slices.Contains(app.AutoUpdateDisabledServices, row.Service) {
+		return models.ImageUpdateDisabled
+	}
+	return row.Status
+}
 
 func ageSource(row *models.ApplicationImageUpdate, app *models.Application, inherited bool) string {
 	if row.MinimumAgeEnforced {

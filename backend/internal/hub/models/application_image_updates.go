@@ -15,6 +15,9 @@ const (
 	// ImageUpdateAvailable is a new image an image pull would update to, found
 	// by a check that doesn't pull.
 	ImageUpdateAvailable ImageUpdateStatus = "available"
+	// ImageUpdateDisabled is the image of a service whose automatic image
+	// updates are turned off. The API shows it instead of the stored status.
+	ImageUpdateDisabled ImageUpdateStatus = "disabled"
 )
 
 // ApplicationImageUpdate is the update state of the image of one compose
