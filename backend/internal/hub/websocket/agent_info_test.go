@@ -186,3 +186,49 @@ func TestClientHasCapability_ZeroValue(t *testing.T) {
 		t.Error("a client that sent no agent info has no capabilities")
 	}
 }
+
+func TestHandleAgentInfo_ResendsSettingsForDisabledAutoUpdates(t *testing.T) {
+	setupImagePollTestEnv(t)
+	if err := db.DB.AutoMigrate(&models.Settings{}); err != nil {
+		t.Fatalf("migrate settings: %v", err)
+	}
+	agent := createTestAgent(t, "key-1")
+	nop := zerolog.Nop()
+	h := NewHub(&nop)
+	DefaultHub = h
+	t.Cleanup(func() { DefaultHub = nil })
+	conn := newTestWSConn(t)
+	t.Cleanup(func() { _ = conn.Close() })
+	client, err := h.Register(agent.Id, conn)
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	app := createTestApplication(t, agent.Id)
+
+	// Without services without automatic updates nothing is sent again.
+	handleAgentInfo(t.Context(), client, &messages.AgentInfo{Capabilities: []string{CapabilitySelectiveImageUpdates}}, &nop)
+	select {
+	case msg := <-client.Send:
+		t.Fatalf("expected no message, got %T", msg.Payload)
+	default:
+	}
+
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Select("AutoUpdateDisabledServices", "ImagePollEnabled").
+		Updates(t.Context(), models.Application{AutoUpdateDisabledServices: []string{"db"}, ImagePollEnabled: true}); err != nil {
+		t.Fatalf("update application: %v", err)
+	}
+	// An agent without the capability keeps the paused settings it got on connect.
+	handleAgentInfo(t.Context(), client, &messages.AgentInfo{}, &nop)
+	select {
+	case msg := <-client.Send:
+		t.Fatalf("expected no message, got %T", msg.Payload)
+	default:
+	}
+
+	handleAgentInfo(t.Context(), client, &messages.AgentInfo{Capabilities: []string{CapabilitySelectiveImageUpdates}}, &nop)
+	settings := receiveServerMessage(t, client).GetAgentSettings()
+	if poll := settings.GetImagePollSettings(); len(poll) != 1 || !poll[0].Enabled {
+		t.Errorf("expected polling to be enabled again, got %v", poll)
+	}
+}

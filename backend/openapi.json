@@ -2727,8 +2727,19 @@
         "additionalProperties": true,
         "properties": {
           "pullImages": {
-            "description": "Pull the images of the applications and redeploy them",
+            "description": "Pull the images of the applications and redeploy the services whose images changed",
             "type": "boolean"
+          },
+          "services": {
+            "description": "Limits pullImages to these compose services, which are updated even when their automatic image updates are off. Every name must be a service of one of the applications (422). Applications without any of them skip the pull.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "syncRepo": {
             "description": "Sync the applications to the commit of the workflow run",
@@ -9575,7 +9586,7 @@
     },
     "/applications/{id}/pull-images": {
       "post": {
-        "description": "Asks the agent to pull newer images and redeploy the application when any image changed. Not possible while the application is rolled back. Needs the `application:pull_images` permission.",
+        "description": "Asks the agent to pull newer images and redeploy the services whose images changed. Services without automatic image updates are left as they are. Not possible while the application is rolled back, or when its agent must be upgraded to leave services without automatic image updates as they are (409). Needs the `application:pull_images` permission.",
         "operationId": "pull-application-images",
         "parameters": [
           {

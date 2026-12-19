@@ -14,6 +14,11 @@ const CapabilityAgentLogs = "agent-logs"
 // application without pulling them.
 const CapabilityImageCheck = "image-check"
 
+// CapabilitySelectiveImageUpdates is advertised by agents that only update the
+// services an image pull names and leave services without automatic updates as
+// they are. Older agents would update every service.
+const CapabilitySelectiveImageUpdates = "selective-image-updates"
+
 const (
 	maxReportedCapabilities     = 32
 	maxReportedCapabilityLength = 64
@@ -48,6 +53,13 @@ func (c *Client) hasCapability(capability string) bool {
 func (h *Hub) HasCapability(agentID, capability string) bool {
 	c, ok := h.GetClient(agentID)
 	return ok && c.hasCapability(capability)
+}
+
+// LacksCapability reports whether the agent is connected without advertising
+// the capability, which it hasn't until its AgentInfo arrived.
+func (h *Hub) LacksCapability(agentID, capability string) bool {
+	c, ok := h.GetClient(agentID)
+	return ok && !c.hasCapability(capability)
 }
 
 func (h *Hub) Capabilities(agentID string) []string {
