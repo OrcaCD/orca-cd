@@ -100,8 +100,8 @@ type pathRules struct {
 	hostDeploymentsDir string
 }
 
-// inspects every service in the project and returns an
-// aggregated error describing every policy violation found
+// checkDeployPolicy returns an aggregated error describing every policy
+// violation found in the project.
 func checkDeployPolicy(project *composetypes.Project, rules pathRules) error {
 	var violations []error
 	for name, svc := range project.Services {

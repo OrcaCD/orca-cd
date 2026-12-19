@@ -9,8 +9,4 @@ test("Dashboard", async ({ page }) => {
 	await page.goto("/applications");
 	await expect(page.getByRole("heading", { name: "Applications", exact: true })).toBeVisible();
 	await expect(page.getByText("No applications yet")).toBeVisible();
-
-	// ...
 });
-
-// Connect Repository, Create Application, ...

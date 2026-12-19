@@ -121,7 +121,6 @@ func TestDoesNotLookLikeFilePath(t *testing.T) {
 }
 
 func TestIsPathWithinBase(t *testing.T) {
-	// Create temporary directories for testing
 	tmpDir := t.TempDir()
 	baseDir := filepath.Join(tmpDir, "base")
 	if err := os.MkdirAll(baseDir, 0o750); err != nil {

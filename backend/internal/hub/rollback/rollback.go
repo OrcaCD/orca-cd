@@ -1,4 +1,3 @@
-// Package rollback deploys an earlier deployment of an application again.
 package rollback
 
 import (

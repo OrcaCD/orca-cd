@@ -261,8 +261,6 @@ func withGHProvider(t *testing.T, p repositories.Provider) {
 	t.Cleanup(func() { repositories.Register(models.GitHub, orig) })
 }
 
-// --- Tests ---
-
 func TestGitHubActionsDeployHandler_MissingToken(t *testing.T) {
 	c, w := makeGHActionsRequest("", `{}`)
 	GitHubActionsDeployHandler(c)
@@ -299,7 +297,6 @@ func TestGitHubActionsDeployHandler_InvalidToken(t *testing.T) {
 func TestGitHubActionsDeployHandler_MissingClaims(t *testing.T) {
 	srv := setupGHActionsTest(t)
 
-	// Token with empty repository claim — must be rejected.
 	token := srv.makeToken(t, githubActionsClaims{
 		Repository: "",
 		Ref:        "refs/heads/main",
@@ -369,7 +366,6 @@ func TestGitHubActionsDeployHandler_NoMatchingRepo(t *testing.T) {
 func TestGitHubActionsDeployHandler_RepoOIDCDisabled_NotMatched(t *testing.T) {
 	srv := setupGHActionsTest(t)
 
-	// Seed a repo for the same URL but without OIDC enabled.
 	repo := models.Repository{
 		Name:                     "owner/testrepo",
 		Url:                      "https://github.com/owner/testrepo",
@@ -596,7 +592,6 @@ func TestGitHubActionsDeployHandler_TagRef_ResolvesAndTriggers(t *testing.T) {
 	repo := seedGHActionsRepo(t)
 	seedGHActionsApp(t, repo.Id)
 
-	// Register a mock provider whose GetBranchesForCommit returns "main".
 	withGHProvider(t, ghActionsTagProvider{branches: []string{"main"}})
 
 	token := srv.makeToken(t, githubActionsClaims{
@@ -881,8 +876,7 @@ func TestGitHubActionsDeployHandler_EmptyAllowListsUnrestricted(t *testing.T) {
 	repo := seedGHActionsRepo(t)
 	seedGHActionsApp(t, repo.Id)
 
-	// No allow-lists configured on the seeded repo (default) — should behave exactly
-	// like the pre-restriction handler.
+	// No allow-lists configured on the seeded repo (default).
 	token := srv.makeToken(t, githubActionsClaims{
 		Repository: "owner/testrepo",
 		Ref:        "refs/heads/main",

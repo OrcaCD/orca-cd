@@ -181,8 +181,6 @@ type agentTokenClaims struct {
 	HubMLDSAPublicKeyHash string `json:"hub_mldsa_pubkey_sha256"`
 }
 
-// parseTokenClaims extracts the agent ID, the hub Ed25519 public key and the hash
-// of the hub ML-DSA public key from the AUTH_TOKEN
 func parseTokenClaims(authToken string) (agentID string, hubPublicKey ed25519.PublicKey, hubMLDSAPublicKeyHash []byte, err error) {
 	p := jwt.NewParser()
 	unverified, _, err := p.ParseUnverified(authToken, &agentTokenClaims{})

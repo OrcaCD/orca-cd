@@ -23,7 +23,6 @@ const (
 	HealthStopped
 )
 
-// Proto converts the health state to its protobuf representation.
 func (s HealthState) Proto() messages.HealthStatus {
 	switch s {
 	case HealthHealthy:
@@ -37,7 +36,6 @@ func (s HealthState) Proto() messages.HealthStatus {
 	}
 }
 
-// ServiceHealth is the health of a single compose service of an application.
 type ServiceHealth struct {
 	Name  string
 	State HealthState
@@ -50,13 +48,10 @@ type HealthReport struct {
 	Services []ServiceHealth
 }
 
-// Equal reports whether both reports describe the same aggregate and service
-// health.
 func (r HealthReport) Equal(other HealthReport) bool {
 	return r.State == other.State && slices.Equal(r.Services, other.Services)
 }
 
-// Proto converts the report to the status message sent to the hub.
 func (r HealthReport) Proto(appID string) *messages.ApplicationStatus {
 	status := &messages.ApplicationStatus{ApplicationId: appID, Health: r.State.Proto()}
 	for _, service := range r.Services {

@@ -75,7 +75,6 @@ func TestHandshakeDifferentAgentIDs(t *testing.T) {
 // ML-KEM uses implicit rejection: a corrupt ciphertext does not return an error —
 // it produces a wrong (pseudo-random) shared secret. The session mismatch is only
 // detectable when the AEGIS-256 authentication tag fails on the first encrypted message.
-// This test verifies that a corrupt ciphertext produces a different session key.
 func TestHandshakeCorruptCiphertextProducesDifferentKey(t *testing.T) {
 	hubKeys, _ := GenerateHubKeys()
 	mlkemCiphertext, agentX25519Pub, agentKey, _ := AgentHandshake(hubKeys.MLKEMEncapKey, hubKeys.X25519PublicKey, "agent-1")
