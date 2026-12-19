@@ -23,7 +23,7 @@ import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
 
 type Details =
-	| { to: "/applications/$id" | "/agents/$id"; id: string }
+	| { to: "/applications/$id" | "/agents/$id" | "/repositories/$id"; id: string }
 	| { description: ReactNode; content: ReactNode };
 
 type ResourceProps = { name: string; details: Details };

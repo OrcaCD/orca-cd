@@ -3,7 +3,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 export const Route = createFileRoute("/_authenticated/repositories/$id/")({
 	beforeLoad({ params }) {
 		throw redirect({
-			to: "/repositories/$id/settings/auth",
+			to: "/repositories/$id/details",
 			params: { id: params.id },
 		});
 	},
