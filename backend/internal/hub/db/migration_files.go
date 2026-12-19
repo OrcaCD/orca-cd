@@ -172,7 +172,6 @@ func rollBackNewerMigrations(ctx context.Context, db *gorm.DB, version uint, dir
 	return nil
 }
 
-// newMigrator creates a migrator for the migration files in dir of fsys.
 func newMigrator(sqlDB *sql.DB, fsys gofs.FS, dir string) (*migrate.Migrate, error) {
 	driver, err := sqlite3.WithInstance(sqlDB, &sqlite3.Config{})
 	if err != nil {

@@ -112,7 +112,7 @@ func (c *Client) Compose() api.Compose {
 	return c.compose
 }
 
-// Reports whether the Docker daemon is currently reachable.
+// Ready reports whether the Docker daemon is currently reachable.
 func (c *Client) Ready() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

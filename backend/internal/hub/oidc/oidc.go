@@ -100,9 +100,7 @@ func groupsFromClaims(claims map[string]any, path string) (groups []string, foun
 }
 
 var (
-	// errNoUserInfo is returned by providers without a userinfo endpoint.
-	errNoUserInfo = errors.New("provider has no userinfo endpoint")
-	// errUserInfoSubject is returned when the userinfo belongs to another user.
+	errNoUserInfo      = errors.New("provider has no userinfo endpoint")
 	errUserInfoSubject = errors.New("userinfo subject does not match the id_token subject")
 )
 

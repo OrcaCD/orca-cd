@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	// healthGateInterval is how often health gates are checked.
 	healthGateInterval = 10 * time.Second
 	// healthGateGrace is how long an application has to keep failing before its
 	// health gate fails early. It rides out a container that restarts once, e.g.
@@ -296,7 +295,6 @@ func gateDuration(deployment *models.ApplicationDeployment) time.Duration {
 	return gateEnd(deployment).Sub(deployedAt(deployment))
 }
 
-// gateEnd returns when the deployment's health gate ends.
 func gateEnd(deployment *models.ApplicationDeployment) time.Time {
 	if deployment.VerifyUntil == nil {
 		return deployedAt(deployment)

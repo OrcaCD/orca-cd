@@ -190,7 +190,6 @@ func TestHandleServerMessage_Ping(t *testing.T) {
 	clientConn := dialServer(t, srv)
 	defer clientConn.Close() //nolint:errcheck
 
-	// Read the Ping on the client side and call the handler under test.
 	if err := clientConn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
 		t.Fatalf("set read deadline: %v", err)
 	}
@@ -242,7 +241,6 @@ func TestHandleServerMessage_UnknownPayload(t *testing.T) {
 	case <-writeReceived:
 		t.Error("expected no response for unknown message, but server received one")
 	case <-time.After(400 * time.Millisecond):
-		// expected: nothing written
 	}
 }
 
@@ -1341,7 +1339,7 @@ func TestApplyAgentSettings_NilPoller(t *testing.T) {
 		ImagePollSettings: []*messages.ImagePollSettings{
 			{ApplicationId: "app-1", ApplicationName: "myapp", Enabled: true},
 		},
-	}) // must not panic
+	})
 }
 
 func TestExecutePullImages_NilPoller(t *testing.T) {

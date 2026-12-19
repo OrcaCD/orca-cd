@@ -32,7 +32,6 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			return fmt.Errorf("configure passkeys: %w", err)
 		}
 	}
-	// Configure package-level settings from config
 	routes.LocalAuthDisabled = cfg.DisableLocalAuth
 	routes.OIDCAppURL = cfg.AppURL
 	routes.DemoMode = cfg.Demo
@@ -77,7 +76,6 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 
 	api := router.Group("/api/v1")
 	{
-		// Public routes (no authentication required)
 		api.GET("/health", routes.HealthHandler)
 		api.GET("/orca", routes.OrcaHandler)
 		api.GET("/auth/setup", routes.SetupHandler)
@@ -113,7 +111,6 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			api.Match(clientMethods, "/oauth/token", routes.OAuthCORS, middleware.RateLimit(time.Second, 10), routes.OAuthTokenHandler)
 		}
 
-		// Protected routes (authentication required)
 		protected := api.Group("", middleware.RequireAuth())
 		{
 			// The account, the event stream and API tokens are only for the web UI,
@@ -236,7 +233,6 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			}
 		}
 
-		// Admin routes (authentication + admin role required)
 		admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireAdmin())
 		{
 			admin.GET("/system-info", routes.AdminSystemInfoHandler)

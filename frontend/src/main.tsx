@@ -3,7 +3,6 @@ import { CompassIcon, TriangleAlertIcon } from "lucide-react";
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 
-// Import the generated route tree
 import { routeTree } from "./routeTree.gen";
 
 import "./styles.css";
@@ -13,7 +12,6 @@ import type { RouterContext } from "./routes/__root";
 import { m } from "@/lib/paraglide/messages";
 import { initializeI18n } from "@/lib/i18n";
 
-// Create a new router instance
 const router = createRouter({
 	routeTree,
 	context: {

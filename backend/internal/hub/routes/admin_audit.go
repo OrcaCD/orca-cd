@@ -40,9 +40,8 @@ type auditLogResponse struct {
 	TargetIcon    *string             `json:"targetIcon" required:"true" nullable:"true" doc:"Icon name for applications and agents, or provider key for repositories."`
 	TargetBuiltIn *models.RoleBuiltIn `json:"targetBuiltIn" required:"true" nullable:"true" enum:"admin,user" doc:"Built-in role key for built-in role targets, null otherwise."`
 	TargetDeleted bool                `json:"targetDeleted" required:"true" doc:"Whether the target resource no longer exists."`
-	// APITokenId is set when the action was made with an API token.
-	APITokenId   *string `json:"apiTokenId" required:"true" nullable:"true" doc:"The API token the change was made with. null for changes in the web UI."`
-	APITokenName *string `json:"apiTokenName" required:"true" nullable:"true" doc:"Display name of the API token, if it still exists."`
+	APITokenId    *string             `json:"apiTokenId" required:"true" nullable:"true" doc:"The API token the change was made with. null for changes in the web UI."`
+	APITokenName  *string             `json:"apiTokenName" required:"true" nullable:"true" doc:"Display name of the API token, if it still exists."`
 }
 
 type auditLogsResponse struct {

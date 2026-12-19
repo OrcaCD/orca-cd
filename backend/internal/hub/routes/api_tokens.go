@@ -49,13 +49,11 @@ type apiTokenResponse struct {
 	LastUsedAt *string                `json:"lastUsedAt" required:"true" nullable:"true" format:"date-time"`
 	CreatedAt  string                 `json:"createdAt" required:"true" format:"date-time"`
 	OAuth      bool                   `json:"oauth" required:"true" doc:"Whether an MCP client got the token by asking the user. Its prefix changes whenever the client refreshes it."`
-	// Owner is only set in the admin list.
-	Owner *apiTokenOwnerResponse `json:"owner,omitempty" doc:"Only set in the admin list"`
+	Owner      *apiTokenOwnerResponse `json:"owner,omitempty" doc:"Only set in the admin list"`
 }
 
 type createAPITokenResponse struct {
 	apiTokenResponse
-	// Token is the plain token. It is only returned when the token is created.
 	Token string `json:"token" required:"true" doc:"The token to authenticate with. Only returned once."`
 }
 

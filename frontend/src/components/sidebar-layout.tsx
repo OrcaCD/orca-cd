@@ -18,7 +18,6 @@ export const sidebarMenuButtonClass =
 	"relative text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent data-active:bg-transparent data-active:text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary before:opacity-0 data-active:before:opacity-100";
 
 interface SidebarLayoutProps {
-	/** Sidebar groups. */
 	sidebar: ReactNode;
 	/** Breadcrumb items rendered next to the sidebar toggle. */
 	breadcrumb: ReactNode;

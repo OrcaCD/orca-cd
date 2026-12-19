@@ -100,7 +100,6 @@ type DeleteRequest struct {
 	ApplicationName string
 }
 
-// converts an application name to a valid Docker Compose project name
 func (c *Client) Deploy(ctx context.Context, req DeployRequest) error {
 	_, err := c.DeployWithWarnings(ctx, req)
 	return err
@@ -142,7 +141,6 @@ func (c *Client) DeployWithWarnings(ctx context.Context, req DeployRequest) (_ [
 	applicationDir := filepath.Join(c.deploymentsDir, projectName)
 	composePath := filepath.Join(applicationDir, composeFileName)
 
-	// Verify the final path stays within the deployments directory
 	if err := utils.IsPathWithinBase(c.deploymentsDir, composePath); err != nil {
 		return nil, fmt.Errorf("invalid compose file path: %w", err)
 	}

@@ -148,7 +148,6 @@ func TestImagePoller_ApplySettings_StopsOldTicker(t *testing.T) {
 
 	select {
 	case <-firstStop:
-		// closed correctly
 	default:
 		t.Error("expected old stop channel to be closed after reconfigure")
 	}
@@ -193,7 +192,6 @@ func TestImagePoller_ApplySettings_KeepsUnchangedTicker(t *testing.T) {
 func TestImagePoller_ApplySettings_RemovesStaleApp(t *testing.T) {
 	p := newTestPoller(t, nil)
 
-	// Start with two apps.
 	p.ApplySettings([]AppPollConfig{
 		{AppID: "app-1", AppName: "a", Settings: PollSettings{Enabled: true, IntervalSeconds: 60}},
 		{AppID: "app-2", AppName: "b", Settings: PollSettings{Enabled: true, IntervalSeconds: 60}},
@@ -210,7 +208,6 @@ func TestImagePoller_ApplySettings_RemovesStaleApp(t *testing.T) {
 
 	select {
 	case <-removedStop:
-		// stopped correctly
 	default:
 		t.Error("expected stop channel of removed app to be closed")
 	}
