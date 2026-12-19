@@ -73,7 +73,7 @@ const maxGitHubActionsServices = 100
 // pullServices returns the requested services of every application that has
 // at least one of them. It answers 400 for an invalid list and 422 for names
 // that are no service of any application, instead of pulling every service.
-func pullServices(apps []models.Application, requested []string) (map[string][]string, error) {
+func pullServices(ctx context.Context, apps []models.Application, requested []string) (map[string][]string, error) {
 	if len(requested) > maxGitHubActionsServices {
 		return nil, huma.Error400BadRequest(fmt.Sprintf("at most %d services can be named", maxGitHubActionsServices))
 	}
@@ -82,10 +82,20 @@ func pullServices(apps []models.Application, requested []string) (map[string][]s
 			return nil, huma.Error400BadRequest("invalid service name")
 		}
 	}
+	// The matched applications leave out their deployment files, so only a
+	// request that names services decrypts the compose files.
+	ids := make([]string, len(apps))
+	for i := range apps {
+		ids[i] = apps[i].Id
+	}
+	composeFiles, err := gorm.G[models.Application](db.DB).Select("id", "compose_file").Where("id IN ?", ids).Find(ctx)
+	if err != nil {
+		return nil, internalError()
+	}
 	byApp := make(map[string][]string, len(apps))
 	unknown := slices.Clone(requested)
-	for i := range apps {
-		names, ok := composeconfig.ServiceNames(apps[i].ComposeFile.String())
+	for i := range composeFiles {
+		names, ok := composeconfig.ServiceNames(composeFiles[i].ComposeFile.String())
 		if !ok {
 			continue
 		}
@@ -96,7 +106,7 @@ func pullServices(apps []models.Application, requested []string) (map[string][]s
 			}
 		}
 		if len(services) > 0 {
-			byApp[apps[i].Id] = services
+			byApp[composeFiles[i].Id] = services
 		}
 		unknown = slices.DeleteFunc(unknown, func(service string) bool { return slices.Contains(names, service) })
 	}
@@ -289,7 +299,7 @@ var GitHubActionsDeployHandler = webhookHandler(huma.Operation{
 	}
 	var servicesByApp map[string][]string
 	if len(req.Services) > 0 {
-		if servicesByApp, err = pullServices(apps, req.Services); err != nil {
+		if servicesByApp, err = pullServices(ctx, apps, req.Services); err != nil {
 			return nil, err
 		}
 	}
