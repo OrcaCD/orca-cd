@@ -36,7 +36,7 @@ Run backend commands from `backend/` (`just --list` shows the recipes) and front
 - `backend/internal/hub/{sse,applicationevents}/`: live updates pushed to the frontend.
 - `backend/internal/hub/crypto/`: AEGIS-256 encryption for sensitive DB fields.
 - `backend/internal/agent/docker/`: Compose deploys, image polling, health watching and the mount/security policy.
-- In `backend/internal/proto/`, `messages.proto` defines the Hub↔Agent envelopes (`ClientMessage` and `ServerMessage`). The other `.proto` files group payloads by domain. `internal/shared/wscrypto/` handles the hybrid ML-KEM-768 + X25519 handshake that keys the socket.
+- In `backend/internal/proto/`, `orcacd_messages.proto` defines the Hub↔Agent envelopes (`ClientMessage` and `ServerMessage`). The other `.proto` files group payloads by domain. `internal/shared/wscrypto/` handles the hybrid ML-KEM-768 + X25519 handshake that keys the socket.
 - `frontend/src/routes/`: TanStack Router file routes. Authenticated pages sit under `_authenticated/`. `frontend/src/lib/` holds one API client per domain.
 - Generated, so regenerate instead of editing: `backend/internal/proto/*.pb.go`, `frontend/src/routeTree.gen.ts`, `frontend/src/lib/paraglide/`.
 - Version info is injected through ldflags into `internal/version/version.go`.

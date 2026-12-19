@@ -2,14 +2,14 @@ syntax = "proto3";
 
 package messages;
 
-import "agent.proto";
-import "connection.proto";
-import "containers.proto";
-import "deployment.proto";
-import "environment.proto";
-import "health.proto";
-import "images.proto";
-import "streams.proto";
+import "orcacd_agent.proto";
+import "orcacd_connection.proto";
+import "orcacd_containers.proto";
+import "orcacd_deployment.proto";
+import "orcacd_environment.proto";
+import "orcacd_health.proto";
+import "orcacd_images.proto";
+import "orcacd_streams.proto";
 
 option go_package = "./messages";
 

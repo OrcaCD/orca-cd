@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: deployment.proto
+// source: orcacd_deployment.proto
 
 package messages
 
@@ -41,7 +41,7 @@ type DeployRequest struct {
 
 func (x *DeployRequest) Reset() {
 	*x = DeployRequest{}
-	mi := &file_deployment_proto_msgTypes[0]
+	mi := &file_orcacd_deployment_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -53,7 +53,7 @@ func (x *DeployRequest) String() string {
 func (*DeployRequest) ProtoMessage() {}
 
 func (x *DeployRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_deployment_proto_msgTypes[0]
+	mi := &file_orcacd_deployment_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -66,7 +66,7 @@ func (x *DeployRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployRequest.ProtoReflect.Descriptor instead.
 func (*DeployRequest) Descriptor() ([]byte, []int) {
-	return file_deployment_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_deployment_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *DeployRequest) GetRequestId() string {
@@ -135,7 +135,7 @@ type DeploymentFiles struct {
 
 func (x *DeploymentFiles) Reset() {
 	*x = DeploymentFiles{}
-	mi := &file_deployment_proto_msgTypes[1]
+	mi := &file_orcacd_deployment_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -147,7 +147,7 @@ func (x *DeploymentFiles) String() string {
 func (*DeploymentFiles) ProtoMessage() {}
 
 func (x *DeploymentFiles) ProtoReflect() protoreflect.Message {
-	mi := &file_deployment_proto_msgTypes[1]
+	mi := &file_orcacd_deployment_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -160,7 +160,7 @@ func (x *DeploymentFiles) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeploymentFiles.ProtoReflect.Descriptor instead.
 func (*DeploymentFiles) Descriptor() ([]byte, []int) {
-	return file_deployment_proto_rawDescGZIP(), []int{1}
+	return file_orcacd_deployment_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *DeploymentFiles) GetFiles() map[string][]byte {
@@ -186,7 +186,7 @@ type DeployResult struct {
 
 func (x *DeployResult) Reset() {
 	*x = DeployResult{}
-	mi := &file_deployment_proto_msgTypes[2]
+	mi := &file_orcacd_deployment_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -198,7 +198,7 @@ func (x *DeployResult) String() string {
 func (*DeployResult) ProtoMessage() {}
 
 func (x *DeployResult) ProtoReflect() protoreflect.Message {
-	mi := &file_deployment_proto_msgTypes[2]
+	mi := &file_orcacd_deployment_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -211,7 +211,7 @@ func (x *DeployResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployResult.ProtoReflect.Descriptor instead.
 func (*DeployResult) Descriptor() ([]byte, []int) {
-	return file_deployment_proto_rawDescGZIP(), []int{2}
+	return file_orcacd_deployment_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *DeployResult) GetRequestId() string {
@@ -274,7 +274,7 @@ type ComposeWarning struct {
 
 func (x *ComposeWarning) Reset() {
 	*x = ComposeWarning{}
-	mi := &file_deployment_proto_msgTypes[3]
+	mi := &file_orcacd_deployment_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -286,7 +286,7 @@ func (x *ComposeWarning) String() string {
 func (*ComposeWarning) ProtoMessage() {}
 
 func (x *ComposeWarning) ProtoReflect() protoreflect.Message {
-	mi := &file_deployment_proto_msgTypes[3]
+	mi := &file_orcacd_deployment_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -299,7 +299,7 @@ func (x *ComposeWarning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ComposeWarning.ProtoReflect.Descriptor instead.
 func (*ComposeWarning) Descriptor() ([]byte, []int) {
-	return file_deployment_proto_rawDescGZIP(), []int{3}
+	return file_orcacd_deployment_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ComposeWarning) GetCode() string {
@@ -334,7 +334,7 @@ type DeleteRequest struct {
 
 func (x *DeleteRequest) Reset() {
 	*x = DeleteRequest{}
-	mi := &file_deployment_proto_msgTypes[4]
+	mi := &file_orcacd_deployment_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -346,7 +346,7 @@ func (x *DeleteRequest) String() string {
 func (*DeleteRequest) ProtoMessage() {}
 
 func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_deployment_proto_msgTypes[4]
+	mi := &file_orcacd_deployment_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -359,7 +359,7 @@ func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRequest.ProtoReflect.Descriptor instead.
 func (*DeleteRequest) Descriptor() ([]byte, []int) {
-	return file_deployment_proto_rawDescGZIP(), []int{4}
+	return file_orcacd_deployment_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *DeleteRequest) GetRequestId() string {
@@ -395,7 +395,7 @@ type DeleteResult struct {
 
 func (x *DeleteResult) Reset() {
 	*x = DeleteResult{}
-	mi := &file_deployment_proto_msgTypes[5]
+	mi := &file_orcacd_deployment_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -407,7 +407,7 @@ func (x *DeleteResult) String() string {
 func (*DeleteResult) ProtoMessage() {}
 
 func (x *DeleteResult) ProtoReflect() protoreflect.Message {
-	mi := &file_deployment_proto_msgTypes[5]
+	mi := &file_orcacd_deployment_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -420,7 +420,7 @@ func (x *DeleteResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResult.ProtoReflect.Descriptor instead.
 func (*DeleteResult) Descriptor() ([]byte, []int) {
-	return file_deployment_proto_rawDescGZIP(), []int{5}
+	return file_orcacd_deployment_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DeleteResult) GetRequestId() string {
@@ -451,11 +451,11 @@ func (x *DeleteResult) GetErrorMessage() string {
 	return ""
 }
 
-var File_deployment_proto protoreflect.FileDescriptor
+var File_orcacd_deployment_proto protoreflect.FileDescriptor
 
-const file_deployment_proto_rawDesc = "" +
+const file_orcacd_deployment_proto_rawDesc = "" +
 	"\n" +
-	"\x10deployment.proto\x12\bmessages\x1a\fimages.proto\"\x95\x03\n" +
+	"\x17orcacd_deployment.proto\x12\bmessages\x1a\x13orcacd_images.proto\"\x95\x03\n" +
 	"\rDeployRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12%\n" +
@@ -499,19 +499,19 @@ const file_deployment_proto_rawDesc = "" +
 	"./messagesb\x06proto3"
 
 var (
-	file_deployment_proto_rawDescOnce sync.Once
-	file_deployment_proto_rawDescData []byte
+	file_orcacd_deployment_proto_rawDescOnce sync.Once
+	file_orcacd_deployment_proto_rawDescData []byte
 )
 
-func file_deployment_proto_rawDescGZIP() []byte {
-	file_deployment_proto_rawDescOnce.Do(func() {
-		file_deployment_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_deployment_proto_rawDesc), len(file_deployment_proto_rawDesc)))
+func file_orcacd_deployment_proto_rawDescGZIP() []byte {
+	file_orcacd_deployment_proto_rawDescOnce.Do(func() {
+		file_orcacd_deployment_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_orcacd_deployment_proto_rawDesc), len(file_orcacd_deployment_proto_rawDesc)))
 	})
-	return file_deployment_proto_rawDescData
+	return file_orcacd_deployment_proto_rawDescData
 }
 
-var file_deployment_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
-var file_deployment_proto_goTypes = []any{
+var file_orcacd_deployment_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_orcacd_deployment_proto_goTypes = []any{
 	(*DeployRequest)(nil),   // 0: messages.DeployRequest
 	(*DeploymentFiles)(nil), // 1: messages.DeploymentFiles
 	(*DeployResult)(nil),    // 2: messages.DeployResult
@@ -522,7 +522,7 @@ var file_deployment_proto_goTypes = []any{
 	(*ServiceImage)(nil),    // 7: messages.ServiceImage
 	(*ImageRetention)(nil),  // 8: messages.ImageRetention
 }
-var file_deployment_proto_depIdxs = []int32{
+var file_orcacd_deployment_proto_depIdxs = []int32{
 	7, // 0: messages.DeployRequest.pinned_images:type_name -> messages.ServiceImage
 	8, // 1: messages.DeployRequest.image_retention:type_name -> messages.ImageRetention
 	1, // 2: messages.DeployRequest.additional_files:type_name -> messages.DeploymentFiles
@@ -536,27 +536,27 @@ var file_deployment_proto_depIdxs = []int32{
 	0, // [0:6] is the sub-list for field type_name
 }
 
-func init() { file_deployment_proto_init() }
-func file_deployment_proto_init() {
-	if File_deployment_proto != nil {
+func init() { file_orcacd_deployment_proto_init() }
+func file_orcacd_deployment_proto_init() {
+	if File_orcacd_deployment_proto != nil {
 		return
 	}
-	file_images_proto_init()
+	file_orcacd_images_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_deployment_proto_rawDesc), len(file_deployment_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orcacd_deployment_proto_rawDesc), len(file_orcacd_deployment_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_deployment_proto_goTypes,
-		DependencyIndexes: file_deployment_proto_depIdxs,
-		MessageInfos:      file_deployment_proto_msgTypes,
+		GoTypes:           file_orcacd_deployment_proto_goTypes,
+		DependencyIndexes: file_orcacd_deployment_proto_depIdxs,
+		MessageInfos:      file_orcacd_deployment_proto_msgTypes,
 	}.Build()
-	File_deployment_proto = out.File
-	file_deployment_proto_goTypes = nil
-	file_deployment_proto_depIdxs = nil
+	File_orcacd_deployment_proto = out.File
+	file_orcacd_deployment_proto_goTypes = nil
+	file_orcacd_deployment_proto_depIdxs = nil
 }

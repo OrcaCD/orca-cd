@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: messages.proto
+// source: orcacd_messages.proto
 
 package messages
 
@@ -50,7 +50,7 @@ type ClientMessage struct {
 
 func (x *ClientMessage) Reset() {
 	*x = ClientMessage{}
-	mi := &file_messages_proto_msgTypes[0]
+	mi := &file_orcacd_messages_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -62,7 +62,7 @@ func (x *ClientMessage) String() string {
 func (*ClientMessage) ProtoMessage() {}
 
 func (x *ClientMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[0]
+	mi := &file_orcacd_messages_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -75,7 +75,7 @@ func (x *ClientMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientMessage.ProtoReflect.Descriptor instead.
 func (*ClientMessage) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_messages_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *ClientMessage) GetPayload() isClientMessage_Payload {
@@ -388,7 +388,7 @@ type ServerMessage struct {
 
 func (x *ServerMessage) Reset() {
 	*x = ServerMessage{}
-	mi := &file_messages_proto_msgTypes[1]
+	mi := &file_orcacd_messages_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -400,7 +400,7 @@ func (x *ServerMessage) String() string {
 func (*ServerMessage) ProtoMessage() {}
 
 func (x *ServerMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_messages_proto_msgTypes[1]
+	mi := &file_orcacd_messages_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -413,7 +413,7 @@ func (x *ServerMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerMessage.ProtoReflect.Descriptor instead.
 func (*ServerMessage) Descriptor() ([]byte, []int) {
-	return file_messages_proto_rawDescGZIP(), []int{1}
+	return file_orcacd_messages_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ServerMessage) GetPayload() isServerMessage_Payload {
@@ -697,11 +697,11 @@ func (*ServerMessage_ImageCheckRequest) isServerMessage_Payload() {}
 
 func (*ServerMessage_AgentUpdateRequest) isServerMessage_Payload() {}
 
-var File_messages_proto protoreflect.FileDescriptor
+var File_orcacd_messages_proto protoreflect.FileDescriptor
 
-const file_messages_proto_rawDesc = "" +
+const file_orcacd_messages_proto_rawDesc = "" +
 	"\n" +
-	"\x0emessages.proto\x12\bmessages\x1a\vagent.proto\x1a\x10connection.proto\x1a\x10containers.proto\x1a\x10deployment.proto\x1a\x11environment.proto\x1a\fhealth.proto\x1a\fimages.proto\x1a\rstreams.proto\"\xcb\n" +
+	"\x15orcacd_messages.proto\x12\bmessages\x1a\x12orcacd_agent.proto\x1a\x17orcacd_connection.proto\x1a\x17orcacd_containers.proto\x1a\x17orcacd_deployment.proto\x1a\x18orcacd_environment.proto\x1a\x13orcacd_health.proto\x1a\x13orcacd_images.proto\x1a\x14orcacd_streams.proto\"\xcb\n" +
 	"\n" +
 	"\rClientMessage\x12,\n" +
 	"\x04pong\x18\x01 \x01(\v2\x16.messages.PongResponseH\x00R\x04pong\x12S\n" +
@@ -751,19 +751,19 @@ const file_messages_proto_rawDesc = "" +
 	"./messagesb\x06proto3"
 
 var (
-	file_messages_proto_rawDescOnce sync.Once
-	file_messages_proto_rawDescData []byte
+	file_orcacd_messages_proto_rawDescOnce sync.Once
+	file_orcacd_messages_proto_rawDescData []byte
 )
 
-func file_messages_proto_rawDescGZIP() []byte {
-	file_messages_proto_rawDescOnce.Do(func() {
-		file_messages_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_messages_proto_rawDesc), len(file_messages_proto_rawDesc)))
+func file_orcacd_messages_proto_rawDescGZIP() []byte {
+	file_orcacd_messages_proto_rawDescOnce.Do(func() {
+		file_orcacd_messages_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_orcacd_messages_proto_rawDesc), len(file_orcacd_messages_proto_rawDesc)))
 	})
-	return file_messages_proto_rawDescData
+	return file_orcacd_messages_proto_rawDescData
 }
 
-var file_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
-var file_messages_proto_goTypes = []any{
+var file_orcacd_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_orcacd_messages_proto_goTypes = []any{
 	(*ClientMessage)(nil),           // 0: messages.ClientMessage
 	(*ServerMessage)(nil),           // 1: messages.ServerMessage
 	(*PongResponse)(nil),            // 2: messages.PongResponse
@@ -802,7 +802,7 @@ var file_messages_proto_goTypes = []any{
 	(*ImageCheckRequest)(nil),       // 35: messages.ImageCheckRequest
 	(*AgentUpdateRequest)(nil),      // 36: messages.AgentUpdateRequest
 }
-var file_messages_proto_depIdxs = []int32{
+var file_orcacd_messages_proto_depIdxs = []int32{
 	2,  // 0: messages.ClientMessage.pong:type_name -> messages.PongResponse
 	3,  // 1: messages.ClientMessage.key_exchange_response:type_name -> messages.KeyExchangeResponse
 	4,  // 2: messages.ClientMessage.encrypted_payload:type_name -> messages.EncryptedPayload
@@ -846,20 +846,20 @@ var file_messages_proto_depIdxs = []int32{
 	0,  // [0:36] is the sub-list for field type_name
 }
 
-func init() { file_messages_proto_init() }
-func file_messages_proto_init() {
-	if File_messages_proto != nil {
+func init() { file_orcacd_messages_proto_init() }
+func file_orcacd_messages_proto_init() {
+	if File_orcacd_messages_proto != nil {
 		return
 	}
-	file_agent_proto_init()
-	file_connection_proto_init()
-	file_containers_proto_init()
-	file_deployment_proto_init()
-	file_environment_proto_init()
-	file_health_proto_init()
-	file_images_proto_init()
-	file_streams_proto_init()
-	file_messages_proto_msgTypes[0].OneofWrappers = []any{
+	file_orcacd_agent_proto_init()
+	file_orcacd_connection_proto_init()
+	file_orcacd_containers_proto_init()
+	file_orcacd_deployment_proto_init()
+	file_orcacd_environment_proto_init()
+	file_orcacd_health_proto_init()
+	file_orcacd_images_proto_init()
+	file_orcacd_streams_proto_init()
+	file_orcacd_messages_proto_msgTypes[0].OneofWrappers = []any{
 		(*ClientMessage_Pong)(nil),
 		(*ClientMessage_KeyExchangeResponse)(nil),
 		(*ClientMessage_EncryptedPayload)(nil),
@@ -879,7 +879,7 @@ func file_messages_proto_init() {
 		(*ClientMessage_StreamStarted)(nil),
 		(*ClientMessage_AgentUpdateStatus)(nil),
 	}
-	file_messages_proto_msgTypes[1].OneofWrappers = []any{
+	file_orcacd_messages_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerMessage_Ping)(nil),
 		(*ServerMessage_KeyExchangeInit)(nil),
 		(*ServerMessage_EncryptedPayload)(nil),
@@ -903,17 +903,17 @@ func file_messages_proto_init() {
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_messages_proto_rawDesc), len(file_messages_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orcacd_messages_proto_rawDesc), len(file_orcacd_messages_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_messages_proto_goTypes,
-		DependencyIndexes: file_messages_proto_depIdxs,
-		MessageInfos:      file_messages_proto_msgTypes,
+		GoTypes:           file_orcacd_messages_proto_goTypes,
+		DependencyIndexes: file_orcacd_messages_proto_depIdxs,
+		MessageInfos:      file_orcacd_messages_proto_msgTypes,
 	}.Build()
-	File_messages_proto = out.File
-	file_messages_proto_goTypes = nil
-	file_messages_proto_depIdxs = nil
+	File_orcacd_messages_proto = out.File
+	file_orcacd_messages_proto_goTypes = nil
+	file_orcacd_messages_proto_depIdxs = nil
 }

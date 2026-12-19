@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: streams.proto
+// source: orcacd_streams.proto
 
 package messages
 
@@ -55,11 +55,11 @@ func (x LogStream) String() string {
 }
 
 func (LogStream) Descriptor() protoreflect.EnumDescriptor {
-	return file_streams_proto_enumTypes[0].Descriptor()
+	return file_orcacd_streams_proto_enumTypes[0].Descriptor()
 }
 
 func (LogStream) Type() protoreflect.EnumType {
-	return &file_streams_proto_enumTypes[0]
+	return &file_orcacd_streams_proto_enumTypes[0]
 }
 
 func (x LogStream) Number() protoreflect.EnumNumber {
@@ -68,7 +68,7 @@ func (x LogStream) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LogStream.Descriptor instead.
 func (LogStream) EnumDescriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{0}
 }
 
 type StreamEndReason int32
@@ -124,11 +124,11 @@ func (x StreamEndReason) String() string {
 }
 
 func (StreamEndReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_streams_proto_enumTypes[1].Descriptor()
+	return file_orcacd_streams_proto_enumTypes[1].Descriptor()
 }
 
 func (StreamEndReason) Type() protoreflect.EnumType {
-	return &file_streams_proto_enumTypes[1]
+	return &file_orcacd_streams_proto_enumTypes[1]
 }
 
 func (x StreamEndReason) Number() protoreflect.EnumNumber {
@@ -137,7 +137,7 @@ func (x StreamEndReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StreamEndReason.Descriptor instead.
 func (StreamEndReason) EnumDescriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{1}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{1}
 }
 
 type ContainerLogsRequest struct {
@@ -158,7 +158,7 @@ type ContainerLogsRequest struct {
 
 func (x *ContainerLogsRequest) Reset() {
 	*x = ContainerLogsRequest{}
-	mi := &file_streams_proto_msgTypes[0]
+	mi := &file_orcacd_streams_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -170,7 +170,7 @@ func (x *ContainerLogsRequest) String() string {
 func (*ContainerLogsRequest) ProtoMessage() {}
 
 func (x *ContainerLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_streams_proto_msgTypes[0]
+	mi := &file_orcacd_streams_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -183,7 +183,7 @@ func (x *ContainerLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerLogsRequest.ProtoReflect.Descriptor instead.
 func (*ContainerLogsRequest) Descriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *ContainerLogsRequest) GetRequestId() string {
@@ -251,7 +251,7 @@ type AgentLogsRequest struct {
 
 func (x *AgentLogsRequest) Reset() {
 	*x = AgentLogsRequest{}
-	mi := &file_streams_proto_msgTypes[1]
+	mi := &file_orcacd_streams_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -263,7 +263,7 @@ func (x *AgentLogsRequest) String() string {
 func (*AgentLogsRequest) ProtoMessage() {}
 
 func (x *AgentLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_streams_proto_msgTypes[1]
+	mi := &file_orcacd_streams_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -276,7 +276,7 @@ func (x *AgentLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentLogsRequest.ProtoReflect.Descriptor instead.
 func (*AgentLogsRequest) Descriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{1}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *AgentLogsRequest) GetRequestId() string {
@@ -325,7 +325,7 @@ type ContainerStatsRequest struct {
 
 func (x *ContainerStatsRequest) Reset() {
 	*x = ContainerStatsRequest{}
-	mi := &file_streams_proto_msgTypes[2]
+	mi := &file_orcacd_streams_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -337,7 +337,7 @@ func (x *ContainerStatsRequest) String() string {
 func (*ContainerStatsRequest) ProtoMessage() {}
 
 func (x *ContainerStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_streams_proto_msgTypes[2]
+	mi := &file_orcacd_streams_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -350,7 +350,7 @@ func (x *ContainerStatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerStatsRequest.ProtoReflect.Descriptor instead.
 func (*ContainerStatsRequest) Descriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{2}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ContainerStatsRequest) GetRequestId() string {
@@ -383,7 +383,7 @@ type StreamStarted struct {
 
 func (x *StreamStarted) Reset() {
 	*x = StreamStarted{}
-	mi := &file_streams_proto_msgTypes[3]
+	mi := &file_orcacd_streams_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -395,7 +395,7 @@ func (x *StreamStarted) String() string {
 func (*StreamStarted) ProtoMessage() {}
 
 func (x *StreamStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_streams_proto_msgTypes[3]
+	mi := &file_orcacd_streams_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -408,7 +408,7 @@ func (x *StreamStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamStarted.ProtoReflect.Descriptor instead.
 func (*StreamStarted) Descriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{3}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *StreamStarted) GetRequestId() string {
@@ -427,7 +427,7 @@ type StreamCancel struct {
 
 func (x *StreamCancel) Reset() {
 	*x = StreamCancel{}
-	mi := &file_streams_proto_msgTypes[4]
+	mi := &file_orcacd_streams_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -439,7 +439,7 @@ func (x *StreamCancel) String() string {
 func (*StreamCancel) ProtoMessage() {}
 
 func (x *StreamCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_streams_proto_msgTypes[4]
+	mi := &file_orcacd_streams_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -452,7 +452,7 @@ func (x *StreamCancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamCancel.ProtoReflect.Descriptor instead.
 func (*StreamCancel) Descriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{4}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *StreamCancel) GetRequestId() string {
@@ -471,7 +471,7 @@ type StreamKeepAlive struct {
 
 func (x *StreamKeepAlive) Reset() {
 	*x = StreamKeepAlive{}
-	mi := &file_streams_proto_msgTypes[5]
+	mi := &file_orcacd_streams_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -483,7 +483,7 @@ func (x *StreamKeepAlive) String() string {
 func (*StreamKeepAlive) ProtoMessage() {}
 
 func (x *StreamKeepAlive) ProtoReflect() protoreflect.Message {
-	mi := &file_streams_proto_msgTypes[5]
+	mi := &file_orcacd_streams_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -496,7 +496,7 @@ func (x *StreamKeepAlive) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamKeepAlive.ProtoReflect.Descriptor instead.
 func (*StreamKeepAlive) Descriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{5}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *StreamKeepAlive) GetRequestId() string {
@@ -519,7 +519,7 @@ type LogLine struct {
 
 func (x *LogLine) Reset() {
 	*x = LogLine{}
-	mi := &file_streams_proto_msgTypes[6]
+	mi := &file_orcacd_streams_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -531,7 +531,7 @@ func (x *LogLine) String() string {
 func (*LogLine) ProtoMessage() {}
 
 func (x *LogLine) ProtoReflect() protoreflect.Message {
-	mi := &file_streams_proto_msgTypes[6]
+	mi := &file_orcacd_streams_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -544,7 +544,7 @@ func (x *LogLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogLine.ProtoReflect.Descriptor instead.
 func (*LogLine) Descriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{6}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *LogLine) GetTimestamp() *timestamppb.Timestamp {
@@ -586,7 +586,7 @@ type ContainerLogsChunk struct {
 
 func (x *ContainerLogsChunk) Reset() {
 	*x = ContainerLogsChunk{}
-	mi := &file_streams_proto_msgTypes[7]
+	mi := &file_orcacd_streams_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -598,7 +598,7 @@ func (x *ContainerLogsChunk) String() string {
 func (*ContainerLogsChunk) ProtoMessage() {}
 
 func (x *ContainerLogsChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_streams_proto_msgTypes[7]
+	mi := &file_orcacd_streams_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -611,7 +611,7 @@ func (x *ContainerLogsChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerLogsChunk.ProtoReflect.Descriptor instead.
 func (*ContainerLogsChunk) Descriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{7}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ContainerLogsChunk) GetRequestId() string {
@@ -655,7 +655,7 @@ type ContainerStatsSample struct {
 
 func (x *ContainerStatsSample) Reset() {
 	*x = ContainerStatsSample{}
-	mi := &file_streams_proto_msgTypes[8]
+	mi := &file_orcacd_streams_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -667,7 +667,7 @@ func (x *ContainerStatsSample) String() string {
 func (*ContainerStatsSample) ProtoMessage() {}
 
 func (x *ContainerStatsSample) ProtoReflect() protoreflect.Message {
-	mi := &file_streams_proto_msgTypes[8]
+	mi := &file_orcacd_streams_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -680,7 +680,7 @@ func (x *ContainerStatsSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerStatsSample.ProtoReflect.Descriptor instead.
 func (*ContainerStatsSample) Descriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{8}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ContainerStatsSample) GetRequestId() string {
@@ -757,7 +757,7 @@ type StreamEnd struct {
 
 func (x *StreamEnd) Reset() {
 	*x = StreamEnd{}
-	mi := &file_streams_proto_msgTypes[9]
+	mi := &file_orcacd_streams_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -769,7 +769,7 @@ func (x *StreamEnd) String() string {
 func (*StreamEnd) ProtoMessage() {}
 
 func (x *StreamEnd) ProtoReflect() protoreflect.Message {
-	mi := &file_streams_proto_msgTypes[9]
+	mi := &file_orcacd_streams_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -782,7 +782,7 @@ func (x *StreamEnd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamEnd.ProtoReflect.Descriptor instead.
 func (*StreamEnd) Descriptor() ([]byte, []int) {
-	return file_streams_proto_rawDescGZIP(), []int{9}
+	return file_orcacd_streams_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *StreamEnd) GetRequestId() string {
@@ -806,11 +806,11 @@ func (x *StreamEnd) GetErrorMessage() string {
 	return ""
 }
 
-var File_streams_proto protoreflect.FileDescriptor
+var File_orcacd_streams_proto protoreflect.FileDescriptor
 
-const file_streams_proto_rawDesc = "" +
+const file_orcacd_streams_proto_rawDesc = "" +
 	"\n" +
-	"\rstreams.proto\x12\bmessages\x1a\x1fgoogle/protobuf/timestamp.proto\"\xec\x01\n" +
+	"\x14orcacd_streams.proto\x12\bmessages\x1a\x1fgoogle/protobuf/timestamp.proto\"\xec\x01\n" +
 	"\x14ContainerLogsRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12%\n" +
@@ -888,20 +888,20 @@ const file_streams_proto_rawDesc = "" +
 	"./messagesb\x06proto3"
 
 var (
-	file_streams_proto_rawDescOnce sync.Once
-	file_streams_proto_rawDescData []byte
+	file_orcacd_streams_proto_rawDescOnce sync.Once
+	file_orcacd_streams_proto_rawDescData []byte
 )
 
-func file_streams_proto_rawDescGZIP() []byte {
-	file_streams_proto_rawDescOnce.Do(func() {
-		file_streams_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_streams_proto_rawDesc), len(file_streams_proto_rawDesc)))
+func file_orcacd_streams_proto_rawDescGZIP() []byte {
+	file_orcacd_streams_proto_rawDescOnce.Do(func() {
+		file_orcacd_streams_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_orcacd_streams_proto_rawDesc), len(file_orcacd_streams_proto_rawDesc)))
 	})
-	return file_streams_proto_rawDescData
+	return file_orcacd_streams_proto_rawDescData
 }
 
-var file_streams_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_streams_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
-var file_streams_proto_goTypes = []any{
+var file_orcacd_streams_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_orcacd_streams_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_orcacd_streams_proto_goTypes = []any{
 	(LogStream)(0),                // 0: messages.LogStream
 	(StreamEndReason)(0),          // 1: messages.StreamEndReason
 	(*ContainerLogsRequest)(nil),  // 2: messages.ContainerLogsRequest
@@ -916,7 +916,7 @@ var file_streams_proto_goTypes = []any{
 	(*StreamEnd)(nil),             // 11: messages.StreamEnd
 	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
 }
-var file_streams_proto_depIdxs = []int32{
+var file_orcacd_streams_proto_depIdxs = []int32{
 	12, // 0: messages.LogLine.timestamp:type_name -> google.protobuf.Timestamp
 	0,  // 1: messages.LogLine.stream:type_name -> messages.LogStream
 	8,  // 2: messages.ContainerLogsChunk.lines:type_name -> messages.LogLine
@@ -928,27 +928,27 @@ var file_streams_proto_depIdxs = []int32{
 	0,  // [0:4] is the sub-list for field type_name
 }
 
-func init() { file_streams_proto_init() }
-func file_streams_proto_init() {
-	if File_streams_proto != nil {
+func init() { file_orcacd_streams_proto_init() }
+func file_orcacd_streams_proto_init() {
+	if File_orcacd_streams_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_streams_proto_rawDesc), len(file_streams_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orcacd_streams_proto_rawDesc), len(file_orcacd_streams_proto_rawDesc)),
 			NumEnums:      2,
 			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_streams_proto_goTypes,
-		DependencyIndexes: file_streams_proto_depIdxs,
-		EnumInfos:         file_streams_proto_enumTypes,
-		MessageInfos:      file_streams_proto_msgTypes,
+		GoTypes:           file_orcacd_streams_proto_goTypes,
+		DependencyIndexes: file_orcacd_streams_proto_depIdxs,
+		EnumInfos:         file_orcacd_streams_proto_enumTypes,
+		MessageInfos:      file_orcacd_streams_proto_msgTypes,
 	}.Build()
-	File_streams_proto = out.File
-	file_streams_proto_goTypes = nil
-	file_streams_proto_depIdxs = nil
+	File_orcacd_streams_proto = out.File
+	file_orcacd_streams_proto_goTypes = nil
+	file_orcacd_streams_proto_depIdxs = nil
 }

@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package messages;
 
-import "images.proto";
+import "orcacd_images.proto";
 
 option go_package = "./messages";
 

@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: agent.proto
+// source: orcacd_agent.proto
 
 package messages
 
@@ -66,11 +66,11 @@ func (x AgentUpdateBlocker) String() string {
 }
 
 func (AgentUpdateBlocker) Descriptor() protoreflect.EnumDescriptor {
-	return file_agent_proto_enumTypes[0].Descriptor()
+	return file_orcacd_agent_proto_enumTypes[0].Descriptor()
 }
 
 func (AgentUpdateBlocker) Type() protoreflect.EnumType {
-	return &file_agent_proto_enumTypes[0]
+	return &file_orcacd_agent_proto_enumTypes[0]
 }
 
 func (x AgentUpdateBlocker) Number() protoreflect.EnumNumber {
@@ -79,7 +79,7 @@ func (x AgentUpdateBlocker) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentUpdateBlocker.Descriptor instead.
 func (AgentUpdateBlocker) EnumDescriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_agent_proto_rawDescGZIP(), []int{0}
 }
 
 type AgentUpdatePhase int32
@@ -124,11 +124,11 @@ func (x AgentUpdatePhase) String() string {
 }
 
 func (AgentUpdatePhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_agent_proto_enumTypes[1].Descriptor()
+	return file_orcacd_agent_proto_enumTypes[1].Descriptor()
 }
 
 func (AgentUpdatePhase) Type() protoreflect.EnumType {
-	return &file_agent_proto_enumTypes[1]
+	return &file_orcacd_agent_proto_enumTypes[1]
 }
 
 func (x AgentUpdatePhase) Number() protoreflect.EnumNumber {
@@ -137,7 +137,7 @@ func (x AgentUpdatePhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentUpdatePhase.Descriptor instead.
 func (AgentUpdatePhase) EnumDescriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{1}
+	return file_orcacd_agent_proto_rawDescGZIP(), []int{1}
 }
 
 type AgentInfo struct {
@@ -154,7 +154,7 @@ type AgentInfo struct {
 
 func (x *AgentInfo) Reset() {
 	*x = AgentInfo{}
-	mi := &file_agent_proto_msgTypes[0]
+	mi := &file_orcacd_agent_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -166,7 +166,7 @@ func (x *AgentInfo) String() string {
 func (*AgentInfo) ProtoMessage() {}
 
 func (x *AgentInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[0]
+	mi := &file_orcacd_agent_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -179,7 +179,7 @@ func (x *AgentInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentInfo.ProtoReflect.Descriptor instead.
 func (*AgentInfo) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_agent_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *AgentInfo) GetVersion() string {
@@ -226,7 +226,7 @@ type AgentSettings struct {
 
 func (x *AgentSettings) Reset() {
 	*x = AgentSettings{}
-	mi := &file_agent_proto_msgTypes[1]
+	mi := &file_orcacd_agent_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -238,7 +238,7 @@ func (x *AgentSettings) String() string {
 func (*AgentSettings) ProtoMessage() {}
 
 func (x *AgentSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[1]
+	mi := &file_orcacd_agent_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -251,7 +251,7 @@ func (x *AgentSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSettings.ProtoReflect.Descriptor instead.
 func (*AgentSettings) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{1}
+	return file_orcacd_agent_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *AgentSettings) GetImagePollSettings() []*ImagePollSettings {
@@ -271,7 +271,7 @@ type AgentInstallation struct {
 
 func (x *AgentInstallation) Reset() {
 	*x = AgentInstallation{}
-	mi := &file_agent_proto_msgTypes[2]
+	mi := &file_orcacd_agent_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -283,7 +283,7 @@ func (x *AgentInstallation) String() string {
 func (*AgentInstallation) ProtoMessage() {}
 
 func (x *AgentInstallation) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[2]
+	mi := &file_orcacd_agent_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -296,7 +296,7 @@ func (x *AgentInstallation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentInstallation.ProtoReflect.Descriptor instead.
 func (*AgentInstallation) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{2}
+	return file_orcacd_agent_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *AgentInstallation) GetImageRef() string {
@@ -323,7 +323,7 @@ type AgentUpdateRequest struct {
 
 func (x *AgentUpdateRequest) Reset() {
 	*x = AgentUpdateRequest{}
-	mi := &file_agent_proto_msgTypes[3]
+	mi := &file_orcacd_agent_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -335,7 +335,7 @@ func (x *AgentUpdateRequest) String() string {
 func (*AgentUpdateRequest) ProtoMessage() {}
 
 func (x *AgentUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[3]
+	mi := &file_orcacd_agent_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -348,7 +348,7 @@ func (x *AgentUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentUpdateRequest.ProtoReflect.Descriptor instead.
 func (*AgentUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{3}
+	return file_orcacd_agent_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *AgentUpdateRequest) GetRequestId() string {
@@ -377,7 +377,7 @@ type AgentUpdateStatus struct {
 
 func (x *AgentUpdateStatus) Reset() {
 	*x = AgentUpdateStatus{}
-	mi := &file_agent_proto_msgTypes[4]
+	mi := &file_orcacd_agent_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -389,7 +389,7 @@ func (x *AgentUpdateStatus) String() string {
 func (*AgentUpdateStatus) ProtoMessage() {}
 
 func (x *AgentUpdateStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[4]
+	mi := &file_orcacd_agent_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -402,7 +402,7 @@ func (x *AgentUpdateStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentUpdateStatus.ProtoReflect.Descriptor instead.
 func (*AgentUpdateStatus) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{4}
+	return file_orcacd_agent_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AgentUpdateStatus) GetRequestId() string {
@@ -433,11 +433,11 @@ func (x *AgentUpdateStatus) GetLogTail() string {
 	return ""
 }
 
-var File_agent_proto protoreflect.FileDescriptor
+var File_orcacd_agent_proto protoreflect.FileDescriptor
 
-const file_agent_proto_rawDesc = "" +
+const file_orcacd_agent_proto_rawDesc = "" +
 	"\n" +
-	"\vagent.proto\x12\bmessages\x1a\fimages.proto\"\xe0\x01\n" +
+	"\x12orcacd_agent.proto\x12\bmessages\x1a\x13orcacd_images.proto\"\xe0\x01\n" +
 	"\tAgentInfo\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12%\n" +
 	"\x0edocker_version\x18\x02 \x01(\tR\rdockerVersion\x12-\n" +
@@ -477,20 +477,20 @@ const file_agent_proto_rawDesc = "" +
 	"./messagesb\x06proto3"
 
 var (
-	file_agent_proto_rawDescOnce sync.Once
-	file_agent_proto_rawDescData []byte
+	file_orcacd_agent_proto_rawDescOnce sync.Once
+	file_orcacd_agent_proto_rawDescData []byte
 )
 
-func file_agent_proto_rawDescGZIP() []byte {
-	file_agent_proto_rawDescOnce.Do(func() {
-		file_agent_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_agent_proto_rawDesc), len(file_agent_proto_rawDesc)))
+func file_orcacd_agent_proto_rawDescGZIP() []byte {
+	file_orcacd_agent_proto_rawDescOnce.Do(func() {
+		file_orcacd_agent_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_orcacd_agent_proto_rawDesc), len(file_orcacd_agent_proto_rawDesc)))
 	})
-	return file_agent_proto_rawDescData
+	return file_orcacd_agent_proto_rawDescData
 }
 
-var file_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
-var file_agent_proto_goTypes = []any{
+var file_orcacd_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_orcacd_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_orcacd_agent_proto_goTypes = []any{
 	(AgentUpdateBlocker)(0),    // 0: messages.AgentUpdateBlocker
 	(AgentUpdatePhase)(0),      // 1: messages.AgentUpdatePhase
 	(*AgentInfo)(nil),          // 2: messages.AgentInfo
@@ -500,7 +500,7 @@ var file_agent_proto_goTypes = []any{
 	(*AgentUpdateStatus)(nil),  // 6: messages.AgentUpdateStatus
 	(*ImagePollSettings)(nil),  // 7: messages.ImagePollSettings
 }
-var file_agent_proto_depIdxs = []int32{
+var file_orcacd_agent_proto_depIdxs = []int32{
 	4, // 0: messages.AgentInfo.installation:type_name -> messages.AgentInstallation
 	7, // 1: messages.AgentSettings.image_poll_settings:type_name -> messages.ImagePollSettings
 	0, // 2: messages.AgentInstallation.blocker:type_name -> messages.AgentUpdateBlocker
@@ -512,28 +512,28 @@ var file_agent_proto_depIdxs = []int32{
 	0, // [0:4] is the sub-list for field type_name
 }
 
-func init() { file_agent_proto_init() }
-func file_agent_proto_init() {
-	if File_agent_proto != nil {
+func init() { file_orcacd_agent_proto_init() }
+func file_orcacd_agent_proto_init() {
+	if File_orcacd_agent_proto != nil {
 		return
 	}
-	file_images_proto_init()
+	file_orcacd_images_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_proto_rawDesc), len(file_agent_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orcacd_agent_proto_rawDesc), len(file_orcacd_agent_proto_rawDesc)),
 			NumEnums:      2,
 			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_agent_proto_goTypes,
-		DependencyIndexes: file_agent_proto_depIdxs,
-		EnumInfos:         file_agent_proto_enumTypes,
-		MessageInfos:      file_agent_proto_msgTypes,
+		GoTypes:           file_orcacd_agent_proto_goTypes,
+		DependencyIndexes: file_orcacd_agent_proto_depIdxs,
+		EnumInfos:         file_orcacd_agent_proto_enumTypes,
+		MessageInfos:      file_orcacd_agent_proto_msgTypes,
 	}.Build()
-	File_agent_proto = out.File
-	file_agent_proto_goTypes = nil
-	file_agent_proto_depIdxs = nil
+	File_orcacd_agent_proto = out.File
+	file_orcacd_agent_proto_goTypes = nil
+	file_orcacd_agent_proto_depIdxs = nil
 }

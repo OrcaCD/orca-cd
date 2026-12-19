@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: images.proto
+// source: orcacd_images.proto
 
 package messages
 
@@ -73,11 +73,11 @@ func (x ImageUpdateStatus) String() string {
 }
 
 func (ImageUpdateStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_images_proto_enumTypes[0].Descriptor()
+	return file_orcacd_images_proto_enumTypes[0].Descriptor()
 }
 
 func (ImageUpdateStatus) Type() protoreflect.EnumType {
-	return &file_images_proto_enumTypes[0]
+	return &file_orcacd_images_proto_enumTypes[0]
 }
 
 func (x ImageUpdateStatus) Number() protoreflect.EnumNumber {
@@ -86,7 +86,7 @@ func (x ImageUpdateStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ImageUpdateStatus.Descriptor instead.
 func (ImageUpdateStatus) EnumDescriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{0}
 }
 
 // ImageRetention adjusts which old images are deleted for an application that
@@ -104,7 +104,7 @@ type ImageRetention struct {
 
 func (x *ImageRetention) Reset() {
 	*x = ImageRetention{}
-	mi := &file_images_proto_msgTypes[0]
+	mi := &file_orcacd_images_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -116,7 +116,7 @@ func (x *ImageRetention) String() string {
 func (*ImageRetention) ProtoMessage() {}
 
 func (x *ImageRetention) ProtoReflect() protoreflect.Message {
-	mi := &file_images_proto_msgTypes[0]
+	mi := &file_orcacd_images_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -129,7 +129,7 @@ func (x *ImageRetention) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageRetention.ProtoReflect.Descriptor instead.
 func (*ImageRetention) Descriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *ImageRetention) GetKeepImageIds() []string {
@@ -161,7 +161,7 @@ type ServiceImage struct {
 
 func (x *ServiceImage) Reset() {
 	*x = ServiceImage{}
-	mi := &file_images_proto_msgTypes[1]
+	mi := &file_orcacd_images_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -173,7 +173,7 @@ func (x *ServiceImage) String() string {
 func (*ServiceImage) ProtoMessage() {}
 
 func (x *ServiceImage) ProtoReflect() protoreflect.Message {
-	mi := &file_images_proto_msgTypes[1]
+	mi := &file_orcacd_images_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -186,7 +186,7 @@ func (x *ServiceImage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceImage.ProtoReflect.Descriptor instead.
 func (*ServiceImage) Descriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{1}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ServiceImage) GetService() string {
@@ -225,7 +225,7 @@ type ImagePollSettings struct {
 
 func (x *ImagePollSettings) Reset() {
 	*x = ImagePollSettings{}
-	mi := &file_images_proto_msgTypes[2]
+	mi := &file_orcacd_images_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -237,7 +237,7 @@ func (x *ImagePollSettings) String() string {
 func (*ImagePollSettings) ProtoMessage() {}
 
 func (x *ImagePollSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_images_proto_msgTypes[2]
+	mi := &file_orcacd_images_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -250,7 +250,7 @@ func (x *ImagePollSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImagePollSettings.ProtoReflect.Descriptor instead.
 func (*ImagePollSettings) Descriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{2}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ImagePollSettings) GetApplicationId() string {
@@ -324,7 +324,7 @@ type ReleaseAgePolicy struct {
 
 func (x *ReleaseAgePolicy) Reset() {
 	*x = ReleaseAgePolicy{}
-	mi := &file_images_proto_msgTypes[3]
+	mi := &file_orcacd_images_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -336,7 +336,7 @@ func (x *ReleaseAgePolicy) String() string {
 func (*ReleaseAgePolicy) ProtoMessage() {}
 
 func (x *ReleaseAgePolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_images_proto_msgTypes[3]
+	mi := &file_orcacd_images_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -349,7 +349,7 @@ func (x *ReleaseAgePolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseAgePolicy.ProtoReflect.Descriptor instead.
 func (*ReleaseAgePolicy) Descriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{3}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ReleaseAgePolicy) GetMinimumSeconds() int64 {
@@ -411,7 +411,7 @@ type PullImagesRequest struct {
 
 func (x *PullImagesRequest) Reset() {
 	*x = PullImagesRequest{}
-	mi := &file_images_proto_msgTypes[4]
+	mi := &file_orcacd_images_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -423,7 +423,7 @@ func (x *PullImagesRequest) String() string {
 func (*PullImagesRequest) ProtoMessage() {}
 
 func (x *PullImagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_images_proto_msgTypes[4]
+	mi := &file_orcacd_images_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -436,7 +436,7 @@ func (x *PullImagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullImagesRequest.ProtoReflect.Descriptor instead.
 func (*PullImagesRequest) Descriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{4}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PullImagesRequest) GetRequestId() string {
@@ -501,7 +501,7 @@ type ImageCheckRequest struct {
 
 func (x *ImageCheckRequest) Reset() {
 	*x = ImageCheckRequest{}
-	mi := &file_images_proto_msgTypes[5]
+	mi := &file_orcacd_images_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -513,7 +513,7 @@ func (x *ImageCheckRequest) String() string {
 func (*ImageCheckRequest) ProtoMessage() {}
 
 func (x *ImageCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_images_proto_msgTypes[5]
+	mi := &file_orcacd_images_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -526,7 +526,7 @@ func (x *ImageCheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageCheckRequest.ProtoReflect.Descriptor instead.
 func (*ImageCheckRequest) Descriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{5}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ImageCheckRequest) GetApplicationId() string {
@@ -570,7 +570,7 @@ type PullImagesResult struct {
 
 func (x *PullImagesResult) Reset() {
 	*x = PullImagesResult{}
-	mi := &file_images_proto_msgTypes[6]
+	mi := &file_orcacd_images_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -582,7 +582,7 @@ func (x *PullImagesResult) String() string {
 func (*PullImagesResult) ProtoMessage() {}
 
 func (x *PullImagesResult) ProtoReflect() protoreflect.Message {
-	mi := &file_images_proto_msgTypes[6]
+	mi := &file_orcacd_images_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -595,7 +595,7 @@ func (x *PullImagesResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullImagesResult.ProtoReflect.Descriptor instead.
 func (*PullImagesResult) Descriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{6}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PullImagesResult) GetRequestId() string {
@@ -664,7 +664,7 @@ type HeldBackImage struct {
 
 func (x *HeldBackImage) Reset() {
 	*x = HeldBackImage{}
-	mi := &file_images_proto_msgTypes[7]
+	mi := &file_orcacd_images_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -676,7 +676,7 @@ func (x *HeldBackImage) String() string {
 func (*HeldBackImage) ProtoMessage() {}
 
 func (x *HeldBackImage) ProtoReflect() protoreflect.Message {
-	mi := &file_images_proto_msgTypes[7]
+	mi := &file_orcacd_images_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -689,7 +689,7 @@ func (x *HeldBackImage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeldBackImage.ProtoReflect.Descriptor instead.
 func (*HeldBackImage) Descriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{7}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *HeldBackImage) GetImage() string {
@@ -732,7 +732,7 @@ type ImageUpdate struct {
 
 func (x *ImageUpdate) Reset() {
 	*x = ImageUpdate{}
-	mi := &file_images_proto_msgTypes[8]
+	mi := &file_orcacd_images_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -744,7 +744,7 @@ func (x *ImageUpdate) String() string {
 func (*ImageUpdate) ProtoMessage() {}
 
 func (x *ImageUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_images_proto_msgTypes[8]
+	mi := &file_orcacd_images_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -757,7 +757,7 @@ func (x *ImageUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageUpdate.ProtoReflect.Descriptor instead.
 func (*ImageUpdate) Descriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{8}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ImageUpdate) GetService() string {
@@ -866,7 +866,7 @@ type ImageUpdatesReport struct {
 
 func (x *ImageUpdatesReport) Reset() {
 	*x = ImageUpdatesReport{}
-	mi := &file_images_proto_msgTypes[9]
+	mi := &file_orcacd_images_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -878,7 +878,7 @@ func (x *ImageUpdatesReport) String() string {
 func (*ImageUpdatesReport) ProtoMessage() {}
 
 func (x *ImageUpdatesReport) ProtoReflect() protoreflect.Message {
-	mi := &file_images_proto_msgTypes[9]
+	mi := &file_orcacd_images_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -891,7 +891,7 @@ func (x *ImageUpdatesReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageUpdatesReport.ProtoReflect.Descriptor instead.
 func (*ImageUpdatesReport) Descriptor() ([]byte, []int) {
-	return file_images_proto_rawDescGZIP(), []int{9}
+	return file_orcacd_images_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ImageUpdatesReport) GetApplicationId() string {
@@ -922,11 +922,11 @@ func (x *ImageUpdatesReport) GetErrorMessage() string {
 	return ""
 }
 
-var File_images_proto protoreflect.FileDescriptor
+var File_orcacd_images_proto protoreflect.FileDescriptor
 
-const file_images_proto_rawDesc = "" +
+const file_orcacd_images_proto_rawDesc = "" +
 	"\n" +
-	"\fimages.proto\x12\bmessages\"`\n" +
+	"\x13orcacd_images.proto\x12\bmessages\"`\n" +
 	"\x0eImageRetention\x12$\n" +
 	"\x0ekeep_image_ids\x18\x01 \x03(\tR\fkeepImageIds\x12(\n" +
 	"\x10remove_image_ids\x18\x02 \x03(\tR\x0eremoveImageIds\"b\n" +
@@ -1019,20 +1019,20 @@ const file_images_proto_rawDesc = "" +
 	"./messagesb\x06proto3"
 
 var (
-	file_images_proto_rawDescOnce sync.Once
-	file_images_proto_rawDescData []byte
+	file_orcacd_images_proto_rawDescOnce sync.Once
+	file_orcacd_images_proto_rawDescData []byte
 )
 
-func file_images_proto_rawDescGZIP() []byte {
-	file_images_proto_rawDescOnce.Do(func() {
-		file_images_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_images_proto_rawDesc), len(file_images_proto_rawDesc)))
+func file_orcacd_images_proto_rawDescGZIP() []byte {
+	file_orcacd_images_proto_rawDescOnce.Do(func() {
+		file_orcacd_images_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_orcacd_images_proto_rawDesc), len(file_orcacd_images_proto_rawDesc)))
 	})
-	return file_images_proto_rawDescData
+	return file_orcacd_images_proto_rawDescData
 }
 
-var file_images_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_images_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
-var file_images_proto_goTypes = []any{
+var file_orcacd_images_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_orcacd_images_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_orcacd_images_proto_goTypes = []any{
 	(ImageUpdateStatus)(0),     // 0: messages.ImageUpdateStatus
 	(*ImageRetention)(nil),     // 1: messages.ImageRetention
 	(*ServiceImage)(nil),       // 2: messages.ServiceImage
@@ -1046,7 +1046,7 @@ var file_images_proto_goTypes = []any{
 	(*ImageUpdatesReport)(nil), // 10: messages.ImageUpdatesReport
 	nil,                        // 11: messages.ReleaseAgePolicy.ServiceMinimumSecondsEntry
 }
-var file_images_proto_depIdxs = []int32{
+var file_orcacd_images_proto_depIdxs = []int32{
 	1,  // 0: messages.ImagePollSettings.image_retention:type_name -> messages.ImageRetention
 	4,  // 1: messages.ImagePollSettings.release_age:type_name -> messages.ReleaseAgePolicy
 	11, // 2: messages.ReleaseAgePolicy.service_minimum_seconds:type_name -> messages.ReleaseAgePolicy.ServiceMinimumSecondsEntry
@@ -1064,27 +1064,27 @@ var file_images_proto_depIdxs = []int32{
 	0,  // [0:10] is the sub-list for field type_name
 }
 
-func init() { file_images_proto_init() }
-func file_images_proto_init() {
-	if File_images_proto != nil {
+func init() { file_orcacd_images_proto_init() }
+func file_orcacd_images_proto_init() {
+	if File_orcacd_images_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_images_proto_rawDesc), len(file_images_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orcacd_images_proto_rawDesc), len(file_orcacd_images_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_images_proto_goTypes,
-		DependencyIndexes: file_images_proto_depIdxs,
-		EnumInfos:         file_images_proto_enumTypes,
-		MessageInfos:      file_images_proto_msgTypes,
+		GoTypes:           file_orcacd_images_proto_goTypes,
+		DependencyIndexes: file_orcacd_images_proto_depIdxs,
+		EnumInfos:         file_orcacd_images_proto_enumTypes,
+		MessageInfos:      file_orcacd_images_proto_msgTypes,
 	}.Build()
-	File_images_proto = out.File
-	file_images_proto_goTypes = nil
-	file_images_proto_depIdxs = nil
+	File_orcacd_images_proto = out.File
+	file_orcacd_images_proto_goTypes = nil
+	file_orcacd_images_proto_depIdxs = nil
 }

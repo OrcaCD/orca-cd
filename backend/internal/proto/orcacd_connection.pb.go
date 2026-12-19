@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: connection.proto
+// source: orcacd_connection.proto
 
 package messages
 
@@ -30,7 +30,7 @@ type PingRequest struct {
 
 func (x *PingRequest) Reset() {
 	*x = PingRequest{}
-	mi := &file_connection_proto_msgTypes[0]
+	mi := &file_orcacd_connection_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +42,7 @@ func (x *PingRequest) String() string {
 func (*PingRequest) ProtoMessage() {}
 
 func (x *PingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_connection_proto_msgTypes[0]
+	mi := &file_orcacd_connection_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +55,7 @@ func (x *PingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PingRequest.ProtoReflect.Descriptor instead.
 func (*PingRequest) Descriptor() ([]byte, []int) {
-	return file_connection_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_connection_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *PingRequest) GetTimestamp() int64 {
@@ -74,7 +74,7 @@ type PongResponse struct {
 
 func (x *PongResponse) Reset() {
 	*x = PongResponse{}
-	mi := &file_connection_proto_msgTypes[1]
+	mi := &file_orcacd_connection_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -86,7 +86,7 @@ func (x *PongResponse) String() string {
 func (*PongResponse) ProtoMessage() {}
 
 func (x *PongResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_connection_proto_msgTypes[1]
+	mi := &file_orcacd_connection_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -99,7 +99,7 @@ func (x *PongResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PongResponse.ProtoReflect.Descriptor instead.
 func (*PongResponse) Descriptor() ([]byte, []int) {
-	return file_connection_proto_rawDescGZIP(), []int{1}
+	return file_orcacd_connection_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *PongResponse) GetTimestamp() int64 {
@@ -122,7 +122,7 @@ type KeyExchangeInit struct {
 
 func (x *KeyExchangeInit) Reset() {
 	*x = KeyExchangeInit{}
-	mi := &file_connection_proto_msgTypes[2]
+	mi := &file_orcacd_connection_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -134,7 +134,7 @@ func (x *KeyExchangeInit) String() string {
 func (*KeyExchangeInit) ProtoMessage() {}
 
 func (x *KeyExchangeInit) ProtoReflect() protoreflect.Message {
-	mi := &file_connection_proto_msgTypes[2]
+	mi := &file_orcacd_connection_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -147,7 +147,7 @@ func (x *KeyExchangeInit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyExchangeInit.ProtoReflect.Descriptor instead.
 func (*KeyExchangeInit) Descriptor() ([]byte, []int) {
-	return file_connection_proto_rawDescGZIP(), []int{2}
+	return file_orcacd_connection_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *KeyExchangeInit) GetMlkemEncapsulationKey() []byte {
@@ -197,7 +197,7 @@ type KeyExchangeResponse struct {
 
 func (x *KeyExchangeResponse) Reset() {
 	*x = KeyExchangeResponse{}
-	mi := &file_connection_proto_msgTypes[3]
+	mi := &file_orcacd_connection_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -209,7 +209,7 @@ func (x *KeyExchangeResponse) String() string {
 func (*KeyExchangeResponse) ProtoMessage() {}
 
 func (x *KeyExchangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_connection_proto_msgTypes[3]
+	mi := &file_orcacd_connection_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -222,7 +222,7 @@ func (x *KeyExchangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyExchangeResponse.ProtoReflect.Descriptor instead.
 func (*KeyExchangeResponse) Descriptor() ([]byte, []int) {
-	return file_connection_proto_rawDescGZIP(), []int{3}
+	return file_orcacd_connection_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *KeyExchangeResponse) GetMlkemCiphertext() []byte {
@@ -263,7 +263,7 @@ type EncryptedPayload struct {
 
 func (x *EncryptedPayload) Reset() {
 	*x = EncryptedPayload{}
-	mi := &file_connection_proto_msgTypes[4]
+	mi := &file_orcacd_connection_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -275,7 +275,7 @@ func (x *EncryptedPayload) String() string {
 func (*EncryptedPayload) ProtoMessage() {}
 
 func (x *EncryptedPayload) ProtoReflect() protoreflect.Message {
-	mi := &file_connection_proto_msgTypes[4]
+	mi := &file_orcacd_connection_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -288,7 +288,7 @@ func (x *EncryptedPayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EncryptedPayload.ProtoReflect.Descriptor instead.
 func (*EncryptedPayload) Descriptor() ([]byte, []int) {
-	return file_connection_proto_rawDescGZIP(), []int{4}
+	return file_orcacd_connection_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *EncryptedPayload) GetNonce() []byte {
@@ -305,11 +305,11 @@ func (x *EncryptedPayload) GetCiphertext() []byte {
 	return nil
 }
 
-var File_connection_proto protoreflect.FileDescriptor
+var File_orcacd_connection_proto protoreflect.FileDescriptor
 
-const file_connection_proto_rawDesc = "" +
+const file_orcacd_connection_proto_rawDesc = "" +
 	"\n" +
-	"\x10connection.proto\x12\bmessages\"+\n" +
+	"\x17orcacd_connection.proto\x12\bmessages\"+\n" +
 	"\vPingRequest\x12\x1c\n" +
 	"\ttimestamp\x18\x01 \x01(\x03R\ttimestamp\",\n" +
 	"\fPongResponse\x12\x1c\n" +
@@ -333,26 +333,26 @@ const file_connection_proto_rawDesc = "" +
 	"./messagesb\x06proto3"
 
 var (
-	file_connection_proto_rawDescOnce sync.Once
-	file_connection_proto_rawDescData []byte
+	file_orcacd_connection_proto_rawDescOnce sync.Once
+	file_orcacd_connection_proto_rawDescData []byte
 )
 
-func file_connection_proto_rawDescGZIP() []byte {
-	file_connection_proto_rawDescOnce.Do(func() {
-		file_connection_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_connection_proto_rawDesc), len(file_connection_proto_rawDesc)))
+func file_orcacd_connection_proto_rawDescGZIP() []byte {
+	file_orcacd_connection_proto_rawDescOnce.Do(func() {
+		file_orcacd_connection_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_orcacd_connection_proto_rawDesc), len(file_orcacd_connection_proto_rawDesc)))
 	})
-	return file_connection_proto_rawDescData
+	return file_orcacd_connection_proto_rawDescData
 }
 
-var file_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
-var file_connection_proto_goTypes = []any{
+var file_orcacd_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_orcacd_connection_proto_goTypes = []any{
 	(*PingRequest)(nil),         // 0: messages.PingRequest
 	(*PongResponse)(nil),        // 1: messages.PongResponse
 	(*KeyExchangeInit)(nil),     // 2: messages.KeyExchangeInit
 	(*KeyExchangeResponse)(nil), // 3: messages.KeyExchangeResponse
 	(*EncryptedPayload)(nil),    // 4: messages.EncryptedPayload
 }
-var file_connection_proto_depIdxs = []int32{
+var file_orcacd_connection_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
 	0, // [0:0] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
@@ -360,26 +360,26 @@ var file_connection_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for field type_name
 }
 
-func init() { file_connection_proto_init() }
-func file_connection_proto_init() {
-	if File_connection_proto != nil {
+func init() { file_orcacd_connection_proto_init() }
+func file_orcacd_connection_proto_init() {
+	if File_orcacd_connection_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_connection_proto_rawDesc), len(file_connection_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orcacd_connection_proto_rawDesc), len(file_orcacd_connection_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_connection_proto_goTypes,
-		DependencyIndexes: file_connection_proto_depIdxs,
-		MessageInfos:      file_connection_proto_msgTypes,
+		GoTypes:           file_orcacd_connection_proto_goTypes,
+		DependencyIndexes: file_orcacd_connection_proto_depIdxs,
+		MessageInfos:      file_orcacd_connection_proto_msgTypes,
 	}.Build()
-	File_connection_proto = out.File
-	file_connection_proto_goTypes = nil
-	file_connection_proto_depIdxs = nil
+	File_orcacd_connection_proto = out.File
+	file_orcacd_connection_proto_goTypes = nil
+	file_orcacd_connection_proto_depIdxs = nil
 }

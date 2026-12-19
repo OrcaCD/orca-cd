@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: health.proto
+// source: orcacd_health.proto
 
 package messages
 
@@ -57,11 +57,11 @@ func (x HealthStatus) String() string {
 }
 
 func (HealthStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_health_proto_enumTypes[0].Descriptor()
+	return file_orcacd_health_proto_enumTypes[0].Descriptor()
 }
 
 func (HealthStatus) Type() protoreflect.EnumType {
-	return &file_health_proto_enumTypes[0]
+	return &file_orcacd_health_proto_enumTypes[0]
 }
 
 func (x HealthStatus) Number() protoreflect.EnumNumber {
@@ -70,7 +70,7 @@ func (x HealthStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HealthStatus.Descriptor instead.
 func (HealthStatus) EnumDescriptor() ([]byte, []int) {
-	return file_health_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_health_proto_rawDescGZIP(), []int{0}
 }
 
 type ServiceStatus struct {
@@ -83,7 +83,7 @@ type ServiceStatus struct {
 
 func (x *ServiceStatus) Reset() {
 	*x = ServiceStatus{}
-	mi := &file_health_proto_msgTypes[0]
+	mi := &file_orcacd_health_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -95,7 +95,7 @@ func (x *ServiceStatus) String() string {
 func (*ServiceStatus) ProtoMessage() {}
 
 func (x *ServiceStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_health_proto_msgTypes[0]
+	mi := &file_orcacd_health_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -108,7 +108,7 @@ func (x *ServiceStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceStatus.ProtoReflect.Descriptor instead.
 func (*ServiceStatus) Descriptor() ([]byte, []int) {
-	return file_health_proto_rawDescGZIP(), []int{0}
+	return file_orcacd_health_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *ServiceStatus) GetName() string {
@@ -140,7 +140,7 @@ type ApplicationStatus struct {
 
 func (x *ApplicationStatus) Reset() {
 	*x = ApplicationStatus{}
-	mi := &file_health_proto_msgTypes[1]
+	mi := &file_orcacd_health_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -152,7 +152,7 @@ func (x *ApplicationStatus) String() string {
 func (*ApplicationStatus) ProtoMessage() {}
 
 func (x *ApplicationStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_health_proto_msgTypes[1]
+	mi := &file_orcacd_health_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -165,7 +165,7 @@ func (x *ApplicationStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplicationStatus.ProtoReflect.Descriptor instead.
 func (*ApplicationStatus) Descriptor() ([]byte, []int) {
-	return file_health_proto_rawDescGZIP(), []int{1}
+	return file_orcacd_health_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ApplicationStatus) GetApplicationId() string {
@@ -200,7 +200,7 @@ type ApplicationStatusReport struct {
 
 func (x *ApplicationStatusReport) Reset() {
 	*x = ApplicationStatusReport{}
-	mi := &file_health_proto_msgTypes[2]
+	mi := &file_orcacd_health_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -212,7 +212,7 @@ func (x *ApplicationStatusReport) String() string {
 func (*ApplicationStatusReport) ProtoMessage() {}
 
 func (x *ApplicationStatusReport) ProtoReflect() protoreflect.Message {
-	mi := &file_health_proto_msgTypes[2]
+	mi := &file_orcacd_health_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -225,7 +225,7 @@ func (x *ApplicationStatusReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplicationStatusReport.ProtoReflect.Descriptor instead.
 func (*ApplicationStatusReport) Descriptor() ([]byte, []int) {
-	return file_health_proto_rawDescGZIP(), []int{2}
+	return file_orcacd_health_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ApplicationStatusReport) GetStatuses() []*ApplicationStatus {
@@ -235,11 +235,11 @@ func (x *ApplicationStatusReport) GetStatuses() []*ApplicationStatus {
 	return nil
 }
 
-var File_health_proto protoreflect.FileDescriptor
+var File_orcacd_health_proto protoreflect.FileDescriptor
 
-const file_health_proto_rawDesc = "" +
+const file_orcacd_health_proto_rawDesc = "" +
 	"\n" +
-	"\fhealth.proto\x12\bmessages\"S\n" +
+	"\x13orcacd_health.proto\x12\bmessages\"S\n" +
 	"\rServiceStatus\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12.\n" +
 	"\x06health\x18\x02 \x01(\x0e2\x16.messages.HealthStatusR\x06health\"\x9f\x01\n" +
@@ -257,26 +257,26 @@ const file_health_proto_rawDesc = "" +
 	"./messagesb\x06proto3"
 
 var (
-	file_health_proto_rawDescOnce sync.Once
-	file_health_proto_rawDescData []byte
+	file_orcacd_health_proto_rawDescOnce sync.Once
+	file_orcacd_health_proto_rawDescData []byte
 )
 
-func file_health_proto_rawDescGZIP() []byte {
-	file_health_proto_rawDescOnce.Do(func() {
-		file_health_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_health_proto_rawDesc), len(file_health_proto_rawDesc)))
+func file_orcacd_health_proto_rawDescGZIP() []byte {
+	file_orcacd_health_proto_rawDescOnce.Do(func() {
+		file_orcacd_health_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_orcacd_health_proto_rawDesc), len(file_orcacd_health_proto_rawDesc)))
 	})
-	return file_health_proto_rawDescData
+	return file_orcacd_health_proto_rawDescData
 }
 
-var file_health_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_health_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
-var file_health_proto_goTypes = []any{
+var file_orcacd_health_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_orcacd_health_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_orcacd_health_proto_goTypes = []any{
 	(HealthStatus)(0),               // 0: messages.HealthStatus
 	(*ServiceStatus)(nil),           // 1: messages.ServiceStatus
 	(*ApplicationStatus)(nil),       // 2: messages.ApplicationStatus
 	(*ApplicationStatusReport)(nil), // 3: messages.ApplicationStatusReport
 }
-var file_health_proto_depIdxs = []int32{
+var file_orcacd_health_proto_depIdxs = []int32{
 	0, // 0: messages.ServiceStatus.health:type_name -> messages.HealthStatus
 	0, // 1: messages.ApplicationStatus.health:type_name -> messages.HealthStatus
 	1, // 2: messages.ApplicationStatus.services:type_name -> messages.ServiceStatus
@@ -288,27 +288,27 @@ var file_health_proto_depIdxs = []int32{
 	0, // [0:4] is the sub-list for field type_name
 }
 
-func init() { file_health_proto_init() }
-func file_health_proto_init() {
-	if File_health_proto != nil {
+func init() { file_orcacd_health_proto_init() }
+func file_orcacd_health_proto_init() {
+	if File_orcacd_health_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_health_proto_rawDesc), len(file_health_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orcacd_health_proto_rawDesc), len(file_orcacd_health_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_health_proto_goTypes,
-		DependencyIndexes: file_health_proto_depIdxs,
-		EnumInfos:         file_health_proto_enumTypes,
-		MessageInfos:      file_health_proto_msgTypes,
+		GoTypes:           file_orcacd_health_proto_goTypes,
+		DependencyIndexes: file_orcacd_health_proto_depIdxs,
+		EnumInfos:         file_orcacd_health_proto_enumTypes,
+		MessageInfos:      file_orcacd_health_proto_msgTypes,
 	}.Build()
-	File_health_proto = out.File
-	file_health_proto_goTypes = nil
-	file_health_proto_depIdxs = nil
+	File_orcacd_health_proto = out.File
+	file_orcacd_health_proto_goTypes = nil
+	file_orcacd_health_proto_depIdxs = nil
 }
