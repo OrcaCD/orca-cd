@@ -329,6 +329,7 @@ var UpdateServiceAutoUpdateHandler = restapi.Handler(huma.Operation{
 			return nil, huma.Error400BadRequest("automatic image updates can be turned off for at most 100 services")
 		}
 		disabled = append(disabled, service)
+		slices.Sort(disabled)
 	}
 	if disabled == nil {
 		disabled = []string{}

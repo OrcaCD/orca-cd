@@ -2,6 +2,7 @@ package applications
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
@@ -203,7 +204,9 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	current.Agent = job.Application.Agent
 	current.Repository = job.Application.Repository
 	app := &current
+	disabledBefore := current.AutoUpdateDisabledServices
 	settingColumns := cfg.Apply(app)
+	source = keepAutoUpdates(source, disabledBefore, settingColumns)
 
 	// Changes to x-orcacd alone can be applied without deploying when the
 	// current deployment succeeded and the additional files are up to date.
@@ -302,6 +305,20 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to trigger application deploy")
 		failSyncJob(*app, log)
 	}
+}
+
+// keepAutoUpdates makes a sync that writes the services without automatic
+// image updates fail when a request changed them meanwhile, instead of
+// overwriting that change.
+func keepAutoUpdates(source gorm.ChainInterface[models.Application], before []string, columns []string) gorm.ChainInterface[models.Application] {
+	if !slices.Contains(columns, "AutoUpdateDisabledServices") {
+		return source
+	}
+	if before == nil {
+		before = []string{}
+	}
+	stored, _ := json.Marshal(before)
+	return source.Where("auto_update_disabled_services = ?", string(stored))
 }
 
 func syncSource(app models.Application) gorm.ChainInterface[models.Application] {

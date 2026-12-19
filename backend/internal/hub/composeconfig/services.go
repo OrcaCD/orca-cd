@@ -164,5 +164,6 @@ func (c *Config) applyAutoUpdates(app *models.Application) []string {
 	if disabled == nil {
 		return []string{}
 	}
+	slices.Sort(disabled)
 	return disabled
 }

@@ -726,10 +726,10 @@ func TestUpdateServiceAutoUpdateHandler(t *testing.T) {
 	if got := decodeApplication(t, setService(app.Id, "db", `{"enabled":true}`)).AutoUpdate.DisabledServices; got == nil || len(got) != 0 {
 		t.Errorf("expected no disabled services, got %v", got)
 	}
-	decodeApplication(t, setService(app.Id, "db", `{"enabled":false}`))
-	// Turning a service off twice keeps it once.
-	decodeApplication(t, setService(app.Id, "db", `{"enabled":false}`))
-	response := decodeApplication(t, setService(app.Id, "web", `{"enabled":false}`))
+	decodeApplication(t, setService(app.Id, "web", `{"enabled":false}`))
+	// Turning a service off twice keeps it once, the services stay sorted.
+	decodeApplication(t, setService(app.Id, "web", `{"enabled":false}`))
+	response := decodeApplication(t, setService(app.Id, "db", `{"enabled":false}`))
 	if got := response.AutoUpdate.DisabledServices; !slices.Equal(got, []string{"db", "web"}) {
 		t.Errorf("disabled services = %v, want [db web]", got)
 	}

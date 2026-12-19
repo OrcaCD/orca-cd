@@ -472,6 +472,22 @@ services:
 	}
 }
 
+// The services turned off through the API and by x-orcacd are kept sorted,
+// so a sync after a change through the API doesn't write them again.
+func TestApply_ServiceAutoUpdatesSorted(t *testing.T) {
+	cfg := mustParse(t, "services:\n  web:\n    image: nginx\n    x-orcacd:\n      auto-update: false\n")
+	app := defaultApplication()
+	app.AutoUpdateDisabledServices = []string{"worker"}
+
+	cfg.Apply(&app)
+	if want := []string{"web", "worker"}; !slices.Equal(app.AutoUpdateDisabledServices, want) {
+		t.Errorf("AutoUpdateDisabledServices = %v, want %v", app.AutoUpdateDisabledServices, want)
+	}
+	if changed := cfg.Apply(&app); len(changed) != 0 {
+		t.Errorf("expected applying the same config again to change nothing, got %v", changed)
+	}
+}
+
 func TestParse_ServiceAutoUpdateErrors(t *testing.T) {
 	_, err := Parse("services:\n  web:\n    x-orcacd:\n      auto-update: no thanks\n")
 	if err == nil || !strings.Contains(err.Error(), `services."web".x-orcacd.auto-update: must be true or false`) {
