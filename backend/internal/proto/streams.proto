@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package messages;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "./messages";
+
+message ContainerLogsRequest {
+  string request_id = 1;
+  string application_id = 2;
+  string container_id = 3;
+  // -1 for all lines, 0 for none.
+  int32 tail = 4;
+  int64 since_unix_ms = 5;
+  bool follow = 6;
+  // Cap for non-follow reads, 0 for the agent default. It cuts off the newest
+  // lines, use tail or since to read the end of a large log.
+  int64 max_bytes = 7;
+}
+
+message AgentLogsRequest {
+  string request_id = 1;
+  // -1 for all lines, 0 for none.
+  int32 tail = 2;
+  int64 since_unix_ms = 3;
+  bool follow = 4;
+  // Cap for non-follow reads, 0 for the agent default. It cuts off the newest
+  // lines, use tail or since to read the end of a large log.
+  int64 max_bytes = 5;
+}
+
+message ContainerStatsRequest {
+  string request_id = 1;
+  string application_id = 2;
+  string container_id = 3;
+}
+
+message StreamStarted {
+  string request_id = 1;
+}
+
+message StreamCancel {
+  string request_id = 1;
+}
+
+message StreamKeepAlive {
+  string request_id = 1;
+}
+
+enum LogStream {
+  LOG_STREAM_UNSPECIFIED = 0;
+  LOG_STREAM_STDOUT = 1;
+  LOG_STREAM_STDERR = 2;
+}
+
+message LogLine {
+  // Using timestamp for ns precision without overflow
+  google.protobuf.Timestamp timestamp = 1;
+  LogStream stream = 2;
+  string text = 3;
+  bool truncated = 4;
+}
+
+message ContainerLogsChunk {
+  string request_id = 1;
+  repeated LogLine lines = 2;
+  int64 dropped_lines = 3;
+}
+
+message ContainerStatsSample {
+  string request_id = 1;
+  int64 timestamp_ms = 2;
+  // Relative to one core, can exceed 100.
+  double cpu_percent = 3;
+  uint64 mem_usage_bytes = 4;
+  // Host memory when the container has no limit.
+  uint64 mem_limit_bytes = 5;
+  // Cumulative counters.
+  uint64 net_rx_bytes = 6;
+  uint64 net_tx_bytes = 7;
+  uint64 pids = 8;
+  uint32 online_cpus = 9;
+}
+
+enum StreamEndReason {
+  STREAM_END_REASON_UNSPECIFIED = 0;
+  STREAM_END_REASON_COMPLETED = 1;
+  STREAM_END_REASON_CANCELLED = 2;
+  STREAM_END_REASON_CONTAINER_GONE = 3;
+  STREAM_END_REASON_LEASE_EXPIRED = 4;
+  STREAM_END_REASON_LIMIT = 5;
+  STREAM_END_REASON_ERROR = 6;
+  STREAM_END_REASON_NOT_FOUND = 7;
+  // Logs cannot be read for this target, e.g. the agent runs outside Docker
+  // or its logging driver does not support reading.
+  STREAM_END_REASON_UNAVAILABLE = 8;
+}
+
+message StreamEnd {
+  string request_id = 1;
+  StreamEndReason reason = 2;
+  string error_message = 3;
+}

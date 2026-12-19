@@ -23,9 +23,9 @@ Run backend commands from `backend/` (`just --list` shows the recipes) and front
   ```sh
   CGO_ENABLED=1 go test -tags=nomsgpack -race -run TestName ./internal/hub/routes/
   ```
-- After editing `backend/internal/proto/messages.proto`, run `just proto` to regenerate `messages.pb.go`.
+- After editing any `.proto` file in `backend/internal/proto/`, run `just proto` from `backend/` to regenerate the Go bindings.
 - Frontend lint is type-aware oxlint, and warnings fail it. Formatting is oxfmt (`node --run format`), not Prettier.
-- After touching messages, run `node --run translations:check`.
+- After editing `frontend/messages/`, run `node --run translations:check`.
 - E2E (`e2e/`, Playwright): `pnpm test` builds the hub from `e2e/docker-compose.e2e.yml` on :8090. Git providers are mocked by `e2e/mock/gitea/` and notification targets by `e2e/mock/receiver/`. The agent and application tests start the agent container themselves, so they need the Docker socket.
 - Full dev stack: `just dev-all` runs hub, agent, frontend and the Gitea mock, and Vite proxies `/api` to the hub on :8080. `docker compose -f docker-compose.dev.yml up --build` runs the same stack in containers.
 
@@ -36,9 +36,9 @@ Run backend commands from `backend/` (`just --list` shows the recipes) and front
 - `backend/internal/hub/{sse,applicationevents}/`: live updates pushed to the frontend.
 - `backend/internal/hub/crypto/`: AEGIS-256 encryption for sensitive DB fields.
 - `backend/internal/agent/docker/`: Compose deploys, image polling, health watching and the mount/security policy.
-- `backend/internal/proto/messages.proto`: every Hub↔Agent message. `internal/shared/wscrypto/` handles the hybrid ML-KEM-768 + X25519 handshake that keys the socket.
+- In `backend/internal/proto/`, `messages.proto` defines the Hub↔Agent envelopes (`ClientMessage` and `ServerMessage`). The other `.proto` files group payloads by domain. `internal/shared/wscrypto/` handles the hybrid ML-KEM-768 + X25519 handshake that keys the socket.
 - `frontend/src/routes/`: TanStack Router file routes. Authenticated pages sit under `_authenticated/`. `frontend/src/lib/` holds one API client per domain.
-- Generated, so regenerate instead of editing: `messages.pb.go`, `frontend/src/routeTree.gen.ts`, `frontend/src/lib/paraglide/`.
+- Generated, so regenerate instead of editing: `backend/internal/proto/*.pb.go`, `frontend/src/routeTree.gen.ts`, `frontend/src/lib/paraglide/`.
 - Version info is injected through ldflags into `internal/version/version.go`.
 
 ## Conventions
