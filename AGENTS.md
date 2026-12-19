@@ -8,7 +8,10 @@ Two Go binaries:
 - **Agent**: runs on each Docker host and executes deployments for the hub.
 
 ```
-Frontend (React SPA) ──HTTP /api/v1 + SSE──► Hub :8080 ◄──WebSocket (encrypted protobuf)──► Agent
+Frontend (React SPA)
+    │  HTTP /api/v1/*  +  SSE for live updates
+    ▼
+Hub (Go, :8080)  ◄── WebSocket (encrypted protobuf) ──►  Agent (Go, on each Docker host)
 ```
 
 ## Commands
@@ -40,7 +43,7 @@ Run backend commands from `backend/` (`just --list` shows the recipes) and front
 
 ## Conventions
 
-- **Comments**: write one only for what the code cannot say, such as the _why_, an invariant, a gotcha or a security reason. Make names and structure carry the _what_. Don't add comments that narrate steps, restate the code, label sections or describe the change being made.
+- **Comments**: write one only for what the code cannot say, such as the _why_, an invariant, a gotcha or a security reason. Make names and structure carry the _what_. A trailing comment that gives a value's unit (`// 6 minutes`) is welcome. Don't add comments that narrate steps, restate the code, label sections or describe the change being made.
 - **Database**: use the GORM Generics API (`gorm.G[T](db)`). Every schema change gets a new numbered up/down pair in `backend/internal/hub/db/migrations/`. Leave existing migrations untouched.
 - **UI**: build from the shadcn/ui (base-nova) and Base UI components in `frontend/src/components/ui/`. Treat that folder as vendored: wrap or compose the components elsewhere, and never edit them.
 - **i18n**: Paraglide messages live in `frontend/messages/{en,de}.json`. Add every new key to all locales.

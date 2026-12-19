@@ -106,7 +106,7 @@ export default defineConfig({
 		{
 			command: `${buildImages}${compose} up --force-recreate --no-build hub`,
 			url: "http://localhost:8090/api/v1/health",
-			timeout: 6 * 60 * 1000,
+			timeout: 6 * 60 * 1000, // 6 minutes
 			reuseExistingServer: false,
 			stdout: "pipe",
 			stderr: "pipe",
