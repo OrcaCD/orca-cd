@@ -695,7 +695,6 @@ test.describe("import", () => {
 			await checkMutated.context.close();
 		}
 
-		// Now stop the hub and confirm the interactive import
 		stopCliHub();
 		const restored = runHubCli(["import", `data/${BASELINE_BACKUP}`], {
 			mountData: true,
@@ -791,7 +790,6 @@ test.describe("key rotate", () => {
 	test("re-encrypts all encrypted models, recomputes name hashes, invalidates old tokens and keeps everything working under the new secret", async ({
 		browser,
 	}) => {
-		// Rotate SECRET_1 -> SECRET_2 using OLD_APP_SECRET and interactive "yes" confirmation
 		const rotated = runHubCli(["key", "rotate"], {
 			mountData: true,
 			env: envFor(SECRET_2, { OLD_APP_SECRET: SECRET_1 }),
@@ -817,7 +815,6 @@ test.describe("key rotate", () => {
 		expect(oldStart.status).not.toBe(0);
 		expect(`${oldStart.stdout}\n${oldStart.stderr}`).toContain("failed to connect to database");
 
-		// Start the hub with the new APP_SECRET
 		await startCliHub(SECRET_2);
 
 		// Session cookies signed with the old APP_SECRET are rejected

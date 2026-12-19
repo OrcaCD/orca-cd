@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package messages;
+
+import "orcacd_agent.proto";
+import "orcacd_connection.proto";
+import "orcacd_containers.proto";
+import "orcacd_deployment.proto";
+import "orcacd_environment.proto";
+import "orcacd_health.proto";
+import "orcacd_images.proto";
+import "orcacd_streams.proto";
+
+option go_package = "./messages";
+
+message ClientMessage {
+  oneof payload {
+    PongResponse pong = 1;
+    KeyExchangeResponse key_exchange_response = 2;
+    EncryptedPayload encrypted_payload = 3;
+    DeployResult deploy_result = 4;
+    PullImagesResult pull_images_result = 5;
+    DeleteResult delete_result = 6;
+    ApplicationStatusReport application_status_report = 7;
+    AgentInfo agent_info = 8;
+    EnvListResult env_list_result = 9;
+    EnvUpdateResult env_update_result = 10;
+    ImageUpdatesReport image_updates_report = 11;
+    ContainerListResult container_list_result = 12;
+    ContainerInspectResult container_inspect_result = 13;
+    ContainerLogsChunk container_logs_chunk = 14;
+    ContainerStatsSample container_stats_sample = 15;
+    StreamEnd stream_end = 16;
+    StreamStarted stream_started = 17;
+    AgentUpdateStatus agent_update_status = 18;
+  }
+}
+
+message ServerMessage {
+  oneof payload {
+    PingRequest ping = 1;
+    KeyExchangeInit key_exchange_init = 2;
+    EncryptedPayload encrypted_payload = 3;
+    DeployRequest deploy_request = 4;
+    AgentSettings agent_settings = 5;
+    PullImagesRequest pull_images_request = 6;
+    DeleteRequest delete_request = 7;
+    EnvListRequest env_list_request = 8;
+    EnvUpdateRequest env_update_request = 9;
+    ContainerListRequest container_list_request = 10;
+    ContainerInspectRequest container_inspect_request = 11;
+    ContainerLogsRequest container_logs_request = 12;
+    ContainerStatsRequest container_stats_request = 13;
+    StreamCancel stream_cancel = 14;
+    StreamKeepAlive stream_keep_alive = 15;
+    AgentLogsRequest agent_logs_request = 16;
+    ImageCheckRequest image_check_request = 17;
+    AgentUpdateRequest agent_update_request = 18;
+  }
+}

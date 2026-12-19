@@ -62,7 +62,6 @@ func (p ReleaseAgePolicy) equal(other ReleaseAgePolicy) bool {
 		slices.Equal(p.WebhookImages, other.WebhookImages)
 }
 
-// minimumAge returns the minimum release age of the service.
 func (p ReleaseAgePolicy) minimumAge(service composetypes.ServiceConfig) time.Duration {
 	if age, ok := p.ServiceMinimumAge[service.Name]; ok {
 		return age
@@ -70,7 +69,6 @@ func (p ReleaseAgePolicy) minimumAge(service composetypes.ServiceConfig) time.Du
 	return p.MinimumAge
 }
 
-// enforcedMinimumAge returns the enforced minimum release age of the service.
 func (p ReleaseAgePolicy) enforcedMinimumAge(service composetypes.ServiceConfig) time.Duration {
 	if slices.Contains(p.EnforcedExemptServices, service.Name) ||
 		slices.Contains(p.EnforcedExemptRegistries, registryHost(service.Image)) {

@@ -735,7 +735,6 @@ func idsWhere(tx *gorm.DB, query string, args ...any) gorm.ChainInterface[models
 	return gorm.G[models.ApplicationDeployment](tx).Select("id").Where(query, args...)
 }
 
-// pendingIDs selects the IDs of pending deployments.
 func pendingIDs(tx *gorm.DB) gorm.ChainInterface[models.ApplicationDeployment] {
 	return idsWhere(tx, "status = ?", models.DeploymentPending)
 }
@@ -829,7 +828,6 @@ func toDeployedImages(images []*messages.ServiceImage) []models.DeployedImage {
 	return deployed
 }
 
-// ToServiceImages converts deployed images into the pins of a deploy request.
 func ToServiceImages(images []models.DeployedImage) []*messages.ServiceImage {
 	pins := make([]*messages.ServiceImage, 0, len(images))
 	for _, image := range images {

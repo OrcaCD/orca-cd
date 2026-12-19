@@ -141,8 +141,6 @@ func TestBackfillNameHashes_SkipsCorrectHash(t *testing.T) {
 	}
 }
 
-// TestBackfillNameHashes_MultipleRows verifies mixed row states are all handled
-// in a single pass.
 func TestBackfillNameHashes_MultipleRows(t *testing.T) {
 	gormDB := setupNameHashTest(t)
 
@@ -210,7 +208,6 @@ func TestBackfillNameHashes_SkipsCollisions(t *testing.T) {
 	}
 }
 
-// TestBackfillNameHashes_EmptyTable verifies the no-rows case returns nil.
 func TestBackfillNameHashes_EmptyTable(t *testing.T) {
 	gormDB := setupNameHashTest(t)
 
@@ -219,8 +216,6 @@ func TestBackfillNameHashes_EmptyTable(t *testing.T) {
 	}
 }
 
-// TestBackfillNameHashes_Idempotent verifies a second run is a no-op and leaves
-// hashes intact.
 func TestBackfillNameHashes_Idempotent(t *testing.T) {
 	gormDB := setupNameHashTest(t)
 

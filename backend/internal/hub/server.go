@@ -308,7 +308,6 @@ func initSetupCode(ctx context.Context, appURL string) error {
 // left mid-operation by a previous crash or restart. Failures are logged and do
 // not block startup. No SSE update is published: clients are not connected yet.
 func recoverInterruptedState(ctx context.Context, log *zerolog.Logger) {
-	// Reset repositories stuck in syncing status from a previous crash.
 	resetSyncStatus := db.DB.WithContext(ctx).
 		Model(&models.Repository{}).
 		Where("sync_status = ?", models.SyncStatusSyncing).

@@ -205,7 +205,6 @@ func TestCatchUpCoordinator_DeploysOnlyEligiblePendingApps(t *testing.T) {
 		t.Fatalf("expected no dispatches while agent is not ready, got %+v", got)
 	}
 
-	// Agent becomes ready.
 	hub.setReady(agent.Id, true)
 	c.Schedule(agent.Id)
 

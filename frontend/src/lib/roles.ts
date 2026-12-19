@@ -80,7 +80,6 @@ export interface Role {
 	updatedAt: string;
 }
 
-// A role as assigned to a user
 export interface UserRole {
 	id: string;
 	name: string;

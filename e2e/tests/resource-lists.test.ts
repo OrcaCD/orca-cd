@@ -89,7 +89,7 @@ for (const [path, resource] of Object.entries(resources)) {
 				await expect(menu.getByText(action, { exact: true })).toBeVisible();
 			}
 			const details = menu.getByText("Details", { exact: true });
-			if (path === "applications" || path === "agents") {
+			if (path === "applications" || path === "agents" || path === "repositories") {
 				const href = `/${path}/${resource.id}`;
 				await expect(details).toHaveAttribute("href", href);
 				await page.keyboard.press("Escape");
@@ -100,9 +100,7 @@ for (const [path, resource] of Object.entries(resources)) {
 			} else {
 				await details.click();
 				const dialog = page.getByRole("dialog", { name: resource.name });
-				await expect(dialog).toContainText(
-					path === "repositories" ? "Storefront" : "Deployment failed",
-				);
+				await expect(dialog).toContainText("Deployment failed");
 				await page.keyboard.press("Escape");
 				await expect(dialog).toBeHidden();
 				await page.getByRole("button", { name: resource.name, exact: true }).click();
@@ -168,12 +166,12 @@ test("repository card sync and application links stay independent of details", a
 	await page.goto("/repositories");
 	await page.getByRole("button", { name: "Sync", exact: true }).click();
 	await expect(page.getByText("Sync triggered")).toBeVisible();
-	await expect(page.getByRole("dialog", { name: resources.repositories.name })).toHaveCount(0);
+	await expect(page).toHaveURL("/repositories");
 	const appLink = page.getByRole("link", { name: "Storefront" });
 	await expect(appLink).toHaveAttribute("href", "/applications/app");
 	await appLink.click({ trial: true });
 	await page.locator('[data-slot="card"]').click({ position: { x: 8, y: 8 } });
-	await expect(page.getByRole("dialog", { name: resources.repositories.name })).toBeVisible();
+	await expect(page).toHaveURL(`/repositories/${resources.repositories.id}/details`);
 });
 
 test("small screens keep localized column options and actions in reach", async ({ page }) => {
@@ -189,7 +187,7 @@ test("small screens keep localized column options and actions in reach", async (
 	await expect(page.getByRole("columnheader", { name: "Auth-Methode" })).toBeVisible();
 	await actions.click();
 	await page.getByRole("menu").getByText("Details", { exact: true }).click();
-	await expect(page.getByRole("dialog", { name: resources.repositories.name })).toBeVisible();
+	await expect(page).toHaveURL(`/repositories/${resources.repositories.id}/details`);
 });
 
 test("deleting an agent requires confirmation in both layouts", async ({ page }) => {

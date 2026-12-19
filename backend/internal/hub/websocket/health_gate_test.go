@@ -43,7 +43,6 @@ func recordRollbacks(t *testing.T) *rollbackRecorder {
 	return recorder
 }
 
-// connectAgents connects the agents for the health gate.
 func connectAgents(t *testing.T, agentIDs ...string) map[string]*Client {
 	t.Helper()
 	log := testLogger()

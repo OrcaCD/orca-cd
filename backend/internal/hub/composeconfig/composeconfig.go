@@ -19,14 +19,12 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Key is the name of the compose extension.
 const Key = "x-orcacd"
 
 // Disabled turns x-orcacd off for every application. It is set by the
 // DISABLE_COMPOSE_SETTINGS environment variable of the hub.
 var Disabled bool
 
-// Enabled reports whether x-orcacd applies to the application.
 func Enabled(app *models.Application) bool {
 	return !Disabled && !app.ComposeSettingsDisabled
 }
@@ -118,7 +116,6 @@ func joinErrors(errs []error) error {
 	return errors.New(message)
 }
 
-// quoteKey quotes a key from the compose file for an error message.
 func quoteKey(key string) string {
 	const maxKeyLength = 64
 	if len(key) > maxKeyLength {
@@ -127,7 +124,6 @@ func quoteKey(key string) string {
 	return fmt.Sprintf("%q", key)
 }
 
-// Managed returns the names of the settings in the config.
 func (c *Config) Managed() []string {
 	names := make([]string, 0, len(c.values))
 	for _, s := range settings {

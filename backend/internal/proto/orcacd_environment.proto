@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package messages;
+
+option go_package = "./messages";
+
+message EnvListRequest {
+  string request_id = 1;
+  string application_id = 2;
+  string application_name = 3;
+}
+
+message EnvEntry {
+  string key = 1;
+  bool is_secret = 2;
+  string value = 3;
+  bool is_set = 4;
+}
+
+message EnvFile {
+  string path = 1;
+  repeated string services = 2;
+  repeated EnvEntry entries = 3;
+  string revision = 4;
+}
+
+message EnvListResult {
+  string request_id = 1;
+  string application_id = 2;
+  bool success = 3;
+  string error_message = 4;
+  repeated EnvFile env_files = 5;
+}
+
+message EnvChange {
+  string key = 1;
+  bool delete = 2;
+  string value = 3;
+  bool is_secret = 4;
+}
+
+message EnvFileChanges {
+  string path = 1;
+  repeated EnvChange changes = 2;
+  string expected_revision = 3;
+}
+
+message EnvUpdateRequest {
+  string request_id = 1;
+  string application_id = 2;
+  string application_name = 3;
+  repeated EnvFileChanges files = 4;
+}
+
+message EnvUpdateResult {
+  string request_id = 1;
+  string application_id = 2;
+  bool success = 3;
+  string error_message = 4;
+  bool conflict = 5;
+}

@@ -187,8 +187,6 @@ func TestStateCookieName(t *testing.T) {
 	}
 }
 
-// HandleCallback state validation tests
-
 func makeEncryptedState(t *testing.T, sd *stateData) string {
 	t.Helper()
 	enc, err := encryptState(sd)
@@ -247,8 +245,6 @@ func TestHandleCallback_InvalidStateCookie(t *testing.T) {
 	}
 }
 
-// Test OIDC server for full flow tests
-
 type testOIDCServer struct {
 	Server     *httptest.Server
 	PrivateKey *rsa.PrivateKey
@@ -268,7 +264,6 @@ func newTestOIDCServer(t *testing.T) *testOIDCServer {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	// OIDC discovery
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{
 			"issuer":                                srv.URL,
@@ -279,7 +274,6 @@ func newTestOIDCServer(t *testing.T) *testOIDCServer {
 		})
 	})
 
-	// JWKS
 	mux.HandleFunc("GET /jwks", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{
 			"keys": []map[string]any{{
@@ -293,7 +287,6 @@ func newTestOIDCServer(t *testing.T) *testOIDCServer {
 		})
 	})
 
-	// Token endpoint
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, _ *http.Request) {
 		idToken := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
 			"iss":            srv.URL,
@@ -339,12 +332,10 @@ func TestStartAuth_Success(t *testing.T) {
 		t.Fatalf("StartAuth() error: %v", err)
 	}
 
-	// Auth URL should point to the test server's authorize endpoint
 	if !strings.HasPrefix(authURL, srv.URL()+"/authorize") {
 		t.Errorf("auth URL should start with %s/authorize, got: %s", srv.URL(), authURL)
 	}
 
-	// Should contain PKCE code_challenge
 	if !strings.Contains(authURL, "code_challenge=") {
 		t.Error("auth URL missing PKCE code_challenge parameter")
 	}
@@ -352,7 +343,6 @@ func TestStartAuth_Success(t *testing.T) {
 		t.Error("auth URL missing code_challenge_method=S256")
 	}
 
-	// Encrypted state should be decryptable and valid
 	sd, err := decryptState(encState)
 	if err != nil {
 		t.Fatalf("decryptState() error: %v", err)
@@ -379,7 +369,6 @@ func TestHandleCallback_Success(t *testing.T) {
 		IssuerURL:    srv.URL(),
 	}
 
-	// Build a valid encrypted state with matching params
 	sd := &stateData{
 		State:      "test-state-value",
 		Verifier:   oauth2.GenerateVerifier(),

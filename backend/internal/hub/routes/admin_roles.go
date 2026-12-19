@@ -30,10 +30,8 @@ type upsertRoleRequest struct {
 	Name        string                  `json:"name" required:"true" minLength:"1" maxLength:"64" doc:"Ignored for built-in roles"`
 	Description string                  `json:"description" maxLength:"256" doc:"Ignored for built-in roles"`
 	Permissions []rolePermissionRequest `json:"permissions" maxItems:"5000" doc:"Replaces the permissions of the role. Ignored for the admin role, which can do everything."`
-	// OIDCGroups give the role to users in any of these groups at their OIDC provider.
-	OIDCGroups []roleOIDCGroup `json:"oidcGroups" maxItems:"100" doc:"Gives the role to the users in any of these groups at their OIDC provider"`
-	// UserIds are the members an admin assigned by hand. Members from OIDC groups are not affected.
-	UserIds []string `json:"userIds" maxItems:"10000" doc:"The members an admin assigns. Members from OIDC groups are not affected."`
+	OIDCGroups  []roleOIDCGroup         `json:"oidcGroups" maxItems:"100" doc:"Gives the role to the users in any of these groups at their OIDC provider"`
+	UserIds     []string                `json:"userIds" maxItems:"10000" doc:"The members an admin assigns. Members from OIDC groups are not affected."`
 }
 
 type roleOIDCGroup struct {

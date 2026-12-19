@@ -28,22 +28,15 @@ const separateSharedInfrastructure = ["1", "true"].includes(
 const compose = "docker compose -f docker-compose.e2e.yml";
 // CI loads cached images before Playwright starts; local runs still build them.
 const buildImages = skipBuild ? "" : `${compose} --profile agent build && `;
-/**
- * See https://playwright.dev/docs/test-configuration.
- */
+
 export default defineConfig({
 	testDir: "./tests",
-	/* Run tests in files in parallel */
 	fullyParallel: false,
 	/* Fail the build on CI if you accidentally left test.only in the source code. */
 	forbidOnly: !!process.env.CI,
-	/* Retry on CI only */
 	retries: process.env.CI ? 2 : 0,
-	/* Opt out of parallel tests on CI. */
 	workers: process.env.CI ? 1 : undefined,
-	/* Reporter to use. See https://playwright.dev/docs/test-reporters */
 	reporter: [["html", { open: "never" }]],
-	/* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
 	use: {
 		baseURL: "http://localhost:8090",
 		launchOptions: { args: ["--host-resolver-rules=MAP host.docker.internal 127.0.0.1"] },
@@ -51,11 +44,8 @@ export default defineConfig({
 		/* A first failure has no trace otherwise, which makes flaky failures on CI hard to debug. See https://playwright.dev/docs/trace-viewer */
 		trace: "retain-on-failure",
 	},
-	/* Configure projects for major browsers */
 	projects: [
-		// Setup project
 		{ name: "setup", testMatch: /.*\.setup\.ts/ },
-		// Test on Chromium with authenticated state
 		{
 			name: "chromium",
 			testIgnore: [sharedInfrastructure, demoTests, cliTests],

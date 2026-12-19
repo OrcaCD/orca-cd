@@ -256,7 +256,7 @@ function AuditResourceCell({ log }: { log: AuditLog }) {
 		} else if (!log.targetDeleted && log.targetId && log.targetType === TargetType.Repository) {
 			label = (
 				<Link
-					to="/repositories/$id/settings/auth"
+					to="/repositories/$id"
 					params={{ id: log.targetId }}
 					onClick={(e) => e.stopPropagation()}
 					className={linkClass}
