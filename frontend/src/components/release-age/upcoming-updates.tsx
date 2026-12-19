@@ -107,11 +107,11 @@ export function UpcomingUpdates({
 						<Table className="min-w-5xl table-fixed">
 							<TableHeader>
 								<TableRow>
-									<TableHead className="w-28">{m.upcomingUpdatesAutoUpdate()}</TableHead>
 									<TableHead>{m.upcomingUpdatesImage()}</TableHead>
 									<TableHead>{m.upcomingUpdatesVersion()}</TableHead>
 									<TableHead>{m.upcomingUpdatesPushed()}</TableHead>
 									<TableHead className="w-52">{m.upcomingUpdatesStatus()}</TableHead>
+									<TableHead className="w-28">{m.upcomingUpdatesAutoUpdate()}</TableHead>
 									<TableHead className="w-56">{m.upcomingUpdatesMinimumAge()}</TableHead>
 									<TableHead className="w-24">{m.upcomingUpdatesWait()}</TableHead>
 								</TableRow>
@@ -131,16 +131,6 @@ export function UpcomingUpdates({
 									);
 									return (
 										<TableRow key={image.service}>
-											<TableCell className="whitespace-normal">
-												<ServiceAutoUpdateSwitch
-													applicationId={application.id}
-													service={image.service}
-													enabled={!autoUpdateOff}
-													disabled={!canOverride || autoUpdateManaged}
-													onUpdated={onUpdated}
-												/>
-												{autoUpdateManaged && <ManagedSettingHint />}
-											</TableCell>
 											<TableCell className={cn(autoUpdateOff && "opacity-60")}>
 												<div className="font-medium">{image.service}</div>
 												<div
@@ -159,6 +149,16 @@ export function UpcomingUpdates({
 											{/* Long statuses wrap instead of running into the next column */}
 											<TableCell className="whitespace-normal [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:whitespace-normal">
 												<StatusCell image={image} />
+											</TableCell>
+											<TableCell className="whitespace-normal">
+												<ServiceAutoUpdateSwitch
+													applicationId={application.id}
+													service={image.service}
+													enabled={!autoUpdateOff}
+													disabled={!canOverride || autoUpdateManaged}
+													onUpdated={onUpdated}
+												/>
+												{autoUpdateManaged && <ManagedSettingHint />}
 											</TableCell>
 											<TableCell className="whitespace-normal">
 												<ServiceReleaseAge
@@ -196,11 +196,7 @@ export function UpcomingUpdates({
 					<div className="space-y-1">
 						<p>{m.releaseAgePushTimeInfo()}</p>
 						<p>
-							{m.releaseAgeServiceInfo()}{" "}
-							<code className="font-mono text-foreground">x-orcacd</code>
-						</p>
-						<p>
-							{m.autoUpdateServiceInfo()}{" "}
+							{m.serviceSettingsComposeInfo()}{" "}
 							<code className="font-mono text-foreground">x-orcacd</code>
 						</p>
 					</div>
