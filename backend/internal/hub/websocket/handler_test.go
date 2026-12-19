@@ -77,6 +77,7 @@ func setupHandlerTestEnv(t *testing.T) {
 		t.Fatalf("failed to get sql db: %v", err)
 	}
 	t.Cleanup(func() {
+		pendingNotifications.Wait()
 		_ = sqlDB.Close()
 		db.DB = nil
 	})
@@ -157,6 +158,9 @@ func newHandlerTestServer(t *testing.T, h *Hub) *httptest.Server {
 	r.GET("/ws", WsHandler(h, &log))
 	server := httptest.NewServer(r)
 	t.Cleanup(func() {
+		// Disconnected agents start an offline timer that would notify during a
+		// later test.
+		defer h.Shutdown()
 		server.CloseClientConnections()
 		server.Close()
 		// server.Close does not wait for hijacked WebSocket handlers. Wait until
@@ -1590,7 +1594,6 @@ func TestHandleClientMessage_DeployResultNotifiesOnlyWhenTracked(t *testing.T) {
 	}
 
 	// Untracked result for an unknown request must not free catch-up slots.
-	expectAsyncNotification(t)
 	sendEncryptedResult("req-bogus")
 	if len(notified) != 0 {
 		t.Fatalf("expected untracked DeployResult not to call onDeployComplete, got %v", notified)
@@ -1600,7 +1603,6 @@ func TestHandleClientMessage_DeployResultNotifiesOnlyWhenTracked(t *testing.T) {
 	if _, err := deployments.Start(t.Context(), &app, "services: {}\n", "req-real"); err != nil {
 		t.Fatalf("start deployment: %v", err)
 	}
-	expectAsyncNotification(t)
 	sendEncryptedResult("req-real")
 	if len(notified) != 1 || notified[0] != "agent-1:"+app.Id {
 		t.Fatalf("expected onDeployComplete for tracked deploy, got %v", notified)

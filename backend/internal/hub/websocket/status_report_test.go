@@ -162,7 +162,6 @@ func TestHandleApplicationStatusReport_NotifiesOnHealthTransition(t *testing.T) 
 	setupDeployTestEnv(t)
 	app := seedAppForAgent(t, "agent-1")
 	setAppHealthAndSync(t, app.Id, models.Healthy, models.Synced)
-	expectAsyncNotification(t)
 
 	nop := zerolog.Nop()
 	handleApplicationStatusReport(t.Context(), &Client{Id: "agent-1"}, &messages.ApplicationStatusReport{
@@ -211,7 +210,6 @@ func TestHandleApplicationStatusReport_RecordsHealthHistory(t *testing.T) {
 	app := seedAppForAgent(t, "agent-1")
 	other := seedAppForAgent(t, "agent-2")
 	// Healthy→degraded sends a notification.
-	expectAsyncNotification(t)
 
 	nop := zerolog.Nop()
 	client := &Client{Id: "agent-1"}

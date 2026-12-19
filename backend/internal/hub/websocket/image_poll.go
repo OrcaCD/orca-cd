@@ -9,7 +9,6 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
-	"github.com/OrcaCD/orca-cd/internal/hub/notifications"
 	"github.com/OrcaCD/orca-cd/internal/hub/sse"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/google/uuid"
@@ -98,7 +97,7 @@ func handlePullImagesResult(parent context.Context, client *Client, r *messages.
 	sse.PublishUpdate(sse.TopicApplications.For(r.ApplicationId))
 	heldBack := !r.ImagesUpdated && len(r.HeldBackImages) > 0
 	if gate == 0 && !heldBack {
-		go notifications.SendForApplication(r.ApplicationId, models.NotificationEventImageUpdateSucceeded, applicationMessage(&app, "Success: image update succeeded for "+app.Name.String(), ""), log)
+		notifyApplication(r.ApplicationId, models.NotificationEventImageUpdateSucceeded, applicationMessage(&app, "Success: image update succeeded for "+app.Name.String(), ""), log)
 	}
 }
 
@@ -133,7 +132,7 @@ func handleFailedImagePull(ctx context.Context, app *models.Application, r *mess
 	if errMsg == "" {
 		errMsg = "image update failed"
 	}
-	go notifications.SendForApplication(r.ApplicationId, models.NotificationEventImageUpdateFailed, applicationMessage(app, "Error: image update failed for "+app.Name.String(), errMsg), log)
+	notifyApplication(r.ApplicationId, models.NotificationEventImageUpdateFailed, applicationMessage(app, "Error: image update failed for "+app.Name.String(), errMsg), log)
 	if target != nil && !rollbackBeforeCompletion {
 		triggerAutomaticRollback(ctx, app, target, models.ApplicationEventSourceDeploymentFailure, event, log)
 	}

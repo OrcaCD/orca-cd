@@ -58,7 +58,6 @@ func TestHandlePullImagesResult_Success(t *testing.T) {
 	client := &Client{Id: agent.Id, Send: make(chan *messages.ServerMessage, 1)}
 
 	before := time.Now().Truncate(time.Second)
-	expectAsyncNotification(t)
 
 	handlePullImagesResult(t.Context(), client, &messages.PullImagesResult{
 		ApplicationId: app.Id,
@@ -142,7 +141,6 @@ func TestHandlePullImagesResult_ExplicitRequestImagesUpdated_CompletesSucceeded(
 	app := createTestApplication(t, agent.Id)
 	client := &Client{Id: agent.Id, Send: make(chan *messages.ServerMessage, 1)}
 	startImageUpdateEvent(t, app.Id, "image-req-1")
-	expectAsyncNotification(t)
 
 	handlePullImagesResult(t.Context(), client, &messages.PullImagesResult{
 		RequestId:     "image-req-1",
@@ -176,7 +174,6 @@ func TestHandlePullImagesResult_ExplicitRequestNoUpdates_CompletesNoChange(t *te
 	app := createTestApplication(t, agent.Id)
 	client := &Client{Id: agent.Id, Send: make(chan *messages.ServerMessage, 1)}
 	startImageUpdateEvent(t, app.Id, "image-req-2")
-	expectAsyncNotification(t)
 
 	handlePullImagesResult(t.Context(), client, &messages.PullImagesResult{
 		RequestId:     "image-req-2",
@@ -201,7 +198,6 @@ func TestHandlePullImagesResult_PeriodicNoOpSuccess_RecordsNothing(t *testing.T)
 	agent := createTestAgent(t, "key-ipr-evt-3")
 	app := createTestApplication(t, agent.Id)
 	client := &Client{Id: agent.Id, Send: make(chan *messages.ServerMessage, 1)}
-	expectAsyncNotification(t)
 
 	handlePullImagesResult(t.Context(), client, &messages.PullImagesResult{
 		RequestId:     "unsolicited-poll",
@@ -222,7 +218,6 @@ func TestHandlePullImagesResult_PeriodicUpdate_RecordsTerminalPollingEvent(t *te
 	agent := createTestAgent(t, "key-ipr-evt-4")
 	app := createTestApplication(t, agent.Id)
 	client := &Client{Id: agent.Id, Send: make(chan *messages.ServerMessage, 1)}
-	expectAsyncNotification(t)
 
 	handlePullImagesResult(t.Context(), client, &messages.PullImagesResult{
 		RequestId:     "periodic-updated",
@@ -251,7 +246,6 @@ func TestHandlePullImagesResult_UpdateRecordsDeployment(t *testing.T) {
 			agent := createTestAgent(t, "key-ipr-deploy-"+requestID)
 			app := createTestApplication(t, agent.Id)
 			client := &Client{Id: agent.Id, Send: make(chan *messages.ServerMessage, 1)}
-			expectAsyncNotification(t)
 
 			handlePullImagesResult(t.Context(), client, &messages.PullImagesResult{
 				RequestId:     requestID,
@@ -283,7 +277,6 @@ func TestHandlePullImagesResult_NoUpdateRecordsNoDeployment(t *testing.T) {
 	agent := createTestAgent(t, "key-ipr-no-deploy")
 	app := createTestApplication(t, agent.Id)
 	client := &Client{Id: agent.Id, Send: make(chan *messages.ServerMessage, 1)}
-	expectAsyncNotification(t)
 
 	handlePullImagesResult(t.Context(), client, &messages.PullImagesResult{
 		RequestId:     "image-req",
@@ -307,7 +300,6 @@ func TestHandlePullImagesResult_PeriodicFailure_RecordsTerminalPollingEvent(t *t
 	agent := createTestAgent(t, "key-ipr-evt-5")
 	app := createTestApplication(t, agent.Id)
 	client := &Client{Id: agent.Id, Send: make(chan *messages.ServerMessage, 1)}
-	expectAsyncNotification(t)
 
 	handlePullImagesResult(t.Context(), client, &messages.PullImagesResult{
 		RequestId:     "periodic-failed",
@@ -330,9 +322,8 @@ func TestHandlePullImagesResult_PeriodicFailure_RecordsTerminalPollingEvent(t *t
 func handleAwaitingNotification(t *testing.T, client *Client, r *messages.PullImagesResult) {
 	t.Helper()
 	log := testLogger()
-	wait := notificationBarrier(t)
 	handlePullImagesResult(t.Context(), client, r, &log)
-	wait()
+	pendingNotifications.Wait()
 }
 
 func TestHandlePullImagesResult_RepeatedPeriodicFailure_RecordsOnce(t *testing.T) {
@@ -432,7 +423,6 @@ func TestHandlePullImagesResult_Failure(t *testing.T) {
 	agent := createTestAgent(t, "key-ipr-2")
 	app := createTestApplication(t, agent.Id)
 	client := &Client{Id: agent.Id, Send: make(chan *messages.ServerMessage, 1)}
-	expectAsyncNotification(t)
 
 	handlePullImagesResult(t.Context(), client, &messages.PullImagesResult{
 		ApplicationId: app.Id,

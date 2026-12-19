@@ -6,7 +6,6 @@ import (
 
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
-	"github.com/OrcaCD/orca-cd/internal/hub/notifications"
 	"github.com/OrcaCD/orca-cd/internal/hub/sse"
 	"github.com/OrcaCD/orca-cd/internal/hub/utils"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
@@ -34,7 +33,7 @@ func handleRollbackResult(ctx context.Context, agentID string, app *models.Appli
 		}
 		sse.PublishUpdate(sse.TopicApplications.For(app.Id))
 		if ctx.Err() == nil {
-			go notifications.SendForApplication(app.Id, models.NotificationEventRollbackFailed, applicationMessage(app, "Error: rollback failed for "+app.Name.String()+": "+errMsg, errMsg), log)
+			notifyApplication(app.Id, models.NotificationEventRollbackFailed, applicationMessage(app, "Error: rollback failed for "+app.Name.String()+": "+errMsg, errMsg), log)
 		}
 		return
 	}
@@ -72,7 +71,7 @@ func handleRollbackResult(ctx context.Context, agentID string, app *models.Appli
 		data.Commit = utils.ShortCommit(*event.CommitHash)
 		data.Message += " to " + data.Commit
 	}
-	go notifications.SendForApplication(app.Id, models.NotificationEventRollbackSucceeded, data, log)
+	notifyApplication(app.Id, models.NotificationEventRollbackSucceeded, data, log)
 }
 
 // clearRollbackState ends the rolled back state once the application was
