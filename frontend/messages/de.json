@@ -628,7 +628,7 @@
 	"editRepositoryAuthShort": "Authentifizierung",
 	"editRepositoryAuthDescription": "Aktualisiere das Authentifizierungs-Token für dieses Repository.",
 	"editRepositorySync": "Synchronisierung bearbeiten",
-	"editRepositorySyncShort": "Sync bearbeiten",
+	"editRepositorySyncShort": "Synchronisierung",
 	"editRepositorySyncDescription": "Ändere, wie OrcaCD dieses Repository synchronisiert.",
 	"updateAuthentication": "Authentifizierung aktualisieren",
 	"authTokenLeaveBlankHint": "Leer lassen, um die Authentifizierung zu entfernen.",

@@ -39,7 +39,7 @@ function RepositoryApplications({ repositoryId }: { repositoryId: string }) {
 	return (
 		<section className="flex flex-col gap-3">
 			<h2 className="flex items-center gap-2 text-base font-semibold">
-				<AppWindow className="size-4" />
+				<AppWindow className="size-5" />
 				{m.navApplications()}
 			</h2>
 			{!apps ? (

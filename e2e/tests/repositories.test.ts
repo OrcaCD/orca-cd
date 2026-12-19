@@ -431,10 +431,10 @@ test.describe("Repository settings navigation", () => {
 		await expect(breadcrumb.getByText(fullName("nav"))).toBeVisible();
 		await expect(breadcrumb.getByText("Auth", { exact: true })).toBeVisible();
 
-		await page.getByRole("link", { name: "Edit Sync" }).click();
+		await page.getByRole("link", { name: "Sync", exact: true }).click();
 		await expect(page).toHaveURL(`/repositories/${repo.id}/settings/sync`);
 		await expect(page.getByText("Edit Synchronization")).toBeVisible();
-		await expect(breadcrumb.getByText("Edit Sync", { exact: true })).toBeVisible();
+		await expect(breadcrumb.getByText("Sync", { exact: true })).toBeVisible();
 
 		await page.getByRole("link", { name: "Auth", exact: true }).click();
 		await expect(page).toHaveURL(`/repositories/${repo.id}/settings/auth`);
