@@ -594,7 +594,6 @@ func TestCreateRepositoryHandler_Success_Polling(t *testing.T) {
 		t.Errorf("expected pollingIntervalSeconds 300, got %d", *body.PollingIntervalSeconds)
 	}
 
-	// Verify token was encrypted in DB (not plaintext)
 	repo, err := gorm.G[models.Repository](db.DB).Where("id = ?", body.Id).First(t.Context())
 	if err != nil {
 		t.Fatalf("failed to find repo in DB: %v", err)
@@ -1118,7 +1117,6 @@ func TestCreateRepositoryHandler_DuplicateUrlAndSyncType(t *testing.T) {
 		"syncType":   "manual",
 	})
 
-	// First creation should succeed
 	c, w := makeAuthContext(t, "user-1")
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/repositories", bytes.NewReader(reqBody))
 	c.Request.Header.Set("Content-Type", "application/json")
@@ -1239,7 +1237,6 @@ func TestDeleteRepositoryHandler_Success(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// Verify the record is gone
 	var count int64
 	db.DB.Model(&models.Repository{}).Where("id = ?", repo.Id).Count(&count)
 	if count != 0 {
@@ -1796,7 +1793,6 @@ func TestUpdateRepositoryHandler_SwitchFromWebhook(t *testing.T) {
 		t.Error("expected webhookSecret to be nil after switching away from webhook")
 	}
 
-	// Confirm webhook secret is cleared in DB
 	updated, err := gorm.G[models.Repository](db.DB).Where("id = ?", repo.Id).First(t.Context())
 	if err != nil {
 		t.Fatalf("failed to fetch repo from DB: %v", err)

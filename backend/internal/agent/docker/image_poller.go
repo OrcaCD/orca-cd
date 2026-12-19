@@ -17,7 +17,6 @@ const (
 	maxPollInterval = 30 * 24 * time.Hour
 )
 
-// PollSettings holds the image polling configuration for one application.
 type PollSettings struct {
 	Enabled         bool
 	IntervalSeconds int64
@@ -63,7 +62,6 @@ type appPollState struct {
 	stop     chan struct{}
 }
 
-// ImagePoller manages per-application image polling tickers.
 type ImagePoller struct {
 	mu       sync.Mutex
 	log      zerolog.Logger
@@ -78,8 +76,8 @@ type ImagePoller struct {
 	intervalOverride time.Duration
 }
 
-// NewImagePoller creates a new ImagePoller. sender is used to report results to the hub;
-// SendMessage is a no-op when the agent is disconnected. A non-zero intervalOverride
+// NewImagePoller reports results through sender, whose SendMessage is a no-op
+// when the agent is disconnected. A non-zero intervalOverride
 // is used instead of the configured interval of every application.
 func NewImagePoller(c *Client, sender MessageSender, log zerolog.Logger, intervalOverride time.Duration) *ImagePoller {
 	return &ImagePoller{

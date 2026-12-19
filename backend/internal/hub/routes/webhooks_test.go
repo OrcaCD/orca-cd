@@ -563,7 +563,6 @@ func TestWebhookHandler_NilSecret_Returns401(t *testing.T) {
 	if err := db.DB.Select("*").Create(&repo).Error; err != nil {
 		t.Fatalf("failed to seed repo: %v", err)
 	}
-	// Clear the secret directly in the DB
 	if err := db.DB.Model(&models.Repository{}).Where("id = ?", repo.Id).Update("webhook_secret", gorm.Expr("NULL")).Error; err != nil {
 		t.Fatalf("failed to clear secret: %v", err)
 	}

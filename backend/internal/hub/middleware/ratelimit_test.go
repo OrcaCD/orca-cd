@@ -50,7 +50,6 @@ func TestRateLimit_BlocksAfterBurst(t *testing.T) {
 		router.ServeHTTP(w, req)
 	}
 
-	// 4th request must be rate-limited.
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/login", nil)
 	req.RemoteAddr = "192.0.2.2:1234"
@@ -106,7 +105,6 @@ func TestRateLimit_IsolatesIPs(t *testing.T) {
 		c.JSON(http.StatusOK, gin.H{})
 	})
 
-	// Exhaust IP A.
 	for range 2 {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, "/login", nil)

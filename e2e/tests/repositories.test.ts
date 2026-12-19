@@ -431,10 +431,10 @@ test.describe("Repository settings navigation", () => {
 		await expect(breadcrumb.getByText(fullName("nav"))).toBeVisible();
 		await expect(breadcrumb.getByText("Auth", { exact: true })).toBeVisible();
 
-		await page.getByRole("link", { name: "Edit Sync" }).click();
+		await page.getByRole("link", { name: "Sync", exact: true }).click();
 		await expect(page).toHaveURL(`/repositories/${repo.id}/settings/sync`);
 		await expect(page.getByText("Edit Synchronization")).toBeVisible();
-		await expect(breadcrumb.getByText("Edit Sync", { exact: true })).toBeVisible();
+		await expect(breadcrumb.getByText("Sync", { exact: true })).toBeVisible();
 
 		await page.getByRole("link", { name: "Auth", exact: true }).click();
 		await expect(page).toHaveURL(`/repositories/${repo.id}/settings/auth`);
@@ -443,6 +443,31 @@ test.describe("Repository settings navigation", () => {
 		await breadcrumb.getByRole("link", { name: "Repositories" }).click();
 		await expect(page).toHaveURL("/repositories");
 		await expect(repositoryCard(page, "nav")).toBeVisible();
+	});
+
+	test("open the details page from the list", async ({ page }) => {
+		const repo = await seedRepository(page, "details", {
+			syncType: "polling",
+			pollingIntervalSeconds: 3600,
+		});
+		const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+
+		await page.goto("/repositories");
+		await repositoryCard(page, "details")
+			.getByRole("link", { name: fullName("details") })
+			.click();
+		await expect(page).toHaveURL(`/repositories/${repo.id}/details`);
+		await expect(page.getByRole("heading", { name: fullName("details") })).toBeVisible();
+		await expect(page.getByText("Polling every 1h", { exact: true })).toBeVisible();
+		await expect(page.getByText("Not used by any application")).toBeVisible();
+
+		await page.getByRole("link", { name: "Signing" }).click();
+		await expect(page).toHaveURL(`/repositories/${repo.id}/settings/signing`);
+		await breadcrumb.getByRole("link", { name: fullName("details") }).click();
+		await expect(page).toHaveURL(`/repositories/${repo.id}/details`);
+
+		await page.goto("/repositories/does-not-exist");
+		await expect(page.getByText("Repository not found")).toBeVisible();
 	});
 });
 

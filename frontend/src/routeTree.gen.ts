@@ -44,6 +44,7 @@ import { Route as AuthenticatedApplicationsIdHealthRouteImport } from './routes/
 import { Route as AuthenticatedApplicationsIdHistoryRouteImport } from './routes/_authenticated/applications/$id/history'
 import { Route as AuthenticatedApplicationsIdMonitoringRouteImport } from './routes/_authenticated/applications/$id/monitoring'
 import { Route as AuthenticatedRepositoriesIdIndexRouteImport } from './routes/_authenticated/repositories/$id/index'
+import { Route as AuthenticatedRepositoriesIdDetailsRouteImport } from './routes/_authenticated/repositories/$id/details'
 import { Route as AuthenticatedAgentsIdSettingsIndexRouteImport } from './routes/_authenticated/agents/$id/settings/index'
 import { Route as AuthenticatedAgentsIdSettingsGeneralRouteImport } from './routes/_authenticated/agents/$id/settings/general'
 import { Route as AuthenticatedAgentsIdSettingsTokenRouteImport } from './routes/_authenticated/agents/$id/settings/token'
@@ -255,6 +256,12 @@ const AuthenticatedRepositoriesIdIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedRepositoriesIdRoute,
   } as any)
+const AuthenticatedRepositoriesIdDetailsRoute =
+  AuthenticatedRepositoriesIdDetailsRouteImport.update({
+    id: '/details',
+    path: '/details',
+    getParentRoute: () => AuthenticatedRepositoriesIdRoute,
+  } as any)
 const AuthenticatedAgentsIdSettingsIndexRoute =
   AuthenticatedAgentsIdSettingsIndexRouteImport.update({
     id: '/settings/',
@@ -360,6 +367,7 @@ export interface FileRoutesByFullPath {
   '/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
   '/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
+  '/repositories/$id/details': typeof AuthenticatedRepositoriesIdDetailsRoute
   '/agents/$id/': typeof AuthenticatedAgentsIdIndexRoute
   '/applications/$id/': typeof AuthenticatedApplicationsIdIndexRoute
   '/repositories/$id/': typeof AuthenticatedRepositoriesIdIndexRoute
@@ -403,6 +411,7 @@ export interface FileRoutesByTo {
   '/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
   '/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
+  '/repositories/$id/details': typeof AuthenticatedRepositoriesIdDetailsRoute
   '/agents/$id': typeof AuthenticatedAgentsIdIndexRoute
   '/applications/$id': typeof AuthenticatedApplicationsIdIndexRoute
   '/repositories/$id': typeof AuthenticatedRepositoriesIdIndexRoute
@@ -453,6 +462,7 @@ export interface FileRoutesById {
   '/_authenticated/applications/$id/health': typeof AuthenticatedApplicationsIdHealthRoute
   '/_authenticated/applications/$id/history': typeof AuthenticatedApplicationsIdHistoryRoute
   '/_authenticated/applications/$id/monitoring': typeof AuthenticatedApplicationsIdMonitoringRoute
+  '/_authenticated/repositories/$id/details': typeof AuthenticatedRepositoriesIdDetailsRoute
   '/_authenticated/agents/$id/': typeof AuthenticatedAgentsIdIndexRoute
   '/_authenticated/applications/$id/': typeof AuthenticatedApplicationsIdIndexRoute
   '/_authenticated/repositories/$id/': typeof AuthenticatedRepositoriesIdIndexRoute
@@ -503,6 +513,7 @@ export interface FileRouteTypes {
     | '/applications/$id/health'
     | '/applications/$id/history'
     | '/applications/$id/monitoring'
+    | '/repositories/$id/details'
     | '/agents/$id/'
     | '/applications/$id/'
     | '/repositories/$id/'
@@ -546,6 +557,7 @@ export interface FileRouteTypes {
     | '/applications/$id/health'
     | '/applications/$id/history'
     | '/applications/$id/monitoring'
+    | '/repositories/$id/details'
     | '/agents/$id'
     | '/applications/$id'
     | '/repositories/$id'
@@ -595,6 +607,7 @@ export interface FileRouteTypes {
     | '/_authenticated/applications/$id/health'
     | '/_authenticated/applications/$id/history'
     | '/_authenticated/applications/$id/monitoring'
+    | '/_authenticated/repositories/$id/details'
     | '/_authenticated/agents/$id/'
     | '/_authenticated/applications/$id/'
     | '/_authenticated/repositories/$id/'
@@ -866,6 +879,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRepositoriesIdIndexRouteImport
       parentRoute: typeof AuthenticatedRepositoriesIdRoute
     }
+    '/_authenticated/repositories/$id/details': {
+      id: '/_authenticated/repositories/$id/details'
+      path: '/details'
+      fullPath: '/repositories/$id/details'
+      preLoaderRoute: typeof AuthenticatedRepositoriesIdDetailsRouteImport
+      parentRoute: typeof AuthenticatedRepositoriesIdRoute
+    }
     '/_authenticated/agents/$id/settings/': {
       id: '/_authenticated/agents/$id/settings/'
       path: '/settings'
@@ -1066,6 +1086,7 @@ const AuthenticatedApplicationsIdRouteWithChildren =
   )
 
 interface AuthenticatedRepositoriesIdRouteChildren {
+  AuthenticatedRepositoriesIdDetailsRoute: typeof AuthenticatedRepositoriesIdDetailsRoute
   AuthenticatedRepositoriesIdIndexRoute: typeof AuthenticatedRepositoriesIdIndexRoute
   AuthenticatedRepositoriesIdSettingsAuthRoute: typeof AuthenticatedRepositoriesIdSettingsAuthRoute
   AuthenticatedRepositoriesIdSettingsSigningRoute: typeof AuthenticatedRepositoriesIdSettingsSigningRoute
@@ -1075,6 +1096,8 @@ interface AuthenticatedRepositoriesIdRouteChildren {
 
 const AuthenticatedRepositoriesIdRouteChildren: AuthenticatedRepositoriesIdRouteChildren =
   {
+    AuthenticatedRepositoriesIdDetailsRoute:
+      AuthenticatedRepositoriesIdDetailsRoute,
     AuthenticatedRepositoriesIdIndexRoute:
       AuthenticatedRepositoriesIdIndexRoute,
     AuthenticatedRepositoriesIdSettingsAuthRoute:

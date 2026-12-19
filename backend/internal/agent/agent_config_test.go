@@ -165,7 +165,6 @@ func TestDefaultConfig_DeploymentsDirIsAbsolute(t *testing.T) {
 	}
 }
 
-// writeCertPEM writes cert as a PEM file into a temp dir and returns its path.
 func writeCertPEM(t *testing.T, cert *x509.Certificate) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "ca.pem")

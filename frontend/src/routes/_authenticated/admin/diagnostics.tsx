@@ -111,7 +111,6 @@ function AdminDiagnosticsPage() {
 
 	return (
 		<div className="flex flex-col gap-6">
-			{/* Toolbar */}
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex min-h-8 items-center gap-2">
 					{refreshFailed ? (
@@ -212,14 +211,12 @@ function AdminDiagnosticsPage() {
 
 					<QuietConfigNotes data={data} />
 
-					{/* Row 1: Pulse */}
 					<div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
 						<ProcessCard process={data.process} />
 						<QueueCard queue={data.queue} />
 						<ConnectionsCard connections={data.connections} />
 					</div>
 
-					{/* Row 2: Detail */}
 					<div className="grid gap-4 xl:grid-cols-[3fr_2fr]">
 						<DatabaseCard database={data.database} />
 						<div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-1">

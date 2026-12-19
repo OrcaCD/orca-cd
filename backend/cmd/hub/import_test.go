@@ -189,7 +189,6 @@ func TestRunImportCommand_AbsoluteBackupPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to resolve absolute path: %v", err)
 	}
-	// Delete the current database and import from the absolute backup path.
 	if err := os.Remove(filepath.Join("data", "hub.db")); err != nil {
 		t.Fatalf("failed to delete current database: %v", err)
 	}

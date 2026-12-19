@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/empty-state";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { RelativeTime } from "@/components/relative-time";
 import { SearchField } from "@/components/search-field";
+import { SummaryCard } from "@/components/summary-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -36,28 +37,6 @@ export const Route = createFileRoute("/_authenticated/agents/$id/details")({
 		],
 	}),
 });
-
-function SummaryCard({
-	icon,
-	label,
-	children,
-}: {
-	icon: React.ReactNode;
-	label: string;
-	children: React.ReactNode;
-}) {
-	return (
-		<Card className="gap-2 bg-card">
-			<CardHeader>
-				<CardTitle className="flex items-center gap-2 text-sm font-normal text-muted-foreground">
-					{icon}
-					{label}
-				</CardTitle>
-			</CardHeader>
-			<CardContent className="min-w-0">{children}</CardContent>
-		</Card>
-	);
-}
 
 function AgentLogsSection({ agent }: { agent: Agent }) {
 	const { can } = usePermissions();

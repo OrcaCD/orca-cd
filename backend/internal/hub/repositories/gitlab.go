@@ -86,7 +86,6 @@ func parseGitLabRepositoryURL(rawURL string) (parsedGitLabRepositoryURL, error) 
 		return parsedGitLabRepositoryURL{}, errors.New("github.com is not a valid GitLab host")
 	}
 
-	// Allow URLs ending with .git
 	path := strings.TrimPrefix(u.Path, "/")
 	path = strings.TrimSuffix(path, ".git")
 
@@ -96,7 +95,6 @@ func parseGitLabRepositoryURL(rawURL string) (parsedGitLabRepositoryURL, error) 
 		return parsedGitLabRepositoryURL{}, fmt.Errorf("URL must be in the format %s://{host}/{namespace}/{project}", httpsScheme)
 	}
 
-	// Validate each path segment
 	for _, seg := range parts {
 		if !repoRe.MatchString(seg) {
 			return parsedGitLabRepositoryURL{}, fmt.Errorf("invalid path segment %q in URL", seg)

@@ -219,7 +219,6 @@ var GitHubActionsDeployHandler = webhookHandler(huma.Operation{
 	}
 
 	if len(apps) == 0 {
-		// No applications configured for this branch — nothing to do.
 		return githubActionsResult("no applications found for branch", "", nil), nil
 	}
 
