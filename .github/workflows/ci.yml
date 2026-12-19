@@ -2,6 +2,11 @@ name: CI
 
 on:
   push:
+    # GitHub also sends a push when it creates a merge group.
+    branches-ignore:
+      - 'gh-readonly-queue/**'
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -10,7 +15,7 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   # Every commit on main uploads its coverage, so only superseded branch runs are cancelled
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
 
 jobs:
   changes:
@@ -33,13 +38,14 @@ jobs:
         id: filter
         env:
           REF: ${{ github.ref }}
+          BASE: ${{ github.event.merge_group.base_sha || 'origin/main' }}
         run: |
           if [[ "$REF" == "refs/heads/main" ]]; then
             echo "backend=true" >> "$GITHUB_OUTPUT"
             echo "frontend=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git diff --name-only origin/main...HEAD)
+          changed=$(git diff --name-only "$BASE"...HEAD)
           matches() { grep -qE "$1" <<< "$changed" && echo true || echo false; }
           echo "backend=$(matches '^(backend/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
           echo "frontend=$(matches '^(frontend/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
@@ -178,6 +184,7 @@ jobs:
         run: gotestsum -- -tags=nomsgpack -failfast -race -shuffle=on -coverprofile=coverage.txt -covermode=atomic ./...
 
       - name: Upload coverage
+        if: ${{ github.event_name == 'push' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           use_oidc: true
