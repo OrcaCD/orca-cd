@@ -800,7 +800,7 @@ func TestListApplicationImageUpdatesHandler_DisabledServices(t *testing.T) {
 	app := seedTestApplication(t, repo.Id, agent.Id, "Image Updates Disabled App")
 	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
 		Select("AutoUpdateDisabledServices").
-		Updates(t.Context(), models.Application{AutoUpdateDisabledServices: []string{"db", "cache"}}); err != nil {
+		Updates(t.Context(), models.Application{AutoUpdateDisabledServices: []string{"cache", "db", "queue"}}); err != nil {
 		t.Fatalf("update application: %v", err)
 	}
 
@@ -809,6 +809,7 @@ func TestListApplicationImageUpdatesHandler_DisabledServices(t *testing.T) {
 		{ApplicationId: app.Id, Service: "web", Image: "ghcr.io/org/web:1", Status: models.ImageUpdateAvailable, NewDigest: "sha256:web", CheckedAt: checkedAt},
 		{ApplicationId: app.Id, Service: "db", Image: "postgres:17", Status: models.ImageUpdateAvailable, NewDigest: "sha256:db", NewVersion: "17.2", CheckedAt: checkedAt},
 		{ApplicationId: app.Id, Service: "cache", Image: "redis:7", Status: models.ImageUpdateFailed, Reason: "unauthorized", CheckedAt: checkedAt},
+		{ApplicationId: app.Id, Service: "queue", Image: "rabbitmq:4", Status: models.ImageUpdateWaiting, NewDigest: "sha256:queue", CheckedAt: checkedAt},
 	}
 	if err := gorm.G[models.ApplicationImageUpdate](db.DB).CreateInBatches(t.Context(), &rows, 10); err != nil {
 		t.Fatalf("seed image updates: %v", err)
@@ -828,12 +829,15 @@ func TestListApplicationImageUpdatesHandler_DisabledServices(t *testing.T) {
 		images[image.Service] = image
 	}
 	// A disabled service still shows the version it would update to, a failed
-	// check stays visible.
+	// check and a pull that waits for the release age stay visible.
 	if db := images["db"]; db.Status != string(models.ImageUpdateDisabled) || db.NewVersion != "17.2" || db.NewDigest != "sha256:db" {
 		t.Errorf("unexpected db update %+v", db)
 	}
 	if got := images["cache"].Status; got != string(models.ImageUpdateFailed) {
 		t.Errorf("cache status = %q, want failed", got)
+	}
+	if got := images["queue"].Status; got != string(models.ImageUpdateWaiting) {
+		t.Errorf("queue status = %q, want waiting", got)
 	}
 	if got := images["web"].Status; got != string(models.ImageUpdateAvailable) {
 		t.Errorf("web status = %q, want available", got)

@@ -607,9 +607,14 @@ var ListApplicationImageUpdatesHandler = restapi.Handler(huma.Operation{
 })
 
 // displayedStatus shows the image of a service without automatic updates as
-// disabled, unless its check failed, as its other fields are then outdated.
+// disabled, unless its check failed, as its other fields are then outdated, or
+// a pull that named the service waits for its release age.
 func displayedStatus(row *models.ApplicationImageUpdate, app *models.Application) models.ImageUpdateStatus {
-	if row.Status != models.ImageUpdateFailed && slices.Contains(app.AutoUpdateDisabledServices, row.Service) {
+	switch row.Status {
+	case models.ImageUpdateFailed, models.ImageUpdateWaiting, models.ImageUpdateBlocked:
+		return row.Status
+	}
+	if slices.Contains(app.AutoUpdateDisabledServices, row.Service) {
 		return models.ImageUpdateDisabled
 	}
 	return row.Status
