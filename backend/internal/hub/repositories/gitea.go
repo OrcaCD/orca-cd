@@ -83,7 +83,6 @@ func parseGiteaRepositoryURL(rawURL string) (parsedGiteaRepositoryURL, error) {
 		return parsedGiteaRepositoryURL{}, errors.New("URL must have a valid host")
 	}
 
-	// Allow URLs ending with .git
 	path := strings.TrimPrefix(u.Path, "/")
 	path = strings.TrimSuffix(path, ".git")
 

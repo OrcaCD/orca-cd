@@ -67,7 +67,6 @@ func (l List) Empty() bool {
 	return len(l.addrs) == 0 && len(l.prefixes) == 0
 }
 
-// Contains reports whether ip matches an entry in the list.
 func (l List) Contains(ip string) bool {
 	if l.Empty() {
 		return false

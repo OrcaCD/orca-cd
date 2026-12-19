@@ -1,7 +1,5 @@
 package sse
 
-// SSE are used to push real-time updates to the frontend
-
 import (
 	"slices"
 	"sync"

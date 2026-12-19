@@ -167,7 +167,6 @@ func TestDecrypt_TamperedCiphertext(t *testing.T) {
 		t.Fatalf("Encrypt: %v", err)
 	}
 
-	// Flip the first byte of the ciphertext.
 	tampered := []byte(ciphertext)
 	tampered[0] ^= 0xff
 	if _, err := Decrypt(string(tampered)); err == nil {
@@ -183,7 +182,6 @@ func TestDecrypt_TamperedNonce(t *testing.T) {
 		t.Fatalf("Encrypt: %v", err)
 	}
 
-	// Decode, zero out the nonce bytes, then re-encode.
 	data, err := base64.StdEncoding.DecodeString(ciphertext)
 	if err != nil {
 		t.Fatalf("base64 decode: %v", err)
@@ -208,7 +206,6 @@ func TestDecrypt_InvalidBase64(t *testing.T) {
 func TestDecrypt_TooShort(t *testing.T) {
 	mustInit(t)
 
-	// Encode fewer bytes than NonceSize.
 	short := base64.StdEncoding.EncodeToString(make([]byte, aegis256.NonceSize-1))
 	if _, err := Decrypt(short); err == nil {
 		t.Error("expected error for ciphertext shorter than nonce")

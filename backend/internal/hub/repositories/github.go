@@ -68,7 +68,6 @@ func parseGitHubURL(rawURL string) (owner, repo string, err error) {
 		return "", "", errors.New("URL host must be github.com")
 	}
 
-	// Also allow URLs ending with .git
 	path := strings.TrimPrefix(u.Path, "/")
 	path = strings.TrimSuffix(path, ".git")
 

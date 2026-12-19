@@ -679,7 +679,6 @@ func TestWsHandler_HandlesPong(t *testing.T) {
 	}
 	doHandshake(t, conn, agent.Id, signingPriv)
 
-	// Wait for registration.
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
 		h.mu.RLock()
@@ -728,7 +727,6 @@ func TestWsHandler_HandlesPong(t *testing.T) {
 		t.Fatalf("failed to send pong: %v", err)
 	}
 
-	// Poll until last_seen is updated in DB.
 	var lastSeen *time.Time
 	deadline = time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -861,7 +859,6 @@ func TestWsHandler_AgentMarkedOfflineOnDisconnect(t *testing.T) {
 	}
 	doHandshake(t, conn, agent.Id, signingPriv)
 
-	// Wait for registration then close the connection.
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
 		h.mu.RLock()
@@ -875,7 +872,6 @@ func TestWsHandler_AgentMarkedOfflineOnDisconnect(t *testing.T) {
 
 	conn.Close() //nolint:errcheck,gosec
 
-	// Poll until agent status is Offline.
 	deadline = time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		var dbAgent models.Agent
@@ -1202,7 +1198,6 @@ func TestPerformHandshake_ReadMessageError(t *testing.T) {
 func TestPerformHandshake_UnmarshalError(t *testing.T) {
 	setupHandlerTestEnv(t)
 	log := testLogger()
-	// Send invalid protobuf data
 	conn := &MockConn{
 		messages: [][]byte{{0xFF, 0xFF, 0xFF, 0xFF}},
 	}
@@ -1261,7 +1256,6 @@ func TestPerformHandshake_DerivationError(t *testing.T) {
 
 	keys := newTestAgentKeys(t)
 
-	// Create valid handshake init, but respond with invalid derivation data
 	// Send KeyExchangeResponse with invalid ciphertext (too short, will fail MLKEM decapsulation),
 	// but a correctly computed signature over it so the derivation error (not a
 	// signature error) is what's actually exercised.

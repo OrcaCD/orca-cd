@@ -343,7 +343,6 @@ export function buildDiagnosticsAttentionItems(data: AdminDiagnostics): Diagnost
 		});
 	}
 
-	// Warnings
 	if (data.config.proxyHeaderDetected) {
 		items.push({
 			id: "untrusted-proxy",

@@ -440,23 +440,20 @@ func sendAllAgentSettings(c *gin.Context) {
 }
 
 type imageUpdateResponse struct {
-	Service           string  `json:"service" required:"true"`
-	Image             string  `json:"image" required:"true"`
-	Status            string  `json:"status" required:"true"`
-	CurrentDigest     string  `json:"currentDigest" required:"true"`
-	CurrentVersion    string  `json:"currentVersion" required:"true"`
-	NewDigest         string  `json:"newDigest" required:"true"`
-	NewVersion        string  `json:"newVersion" required:"true"`
-	PushedAt          *string `json:"pushedAt" required:"true" nullable:"true" format:"date-time"`
-	FirstSeen         bool    `json:"firstSeen" required:"true"`
-	EligibleAt        *string `json:"eligibleAt" required:"true" nullable:"true" format:"date-time" doc:"When the new image is old enough to update to"`
-	MinimumAgeSeconds int64   `json:"minimumAgeSeconds" required:"true"`
-	// AgeSource says where the minimum age comes from: label, service,
-	// application or global.
-	AgeSource string `json:"ageSource" required:"true" enum:"service,application,global" doc:"Where the minimum age comes from"`
-	// MinimumAgeEnforced means the global minimum raised the age of its source.
-	MinimumAgeEnforced bool   `json:"minimumAgeEnforced" required:"true" doc:"The global minimum release age raised the age of its source"`
-	Reason             string `json:"reason" required:"true"`
+	Service            string  `json:"service" required:"true"`
+	Image              string  `json:"image" required:"true"`
+	Status             string  `json:"status" required:"true"`
+	CurrentDigest      string  `json:"currentDigest" required:"true"`
+	CurrentVersion     string  `json:"currentVersion" required:"true"`
+	NewDigest          string  `json:"newDigest" required:"true"`
+	NewVersion         string  `json:"newVersion" required:"true"`
+	PushedAt           *string `json:"pushedAt" required:"true" nullable:"true" format:"date-time"`
+	FirstSeen          bool    `json:"firstSeen" required:"true"`
+	EligibleAt         *string `json:"eligibleAt" required:"true" nullable:"true" format:"date-time" doc:"When the new image is old enough to update to"`
+	MinimumAgeSeconds  int64   `json:"minimumAgeSeconds" required:"true"`
+	AgeSource          string  `json:"ageSource" required:"true" enum:"service,application,global" doc:"Where the minimum age comes from"`
+	MinimumAgeEnforced bool    `json:"minimumAgeEnforced" required:"true" doc:"The global minimum release age raised the age of its source"`
+	Reason             string  `json:"reason" required:"true"`
 }
 
 type imageUpdatesResponse struct {

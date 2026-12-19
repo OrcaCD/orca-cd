@@ -62,7 +62,6 @@ func Record(ctx context.Context, change models.ApplicationHealthChange) (bool, e
 	return true, nil
 }
 
-// Latest returns the most recent health change of an application.
 func Latest(ctx context.Context, applicationID string) (models.ApplicationHealthChange, error) {
 	return gorm.G[models.ApplicationHealthChange](db.DB).
 		Where("application_id = ?", applicationID).

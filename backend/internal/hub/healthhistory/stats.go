@@ -31,7 +31,6 @@ var ranges = map[Range]rangeConfig{
 	Range30d: {duration: 30 * 24 * time.Hour, bucket: 12 * time.Hour},
 }
 
-// ParseRange validates a statistics range.
 func ParseRange(value string) (Range, bool) {
 	r := Range(value)
 	_, ok := ranges[r]

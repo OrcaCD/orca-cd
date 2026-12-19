@@ -49,7 +49,6 @@ func (e *EncryptedString) Scan(value any) error {
 	return nil
 }
 
-// String lets you use it as a plain string easily.
 func (e EncryptedString) String() string {
 	return string(e)
 }
