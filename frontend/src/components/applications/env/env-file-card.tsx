@@ -162,7 +162,7 @@ function EnvRowItem({
 								<span className="sr-only">{m.envSecretIsSet()}</span>
 							</>
 						) : (
-							<span className="font-sans italic">{m.envSecretNotSet()}</span>
+							<span className="font-sans">{m.envSecretNotSet()}</span>
 						)}
 					</div>
 				) : (

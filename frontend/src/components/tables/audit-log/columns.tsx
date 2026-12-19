@@ -80,7 +80,7 @@ function AuditActorCell({ log }: { log: AuditLog }) {
 						<span className="text-muted-foreground">—</span>
 					)}
 					{isSelf && (
-						<Badge variant="outline" className="h-5 px-1.5 text-[11px]">
+						<Badge variant="outline" className="px-1.5">
 							{m.you()}
 						</Badge>
 					)}

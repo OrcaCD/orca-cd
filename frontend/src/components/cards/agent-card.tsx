@@ -109,7 +109,7 @@ export function AgentCard({
 				</>
 			}
 		>
-			<div className="mb-1.5 flex items-baseline justify-between text-[0.6875rem] font-medium tracking-wider text-muted-foreground uppercase">
+			<div className="mb-2 flex items-baseline justify-between text-xs text-muted-foreground">
 				<span>{m.navApplications()}</span>
 				{apps ? <span className="tabular-nums">{apps.length}</span> : null}
 			</div>

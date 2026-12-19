@@ -62,7 +62,7 @@ function AuditLogExpandedDetails({ log }: { log: AuditLog }) {
 				<span className="inline-flex items-center gap-1.5">
 					<span>{auditTargetTypeLabel(log.targetType)}</span>
 					{log.targetDeleted && (
-						<Badge variant="outline" className="h-4.5 px-1.5 text-[10px]">
+						<Badge variant="outline" className="px-1.5">
 							{m.auditLogDetailResourceDeleted()}
 						</Badge>
 					)}

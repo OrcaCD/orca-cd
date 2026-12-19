@@ -92,9 +92,7 @@ export function ResourceFlow({ stages }: { stages: [FlowStage, FlowStage, FlowSt
 							index === stages.length - 1 && "text-right",
 						)}
 					>
-						<dt className="font-mono text-[0.625rem] font-medium tracking-[0.12em] text-muted-foreground uppercase">
-							{stage.label}
-						</dt>
+						<dt className="text-xs text-muted-foreground">{stage.label}</dt>
 						<dd
 							className={cn(
 								"mt-0.5 truncate leading-5 font-medium",
@@ -136,7 +134,7 @@ interface ResourceCardProps {
 
 export function ResourceCard({ identity, actions, children, footer }: ResourceCardProps) {
 	return (
-		<Card className="relative isolate h-full min-w-0 gap-0 py-0 shadow-xs transition-shadow duration-200 hover:shadow-[0_12px_32px_-16px_oklch(0.3_0.08_250/35%)] hover:ring-primary/40 focus-within:ring-primary/50">
+		<Card className="relative isolate h-full min-w-0 gap-0 py-0 shadow-xs transition-shadow duration-200 hover:shadow-[0_8px_24px_-12px_rgb(0_0_0/0.12)] hover:ring-foreground/20 focus-within:ring-primary/50">
 			<div className="flex items-center gap-2 px-4 pt-4">
 				{identity}
 				<div className="relative -mr-1 shrink-0">{actions}</div>
