@@ -166,12 +166,12 @@ test("repository card sync and application links stay independent of details", a
 	await page.goto("/repositories");
 	await page.getByRole("button", { name: "Sync", exact: true }).click();
 	await expect(page.getByText("Sync triggered")).toBeVisible();
-	await expect(page.getByRole("dialog", { name: resources.repositories.name })).toHaveCount(0);
+	await expect(page).toHaveURL("/repositories");
 	const appLink = page.getByRole("link", { name: "Storefront" });
 	await expect(appLink).toHaveAttribute("href", "/applications/app");
 	await appLink.click({ trial: true });
 	await page.locator('[data-slot="card"]').click({ position: { x: 8, y: 8 } });
-	await expect(page.getByRole("dialog", { name: resources.repositories.name })).toBeVisible();
+	await expect(page).toHaveURL(`/repositories/${resources.repositories.id}/details`);
 });
 
 test("small screens keep localized column options and actions in reach", async ({ page }) => {
@@ -187,7 +187,7 @@ test("small screens keep localized column options and actions in reach", async (
 	await expect(page.getByRole("columnheader", { name: "Auth-Methode" })).toBeVisible();
 	await actions.click();
 	await page.getByRole("menu").getByText("Details", { exact: true }).click();
-	await expect(page.getByRole("dialog", { name: resources.repositories.name })).toBeVisible();
+	await expect(page).toHaveURL(`/repositories/${resources.repositories.id}/details`);
 });
 
 test("deleting an agent requires confirmation in both layouts", async ({ page }) => {
