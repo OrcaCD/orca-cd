@@ -1,6 +1,9 @@
 package websocket
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 // CapabilityContainerMonitoring is advertised by agents that can list, inspect
 // and stream logs and stats of an application's containers.
@@ -55,11 +58,25 @@ func (h *Hub) HasCapability(agentID, capability string) bool {
 	return ok && c.hasCapability(capability)
 }
 
+// capabilityPollInterval is how often LacksCapability looks for the
+// capabilities of an agent that just connected.
+const capabilityPollInterval = 50 * time.Millisecond
+
 // LacksCapability reports whether the agent is connected without advertising
-// the capability, which it hasn't until its AgentInfo arrived.
+// the capability. An agent that just connected and hasn't sent its AgentInfo
+// yet is waited for, at most until capabilityReportGrace after it connected.
 func (h *Hub) LacksCapability(agentID, capability string) bool {
-	c, ok := h.GetClient(agentID)
-	return ok && !c.hasCapability(capability)
+	for {
+		c, ok := h.GetClient(agentID)
+		if !ok {
+			return false
+		}
+		remaining := capabilityReportGrace - time.Since(c.connectedAt)
+		if c.capabilities.Load() != nil || remaining <= 0 {
+			return !c.hasCapability(capability)
+		}
+		time.Sleep(min(remaining, capabilityPollInterval))
+	}
 }
 
 func (h *Hub) Capabilities(agentID string) []string {

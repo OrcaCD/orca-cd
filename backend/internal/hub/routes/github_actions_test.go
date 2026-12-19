@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1180,5 +1181,35 @@ func TestGitHubActionsDeployHandler_ServicesNeedSelectiveImageUpdates(t *testing
 	GitHubActionsDeployHandler(c)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "application backend: upgrade the agent") {
 		t.Fatalf("expected 409 for backend, got %d: %s", w.Code, w.Body.String())
+	}
+
+	// A rolled back application skips the pull, so its agent doesn't matter.
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", backend.Id).
+		Update(t.Context(), "rolled_back_at", time.Now()); err != nil {
+		t.Fatalf("roll back application: %v", err)
+	}
+	c, w = makeGHActionsRequest(token, `{"pullImages":true,"services":["api"]}`)
+	GitHubActionsDeployHandler(c)
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 for a rolled back application, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+// A sync deploys the services its commit adds, so naming one isn't an error,
+// although the stored compose files don't have it yet.
+func TestPullServices_AllowsUnknownServicesWithSync(t *testing.T) {
+	setupGHActionsTest(t)
+	repo := seedGHActionsRepo(t)
+	app := seedGHActionsAppWithCompose(t, repo.Id, "frontend", "services:\n  web:\n    image: nginx\n")
+
+	if _, err := pullServices(t.Context(), []models.Application{app}, []string{"web", "worker"}, false); err == nil {
+		t.Fatal("expected unknown services to be rejected without a sync")
+	}
+	services, err := pullServices(t.Context(), []models.Application{app}, []string{"web", "worker"}, true)
+	if err != nil {
+		t.Fatalf("pullServices: %v", err)
+	}
+	if got := services[app.Id]; !slices.Equal(got, []string{"web"}) {
+		t.Errorf("services = %v, want [web]", got)
 	}
 }

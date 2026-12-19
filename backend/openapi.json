@@ -2731,7 +2731,7 @@
             "type": "boolean"
           },
           "services": {
-            "description": "Limits pullImages to these compose services, which are updated even when their automatic image updates are off. Every name must be a service of one of the applications (422). Applications without any of them skip the pull.",
+            "description": "Limits pullImages to these compose services, which are updated even when their automatic image updates are off. Every name must be a service of one of the applications (422), unless syncRepo is set, which deploys services the commit adds. Applications without any of them skip the pull.",
             "items": {
               "type": "string"
             },

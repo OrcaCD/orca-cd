@@ -64,7 +64,7 @@ func getGitHubActionsProvider(ctx context.Context) (*gooidc.Provider, error) {
 type githubActionsRequest struct {
 	SyncRepo      bool     `json:"syncRepo" doc:"Sync the applications to the commit of the workflow run"`
 	PullImages    bool     `json:"pullImages" doc:"Pull the images of the applications and redeploy the services whose images changed"`
-	Services      []string `json:"services,omitempty" maxItems:"100" doc:"Limits pullImages to these compose services, which are updated even when their automatic image updates are off. Every name must be a service of one of the applications (422). Applications without any of them skip the pull."`
+	Services      []string `json:"services,omitempty" maxItems:"100" doc:"Limits pullImages to these compose services, which are updated even when their automatic image updates are off. Every name must be a service of one of the applications (422), unless syncRepo is set, which deploys services the commit adds. Applications without any of them skip the pull."`
 	WaitForResult bool     `json:"waitForResult" doc:"The workflow waits for the result with the trigger status route, which then also reports applications whose agent isn't connected instead of answering 409"`
 }
 
@@ -73,7 +73,9 @@ const maxGitHubActionsServices = 100
 // pullServices returns the requested services of every application that has
 // at least one of them. It answers 400 for an invalid list and 422 for names
 // that are no service of any application, instead of pulling every service.
-func pullServices(ctx context.Context, apps []models.Application, requested []string) (map[string][]string, error) {
+// With allowUnknown, such names are left out: the sync deploys the services
+// its commit adds, which the stored compose files don't have yet.
+func pullServices(ctx context.Context, apps []models.Application, requested []string, allowUnknown bool) (map[string][]string, error) {
 	if len(requested) > maxGitHubActionsServices {
 		return nil, huma.Error400BadRequest(fmt.Sprintf("at most %d services can be named", maxGitHubActionsServices))
 	}
@@ -110,7 +112,7 @@ func pullServices(ctx context.Context, apps []models.Application, requested []st
 		}
 		unknown = slices.DeleteFunc(unknown, func(service string) bool { return slices.Contains(names, service) })
 	}
-	if len(unknown) > 0 {
+	if len(unknown) > 0 && !allowUnknown {
 		slices.Sort(unknown)
 		return nil, huma.Error422UnprocessableEntity("unknown compose services: " + strings.Join(slices.Compact(unknown), ", "))
 	}
@@ -298,14 +300,15 @@ var GitHubActionsDeployHandler = webhookHandler(huma.Operation{
 	}
 	var servicesByApp map[string][]string
 	if len(req.Services) > 0 {
-		if servicesByApp, err = pullServices(ctx, apps, req.Services); err != nil {
+		if servicesByApp, err = pullServices(ctx, apps, req.Services, req.SyncRepo); err != nil {
 			return nil, err
 		}
 	}
 	if req.PullImages {
 		for i := range apps {
 			services, named := servicesByApp[apps[i].Id]
-			if servicesByApp != nil && !named {
+			// Rolled back applications skip the pull.
+			if (servicesByApp != nil && !named) || apps[i].RolledBackAt != nil {
 				continue
 			}
 			if err := hubApplications.CheckImagePull(&apps[i], services); err != nil {
