@@ -1,13 +1,9 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, RefreshCw, Settings } from "lucide-react";
-import { RepositoryStatusBadge } from "@/components/badges/repository-status-badge";
 import { getSyncTypeLabel } from "@/components/badges/repository-sync-type-badge";
-import { RelativeTime } from "@/components/relative-time";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
-import { useFetch } from "@/lib/api";
-import type { ApplicationListItem } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { useCanOnApplicationsOf, usePermissions } from "@/lib/permissions";
 import {
@@ -18,7 +14,7 @@ import {
 	type Repository,
 } from "@/lib/repositories";
 import { cn, formatInterval } from "@/lib/utils";
-import { DeleteResourceItem, DetailRow, ResourceIdentity, ResourceMenu } from "./resource";
+import { DeleteResourceItem, ResourceIdentity, ResourceMenu } from "./resource";
 
 export function getTriggerLabel(repository: Repository): string {
 	if (repository.syncType === "polling" && repository.pollingIntervalSeconds) {
@@ -27,48 +23,7 @@ export function getTriggerLabel(repository: Repository): string {
 	return getSyncTypeLabel(repository.syncType);
 }
 
-function RepositoryDetails({ repository }: { repository: Repository }) {
-	const { data } = useFetch<ApplicationListItem[]>("/applications");
-	const apps = data?.filter((app) => app.repositoryId === repository.id);
-	return (
-		<>
-			<dl className="divide-y border-y">
-				<DetailRow label={m.columnStatus()}>
-					<RepositoryStatusBadge status={repository.syncStatus} />
-				</DetailRow>
-				<DetailRow label={m.columnSyncType()}>{getTriggerLabel(repository)}</DetailRow>
-				<DetailRow label={m.columnLastSync()}>
-					<RelativeTime value={repository.lastSyncedAt} />
-				</DetailRow>
-				<DetailRow label={m.columnAuthMethod()}>{repository.authMethod}</DetailRow>
-				<DetailRow label={m.columnCreatedAt()}>
-					<RelativeTime value={repository.createdAt} />
-				</DetailRow>
-				<DetailRow label={m.navApplications()}>{repository.appCount}</DetailRow>
-			</dl>
-			{repository.syncStatus === "failed" && repository.lastSyncError && (
-				<p className="text-sm wrap-anywhere text-destructive">{repository.lastSyncError}</p>
-			)}
-			{apps && apps.length > 0 && (
-				<ul className="space-y-2">
-					{apps.map((app) => (
-						<li key={app.id}>
-							<Link
-								className="text-primary hover:underline wrap-anywhere"
-								to="/applications/$id"
-								params={{ id: app.id }}
-							>
-								{app.name}
-							</Link>
-						</li>
-					))}
-				</ul>
-			)}
-		</>
-	);
-}
-
-function RepositoryUrl({ url }: { url: string }) {
+export function RepositoryUrl({ url }: { url: string }) {
 	return (
 		<a
 			href={url}
@@ -83,13 +38,6 @@ function RepositoryUrl({ url }: { url: string }) {
 	);
 }
 
-function repositoryDetails(repository: Repository) {
-	return {
-		description: <RepositoryUrl url={repository.url} />,
-		content: <RepositoryDetails repository={repository} />,
-	};
-}
-
 export function RepositoryIdentity({
 	repository,
 	card = false,
@@ -101,7 +49,7 @@ export function RepositoryIdentity({
 		<ResourceIdentity
 			name={repository.name}
 			card={card}
-			details={repositoryDetails(repository)}
+			details={{ to: "/repositories/$id", id: repository.id }}
 			icon={
 				<img
 					src={getGitProviderIconPath(repository.provider)}
@@ -173,7 +121,7 @@ export function RepositoryActions({
 }) {
 	const { canSync, pending, sync, canDelete, handleDelete } = actions;
 	return (
-		<ResourceMenu name={repository.name} details={repositoryDetails(repository)}>
+		<ResourceMenu name={repository.name} details={{ to: "/repositories/$id", id: repository.id }}>
 			{canSync && (
 				<DropdownMenuItem onClick={sync} disabled={pending}>
 					<RefreshCw />
