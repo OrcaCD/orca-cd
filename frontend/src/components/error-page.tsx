@@ -24,6 +24,10 @@ export function ErrorPage({ icon, code, title, description, details, onRetry }: 
 
 	return (
 		<div className="relative flex min-h-svh flex-col items-center justify-center overflow-hidden px-6 py-16 text-center">
+			<div
+				aria-hidden
+				className="pointer-events-none absolute inset-0 hidden dark:block bg-[radial-gradient(ellipse_at_center,var(--color-primary)_0%,transparent_60%)] opacity-10"
+			/>
 			<div className="relative flex w-full max-w-md flex-col items-center gap-6">
 				<div className="text-foreground [&_svg]:size-14 [&_svg]:stroke-[1.5]">{icon}</div>
 				<div className="flex flex-col gap-2">
