@@ -1,7 +1,12 @@
 name: CI
 
 on:
+  pull_request:
   push:
+    branches:
+      - main
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -9,8 +14,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Every commit on main uploads its coverage, so only superseded branch runs are cancelled
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -23,23 +27,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         name: Checkout code
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
-      # Branches are compared with where they left main instead of their previous commit, so a
-      # later commit cannot skip a job an earlier commit broke. main runs everything to keep
-      # coverage and caches complete.
+      # A PR's first parent is its base. A merge group can span several queued PRs.
       - name: Detect changes
         id: filter
         env:
           REF: ${{ github.ref }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha }}
         run: |
+          # Every commit on main needs a coverage report and refreshes the build caches.
           if [[ "$REF" == "refs/heads/main" ]]; then
             echo "backend=true" >> "$GITHUB_OUTPUT"
             echo "frontend=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git diff --name-only origin/main...HEAD)
+          changed=$(git diff --name-only "$BASE" HEAD)
           matches() { grep -qE "$1" <<< "$changed" && echo true || echo false; }
           echo "backend=$(matches '^(backend/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
           echo "frontend=$(matches '^(frontend/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
@@ -178,6 +182,7 @@ jobs:
         run: gotestsum -- -tags=nomsgpack,integration -failfast -race -shuffle=on -coverprofile=coverage.txt -covermode=atomic ./...
 
       - name: Upload coverage
+        if: ${{ github.event_name != 'merge_group' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           use_oidc: true
