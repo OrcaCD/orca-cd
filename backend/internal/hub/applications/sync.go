@@ -34,6 +34,9 @@ type SyncOrigin struct {
 	// WebhookImages limit an image pull to these images, e.g. the ones an
 	// image pull webhook announced.
 	WebhookImages []string
+	// Services limit an image pull to these compose services, which it also
+	// updates when their automatic updates are off.
+	Services []string
 }
 
 type syncJob struct {
@@ -422,6 +425,12 @@ func recordSyncFailure(ctx context.Context, application *models.Application, ori
 	if _, err := applicationevents.RecordCompleted(eventCtx, params, models.ApplicationEventFailed, &errorMessage); err != nil {
 		log.Error().Err(err).Str("applicationId", application.Id).Msg("failed to record sync failure event")
 	}
+}
+
+// RecordTriggerSkip records that a GitHub Actions trigger skipped an operation
+// of the application, so its result doesn't wait for it.
+func RecordTriggerSkip(ctx context.Context, triggerID *string, applicationID string, operation models.ApplicationEventType, reason string) {
+	recordTriggerSkip(ctx, triggerID, applicationID, operation, reason, &Log)
 }
 
 func recordTriggerSkip(ctx context.Context, triggerID *string, applicationID string, operation models.ApplicationEventType, reason string, log *zerolog.Logger) {

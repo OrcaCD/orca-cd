@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/githubactions"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/repositories"
+	"github.com/OrcaCD/orca-cd/internal/hub/websocket"
 	gooidc "github.com/coreos/go-oidc/v3/oidc"
 	"github.com/gin-gonic/gin"
 	jose "github.com/go-jose/go-jose/v4"
@@ -1063,5 +1065,151 @@ func TestGitHubActionsImagePullDispatchFailure(t *testing.T) {
 				t.Errorf("expected a failed image update event with an error, got %+v", app)
 			}
 		})
+	}
+}
+
+func seedGHActionsAppWithCompose(t *testing.T, repoID, name, compose string) models.Application {
+	t.Helper()
+	agent := models.Agent{Name: crypto.EncryptedString("agent-" + name)}
+	if err := db.DB.Select("*").Create(&agent).Error; err != nil {
+		t.Fatalf("seed agent: %v", err)
+	}
+	app := models.Application{
+		Name:         crypto.EncryptedString(name),
+		RepositoryId: repoID,
+		AgentId:      agent.Id,
+		SyncStatus:   models.UnknownSync,
+		HealthStatus: models.UnknownHealth,
+		Branch:       "main",
+		Path:         name + "/docker-compose.yml",
+		ComposeFile:  crypto.EncryptedString(compose),
+	}
+	if err := db.DB.Select("*").Create(&app).Error; err != nil {
+		t.Fatalf("seed application: %v", err)
+	}
+	return app
+}
+
+func TestGitHubActionsDeployHandler_Services(t *testing.T) {
+	for _, tc := range []struct {
+		name, request, wantError string
+		wantCode                 int
+	}{
+		{"without pullImages", `{"syncRepo":true,"services":["web"]}`, "services can only be named with pullImages", http.StatusBadRequest},
+		{"empty name", `{"pullImages":true,"services":[""]}`, "invalid service name", http.StatusBadRequest},
+		{"unknown names", `{"pullImages":true,"services":["web","db","cache","db"]}`, "unknown compose services: cache, db", http.StatusUnprocessableEntity},
+		{"too many names", `{"pullImages":true,"services":[` + strings.Repeat(`"web",`, 100) + `"web"]}`, "at most 100 services", http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := setupGHActionsTest(t)
+			repo := seedGHActionsRepo(t)
+			seedGHActionsAppWithCompose(t, repo.Id, "frontend", "services:\n  web:\n    image: nginx\n")
+			token := srv.makeToken(t, githubActionsClaims{
+				Repository: "owner/testrepo", RunId: "123456",
+				Ref: "refs/heads/main", RefType: "branch", EventName: "push", Sha: "abc123",
+			})
+			c, w := makeGHActionsRequest(token, tc.request)
+			GitHubActionsDeployHandler(c)
+			if w.Code != tc.wantCode || !strings.Contains(w.Body.String(), tc.wantError) {
+				t.Errorf("expected %d with %q, got %d: %s", tc.wantCode, tc.wantError, w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+// Applications without any of the named services skip the pull, so the result
+// of a waiting workflow doesn't wait for them.
+func TestGitHubActionsDeployHandler_ServicesSkipOtherApplications(t *testing.T) {
+	srv := setupGHActionsTest(t)
+	repo := seedGHActionsRepo(t)
+	frontend := seedGHActionsAppWithCompose(t, repo.Id, "frontend", "services:\n  web:\n    image: nginx\n")
+	backend := seedGHActionsAppWithCompose(t, repo.Id, "backend", "services:\n  api:\n    image: api\n  db:\n    image: postgres\n")
+	invalid := seedGHActionsAppWithCompose(t, repo.Id, "invalid", "services: [api")
+	token := srv.makeToken(t, githubActionsClaims{
+		Repository: "owner/testrepo", RunId: "123456",
+		Ref: "refs/heads/main", RefType: "branch", EventName: "push", Sha: "abc123",
+	})
+
+	c, w := makeGHActionsRequest(token, `{"pullImages":true,"services":["api"],"waitForResult":true}`)
+	GitHubActionsDeployHandler(c)
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("expected 202, got %d: %s", w.Code, w.Body.String())
+	}
+	var trigger testGitHubActionsTriggerResponse
+	if err := json.NewDecoder(w.Body).Decode(&trigger); err != nil {
+		t.Fatalf("decode trigger response: %v", err)
+	}
+	result, err := githubactions.GetResult(t.Context(), trigger.TriggerID, "owner/testrepo", "123456")
+	if err != nil {
+		t.Fatalf("get result: %v", err)
+	}
+	statuses := map[string]string{}
+	for _, app := range result.Applications {
+		statuses[app.Id] = app.Status
+	}
+	// The hub has no agent connection in the test, so the pull of backend fails.
+	if statuses[frontend.Id] != "skipped" || statuses[invalid.Id] != "skipped" || statuses[backend.Id] != "failed" {
+		t.Errorf("statuses = %v, want frontend and invalid skipped and backend failed", statuses)
+	}
+}
+
+// The capability is checked before anything is synced or pulled, and only for
+// the applications that have one of the named services.
+func TestGitHubActionsDeployHandler_ServicesNeedSelectiveImageUpdates(t *testing.T) {
+	srv := setupGHActionsTest(t)
+	repo := seedGHActionsRepo(t)
+	frontend := seedGHActionsAppWithCompose(t, repo.Id, "frontend", "services:\n  web:\n    image: nginx\n")
+	backend := seedGHActionsAppWithCompose(t, repo.Id, "backend", "services:\n  api:\n    image: api\n")
+
+	nop := zerolog.Nop()
+	hub := websocket.NewHub(&nop)
+	websocket.DefaultHub = hub
+	t.Cleanup(func() { websocket.DefaultHub = nil })
+	for _, agentID := range []string{frontend.AgentId, backend.AgentId} {
+		client, err := hub.Register(agentID, nil)
+		if err != nil {
+			t.Fatalf("failed to register agent: %v", err)
+		}
+		client.SetCapabilities([]string{websocket.CapabilityImageCheck})
+	}
+	token := srv.makeToken(t, githubActionsClaims{
+		Repository: "owner/testrepo", RunId: "123456",
+		Ref: "refs/heads/main", RefType: "branch", EventName: "push", Sha: "abc123",
+	})
+
+	c, w := makeGHActionsRequest(token, `{"pullImages":true,"services":["api"]}`)
+	GitHubActionsDeployHandler(c)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "application backend: upgrade the agent") {
+		t.Fatalf("expected 409 for backend, got %d: %s", w.Code, w.Body.String())
+	}
+
+	// A rolled back application skips the pull, so its agent doesn't matter.
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", backend.Id).
+		Update(t.Context(), "rolled_back_at", time.Now()); err != nil {
+		t.Fatalf("roll back application: %v", err)
+	}
+	c, w = makeGHActionsRequest(token, `{"pullImages":true,"services":["api"]}`)
+	GitHubActionsDeployHandler(c)
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 for a rolled back application, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+// A sync deploys the services its commit adds, so naming one isn't an error,
+// although the stored compose files don't have it yet.
+func TestPullServices_AllowsUnknownServicesWithSync(t *testing.T) {
+	setupGHActionsTest(t)
+	repo := seedGHActionsRepo(t)
+	app := seedGHActionsAppWithCompose(t, repo.Id, "frontend", "services:\n  web:\n    image: nginx\n")
+
+	if _, err := pullServices(t.Context(), []models.Application{app}, []string{"web", "worker"}, false); err == nil {
+		t.Fatal("expected unknown services to be rejected without a sync")
+	}
+	services, err := pullServices(t.Context(), []models.Application{app}, []string{"web", "worker"}, true)
+	if err != nil {
+		t.Fatalf("pullServices: %v", err)
+	}
+	if got := services[app.Id]; !slices.Equal(got, []string{"web"}) {
+		t.Errorf("services = %v, want [web]", got)
 	}
 }

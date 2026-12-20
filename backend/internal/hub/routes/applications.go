@@ -713,8 +713,9 @@ var PullApplicationImagesHandler = restapi.Handler(huma.Operation{
 	Path:          "/applications/{id}/pull-images",
 	DefaultStatus: http.StatusAccepted,
 	Summary:       "Pull the images of an application",
-	Description: "Asks the agent to pull newer images and redeploy the application when any image changed. " +
-		"Not possible while the application is rolled back. " +
+	Description: "Asks the agent to pull newer images and redeploy the services whose images changed. " +
+		"Services without automatic image updates are left as they are. " +
+		"Not possible while the application is rolled back, or when its agent must be upgraded to leave services without automatic image updates as they are (409). " +
 		requires(models.ResourceApplication, models.ActionPullImages),
 	Tags:     []string{tagApplications},
 	Security: restapi.Authenticated,
@@ -730,6 +731,10 @@ var PullApplicationImagesHandler = restapi.Handler(huma.Operation{
 
 	if application.RolledBackAt != nil {
 		return nil, huma.Error409Conflict("application is rolled back; deploy it again before pulling images")
+	}
+
+	if err := hubApplications.CheckImagePull(&application, nil); err != nil {
+		return nil, huma.Error409Conflict(err.Error())
 	}
 
 	actorUserID, actorName := eventActor(restapi.GinContext(ctx))
