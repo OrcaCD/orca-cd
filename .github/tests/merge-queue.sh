@@ -5,7 +5,8 @@ cd "$(dirname "$0")/../workflows"
 for workflow in ci.yml codeql.yml e2e-tests.yml; do
   yq -e '.on.merge_group.types[] | select(. == "checks_requested")' "$workflow" >/dev/null
 done
-yq -e '.on.push.branches-ignore[] | select(. == "gh-readonly-queue/**")' ci.yml >/dev/null
+yq -e '(.on | has("pull_request")) and (.on.pull_request == null)' ci.yml >/dev/null
+[[ $(yq '.on.push.branches[]' ci.yml) == main ]]
 
 filter='.jobs.changes.steps[] | select(.id == "filter") | .run'
 ci=$(yq -e "$filter" ci.yml)
@@ -34,7 +35,12 @@ bash -e -c "$ci"
 bash -e -c "$e2e"
 diff -u <(printf '%s\n' backend=true frontend=false e2e=true) "$GITHUB_OUTPUT"
 
+BASE=HEAD^1 REF=refs/pull/2/merge GITHUB_OUTPUT=/dev/stdout bash -e -c "$ci" |
+  diff -u <(printf '%s\n' backend=false frontend=false) -
 BASE=HEAD^1 GITHUB_OUTPUT=/dev/stdout bash -e -c "$e2e" | grep -qx 'e2e=false'
+REF=refs/heads/main GITHUB_OUTPUT=/dev/stdout bash -e -c "$ci" |
+  diff -u <(printf '%s\n' backend=true frontend=true) -
+
 E2E=false RESULT=skipped bash -e -c "$gate"
 E2E=true RESULT=success bash -e -c "$gate"
 for filter_result in true ''; do
