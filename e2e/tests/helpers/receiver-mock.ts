@@ -1,33 +1,18 @@
+import type { RecordedRequest } from "../../mock/receiver/store.ts";
+import { mockControl } from "./mock-control.ts";
 import { expect } from "@playwright/test";
 import { RECEIVER_MOCK_API_PORT, RECEIVER_MOCK_CONTROL_URL } from "../const.ts";
 
-export const RECEIVER_MOCK_HOST_URL = `http://host.docker.internal:${RECEIVER_MOCK_API_PORT}`;
-
-export interface ReceivedRequest {
-	method: string;
-	path: string;
-	headers: Record<string, string>;
-	body: string;
-}
+const RECEIVER_MOCK_HOST_URL = `http://host.docker.internal:${RECEIVER_MOCK_API_PORT}`;
 
 export function hookUrl(name: string) {
 	return `${RECEIVER_MOCK_HOST_URL}/hooks/${name}`;
 }
 
-async function control(path: string, method: string, body?: unknown) {
-	const response = await fetch(`${RECEIVER_MOCK_CONTROL_URL}/__control/hooks/${path}`, {
-		method,
-		headers: { "Content-Type": "application/json" },
-		body: body === undefined ? undefined : JSON.stringify(body),
-	});
-	if (!response.ok) {
-		throw new Error(`Receiver mock ${method} ${path} failed: ${response.status}`);
-	}
-	return response;
-}
+const control = mockControl("Receiver", `${RECEIVER_MOCK_CONTROL_URL}/__control/hooks`);
 
 export async function receivedRequests(name: string) {
-	return (await (await control(name, "GET")).json()) as ReceivedRequest[];
+	return (await (await control(name, "GET")).json()) as RecordedRequest[];
 }
 
 export async function receivedMessages(name: string) {
