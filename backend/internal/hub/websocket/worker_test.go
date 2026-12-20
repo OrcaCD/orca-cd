@@ -57,3 +57,14 @@ func TestWorker_Start_BroadcastsPing(t *testing.T) {
 		t.Fatal("timed out waiting for broadcast message")
 	}
 }
+
+func TestWorker_Stop_IsIdempotentAndHaltsViaHubShutdown(t *testing.T) {
+	log := zerolog.New(os.Stderr).Level(zerolog.Disabled)
+	h := NewHub(&log)
+	w := NewWorker(h, &log)
+	w.Start()
+	h.SetWorker(w)
+
+	h.Shutdown()
+	w.Stop()
+}

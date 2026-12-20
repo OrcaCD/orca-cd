@@ -59,6 +59,12 @@ proto:
 test:
    gotestsum -- -tags=nomsgpack -race -failfast ./...
 
+# Run all tests including integration tests with race detection
+[group('test')]
+[env("CGO_ENABLED", "1")]
+test-integration:
+    gotestsum -- -tags=nomsgpack,integration -race -failfast ./...
+
 # Run all tests with race detection and coverage report
 [group('test')]
 [env("CGO_ENABLED", "1")]

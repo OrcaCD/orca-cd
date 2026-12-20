@@ -237,7 +237,9 @@ func StartVacuumScheduler() (stop func()) {
 	vacuumTracker.mu.Unlock()
 
 	done := make(chan struct{})
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		ticker := time.NewTicker(vacuumInterval)
 		defer ticker.Stop()
 		for {
@@ -252,7 +254,10 @@ func StartVacuumScheduler() (stop func()) {
 		}
 	}()
 	var once sync.Once
-	return func() { once.Do(func() { close(done) }) }
+	return func() {
+		once.Do(func() { close(done) })
+		<-stopped
+	}
 }
 
 func IncrementalVacuum() error {

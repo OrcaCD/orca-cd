@@ -34,7 +34,9 @@ func (s *stubMessageSender) received() []*messages.ClientMessage {
 func newTestPoller(t *testing.T, sender MessageSender) *ImagePoller {
 	t.Helper()
 	c := newTestClient(t)
-	return NewImagePoller(c, sender, zerolog.Nop(), 0)
+	p := NewImagePoller(c, sender, zerolog.Nop(), 0)
+	t.Cleanup(p.StopAll)
+	return p
 }
 
 func applyOne(p *ImagePoller, appID, appName string, settings PollSettings) {
@@ -639,7 +641,6 @@ func TestImagePoller_TriggerNow_SerializesSameApplication(t *testing.T) {
 			close(release)
 		})
 	}
-	t.Cleanup(releaseAll)
 
 	checkAndPullImages = func(_ context.Context, _ *Client, _, _ string, _ bool, _ ReleaseAgePolicy) (bool, []*messages.ImageUpdate, error) {
 		started <- struct{}{}
@@ -648,6 +649,8 @@ func TestImagePoller_TriggerNow_SerializesSameApplication(t *testing.T) {
 	}
 
 	p := newTestPoller(t, noopSender{})
+	// Registered after newTestPoller so LIFO cleanup unblocks in-flight runs before StopAll waits.
+	t.Cleanup(releaseAll)
 	p.TriggerNow("app-1", "billing", "req-1", false, ReleaseAgePolicy{})
 
 	select {
@@ -753,5 +756,54 @@ func TestImagePoller_RunOnce_ReportsHeldBackImagesWhenTheyChange(t *testing.T) {
 		if !result.Success || len(result.HeldBackImages) != 1 || result.HeldBackImages[0].Reason != wantReason {
 			t.Errorf("result %d: unexpected %v", i, result)
 		}
+	}
+}
+
+func TestImagePoller_StopAll_CancelsInFlightRuns(t *testing.T) {
+	origCheckAndPull, origCheck := checkAndPullImages, checkImages
+	t.Cleanup(func() {
+		checkAndPullImages = origCheckAndPull
+		checkImages = origCheck
+	})
+
+	pullStarted := make(chan struct{}, 1)
+	checkStarted := make(chan struct{}, 1)
+	checkAndPullImages = func(ctx context.Context, _ *Client, _, _ string, _ bool, _ ReleaseAgePolicy) (bool, []*messages.ImageUpdate, error) {
+		pullStarted <- struct{}{}
+		<-ctx.Done()
+		return false, nil, ctx.Err()
+	}
+	checkImages = func(ctx context.Context, _ *Client, _, _ string, _ ReleaseAgePolicy) ([]*messages.ImageUpdate, error) {
+		checkStarted <- struct{}{}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+
+	sender := &stubMessageSender{}
+	p := newTestPoller(t, sender)
+	p.TriggerNow("app-1", "billing", "req-1", false, ReleaseAgePolicy{})
+	p.CheckNow("app-2", "web", ReleaseAgePolicy{})
+
+	for _, ch := range []chan struct{}{pullStarted, checkStarted} {
+		select {
+		case <-ch:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for in-flight image run to start")
+		}
+	}
+
+	stopped := make(chan struct{})
+	go func() {
+		p.StopAll()
+		close(stopped)
+	}()
+
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("StopAll blocked waiting for in-flight runs instead of cancelling them")
+	}
+	if msgs := sender.received(); len(msgs) != 0 {
+		t.Errorf("expected no reports after shutdown cancellation, got %d", len(msgs))
 	}
 }

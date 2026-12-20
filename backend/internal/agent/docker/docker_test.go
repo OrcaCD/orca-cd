@@ -458,6 +458,7 @@ func TestNew_DaemonUnreachable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+	t.Cleanup(c.Close)
 	if c.Ready() {
 		t.Error("expected Ready() == false with unreachable Docker host")
 	}
@@ -523,6 +524,7 @@ func TestPingDaemon_Unreachable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+	t.Cleanup(c.Close)
 	if c.pingDaemon() {
 		t.Error("expected pingDaemon() == false with unreachable Docker host")
 	}

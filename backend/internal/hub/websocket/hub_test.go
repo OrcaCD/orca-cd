@@ -370,10 +370,14 @@ func TestHub_ConcurrentAccess(t *testing.T) {
 		},
 	}
 
-	for i := range 20 {
+	conns := make([]*websocket.Conn, 20)
+	for i := range conns {
+		conns[i] = newTestWSConn(t)
+		defer conns[i].Close() //nolint:errcheck
+	}
+
+	for i, conn := range conns {
 		wg.Go(func() {
-			conn := newTestWSConn(t)
-			defer conn.Close() //nolint:errcheck
 			id := strings.Repeat("x", i+1)
 			_, _ = h.Register(id, conn)
 			h.Send(id, msg)

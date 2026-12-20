@@ -75,9 +75,7 @@ func specOperations(spec *huma.OpenAPI) []string {
 // handlers.go and the operations name the paths separately.
 func TestRegisterRoutes_OpenAPIMatchesTheRoutes(t *testing.T) {
 	router := gin.New()
-	if err := RegisterRoutes(router, Config{AppURL: "http://localhost:8080", DisableUI: true}); err != nil {
-		t.Fatalf("failed to register routes: %v", err)
-	}
+	registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true})
 
 	var routes []string
 	for _, route := range router.Routes() {
@@ -187,9 +185,7 @@ var specPathParam = regexp.MustCompile(`\{\w+\}`)
 func TestRegisterRoutes_SecurityMatchesTheMiddleware(t *testing.T) {
 	token, noScopes := setupSpecTestDB(t)
 	router := gin.New()
-	if err := RegisterRoutes(router, Config{AppURL: "http://localhost:8080", DisableUI: true}); err != nil {
-		t.Fatalf("failed to register routes: %v", err)
-	}
+	registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true})
 	serve := func(op *huma.Operation, authorization string) (int, string) {
 		path := "/api/v1" + specPathParam.ReplaceAllString(op.Path, "00000000-0000-0000-0000-000000000000")
 		req := httptest.NewRequest(op.Method, path, nil)

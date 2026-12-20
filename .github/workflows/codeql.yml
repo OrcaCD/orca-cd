@@ -5,6 +5,8 @@ on:
     branches:
       - main
   pull_request:
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: '42 4 * * 3' # Every Wednesday at 4:42am
 

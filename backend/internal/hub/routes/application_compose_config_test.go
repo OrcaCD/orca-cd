@@ -105,7 +105,11 @@ func TestCreateApplicationHandler_InvalidComposeConfig(t *testing.T) {
 	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), `x-orcacd: unknown key \"sync\"`) {
 		t.Fatalf("expected 422 naming the unknown key, got %d: %s", w.Code, w.Body.String())
 	}
-	if count, _ := gorm.G[models.Application](db.DB).Count(t.Context(), "*"); count != 0 {
+	count, err := gorm.G[models.Application](db.DB).Count(t.Context(), "*")
+	if err != nil {
+		t.Fatalf("count applications: %v", err)
+	}
+	if count != 0 {
 		t.Errorf("expected no application to be created, got %d", count)
 	}
 }
