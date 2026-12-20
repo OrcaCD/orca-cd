@@ -75,6 +75,9 @@ func (q *Queue) Start() {
 	for range q.workers {
 		q.wg.Go(func() {
 			for job := range q.jobs {
+				if q.ctx.Err() != nil {
+					return
+				}
 				q.active.Add(1)
 				ctx, cancel := context.WithTimeout(q.ctx, jobTimeout)
 				processSyncJob(ctx, job, q.log)
@@ -96,9 +99,9 @@ func (q *Queue) Stop() {
 	q.stopOnce.Do(func() {
 		q.mu.Lock()
 		q.stopped = true
+		q.cancel()
 		close(q.jobs)
 		q.mu.Unlock()
-		q.cancel()
 	})
 	q.wg.Wait()
 }

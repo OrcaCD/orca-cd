@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -530,4 +531,48 @@ func TestQueue_Stop_IsIdempotentAndIgnoresLaterEnqueue(t *testing.T) {
 	if stats := q.Stats(); stats.Queued != 0 || stats.Dropped != 0 {
 		t.Errorf("expected stopped queue to ignore enqueues, got %+v", stats)
 	}
+}
+
+func TestQueue_Stop_SkipsQueuedJobs(t *testing.T) {
+	setupTestDB(t)
+	repo := seedRepo(t)
+	agent := seedAgent(t)
+	app1 := seedApp(t, repo.Id, agent.Id, "services:\n  app:\n    image: myimage:1.0\n")
+	app2 := seedApp(t, repo.Id, agent.Id, "services:\n  app:\n    image: myimage:1.0\n")
+	app3 := seedApp(t, repo.Id, agent.Id, "services:\n  app:\n    image: myimage:1.0\n")
+
+	nop := zerolog.Nop()
+	q := NewQueue(&nop)
+	q.workers = 1
+
+	started := make(chan struct{})
+	provider := &blockingProvider{started: started}
+	q.Start()
+
+	q.Enqueue(&repo, provider, []models.Application{app1, app2, app3}, "sha", "", SyncOrigin{Source: models.ApplicationEventSourceManual})
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for first job to start")
+	}
+
+	q.Stop()
+
+	// Only the in-flight job ran; the two jobs still buffered in q.jobs were skipped.
+	if got := q.Stats().Processed; got != 1 {
+		t.Errorf("processed = %d, want 1", got)
+	}
+}
+
+type blockingProvider struct {
+	mockProvider
+	started chan struct{}
+	once    sync.Once
+}
+
+func (b *blockingProvider) GetFileContent(ctx context.Context, _ *models.Repository, _, _ string) (string, error) {
+	b.once.Do(func() { close(b.started) })
+	<-ctx.Done()
+	return "", ctx.Err()
 }
