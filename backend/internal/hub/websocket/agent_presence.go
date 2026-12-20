@@ -117,7 +117,7 @@ func (n *agentPresenceNotifier) Stop() {
 }
 
 func notifyAgentPresence(agentId string, event models.NotificationEvent, log *zerolog.Logger) {
-	go func() {
+	pendingNotifications.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 
@@ -130,5 +130,5 @@ func notifyAgentPresence(agentId string, event models.NotificationEvent, log *ze
 		}
 
 		notifications.SendForAgent(agentId, event, agentPresenceMessage(agent.Name.String(), event), log)
-	}()
+	})
 }

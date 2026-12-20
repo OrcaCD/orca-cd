@@ -152,7 +152,6 @@ func TestHandleDeployResult_NoHealthGateWithoutAutomaticRollback(t *testing.T) {
 	setupDeployTestEnv(t)
 	app := seedDeployApp(t, models.Syncing)
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 	startDeployEvent(t, &app, "ungated")
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{RequestId: "ungated", ApplicationId: app.Id, Success: true}, &nop)
@@ -180,7 +179,6 @@ func TestResolveHealthGates_FailingRollsBackAfterGrace(t *testing.T) {
 	deployedAt := *verifyingDeployment(t, app.Id).DeployedAt
 	at := func(seconds int) time.Time { return deployedAt.Add(time.Duration(seconds) * time.Second) }
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	clients["other-agent"].recordHealthReport(app.Id, models.Unhealthy, at(1))
 	clients["agent-1"].recordHealthReport(app.Id, models.Unhealthy, at(1))
@@ -234,7 +232,6 @@ func TestFailHealthGate_WithoutEarlierDeployment(t *testing.T) {
 	recorder := recordRollbacks(t)
 	deployment := verifyingDeployment(t, app.Id)
 	connectAgents(t, "agent-1")["agent-1"].recordHealthReport(app.Id, models.Unhealthy, *deployment.DeployedAt)
-	expectAsyncNotification(t)
 
 	resolveHealthGates(t.Context(), deployment.DeployedAt.Add(healthGateGrace), &nop)
 
@@ -301,9 +298,6 @@ func TestResolveHealthGates_GateEnd(t *testing.T) {
 				}
 			}
 			nop := zerolog.Nop()
-			if tt.wantEvent != models.ApplicationEventRunning {
-				expectAsyncNotification(t)
-			}
 
 			resolveHealthGates(t.Context(), deployment.VerifyUntil.Add(-time.Second), &nop)
 			if event := loadEventByRequest(t, "gated"); event.Status != models.ApplicationEventRunning {
@@ -365,9 +359,6 @@ func TestHandleDeployResult_FailureRollsBack(t *testing.T) {
 				}
 			}
 			nop := zerolog.Nop()
-			if !tt.tracked {
-				expectAsyncNotification(t)
-			}
 
 			handleDeployResult(ctx, "agent-1", &messages.DeployResult{RequestId: "failing", ApplicationId: app.Id, ErrorMessage: "compose up failed"}, &nop)
 
@@ -406,7 +397,6 @@ func TestHandleDeployResult_FailedRollbackIsNotRolledBack(t *testing.T) {
 	startRollbackEvent(t, app.Id, &target, "rollback-1")
 	recorder := recordRollbacks(t)
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{RequestId: "rollback-1", ApplicationId: app.Id, ErrorMessage: "boom"}, &nop)
 
@@ -435,7 +425,6 @@ func TestHandleDeployResult_AutomaticRollbackKeepsError(t *testing.T) {
 		t.Fatalf("start rollback event: %v", err)
 	}
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{RequestId: requestID, ApplicationId: app.Id, Success: true}, &nop)
 
@@ -481,9 +470,6 @@ func TestHandlePullImagesResult_FailedRedeployRollsBack(t *testing.T) {
 				}
 			}
 			log := testLogger()
-			if !redeployFailed {
-				expectAsyncNotification(t)
-			}
 
 			handlePullImagesResult(ctx, &Client{Id: "agent-1"}, &messages.PullImagesResult{
 				RequestId:      requestID,
@@ -534,7 +520,6 @@ func TestHandlePullImagesResult_HealthGate(t *testing.T) {
 	}
 
 	connectAgents(t, "agent-1")["agent-1"].recordHealthReport(app.Id, models.Healthy, *deployment.DeployedAt)
-	expectAsyncNotification(t)
 	resolveHealthGates(t.Context(), *deployment.VerifyUntil, &log)
 
 	event, err = gorm.G[models.ApplicationEvent](db.DB).Where("id = ?", event.Id).First(t.Context())
@@ -557,7 +542,6 @@ func TestHealthGate_EndsWhenTurnedOff(t *testing.T) {
 		t.Fatalf("disable rollback: %v", err)
 	}
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	resolveHealthGates(t.Context(), time.Now().Add(time.Minute), &nop)
 

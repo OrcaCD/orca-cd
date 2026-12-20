@@ -73,7 +73,6 @@ func TestHandleDeployResult_RollbackSucceeded(t *testing.T) {
 	}
 	startRollbackEvent(t, app.Id, &target, "rollback-1")
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{RequestId: "rollback-1", ApplicationId: app.Id, Success: true}, &nop)
 
@@ -118,7 +117,6 @@ func TestHandleDeployResult_RollbackFailed(t *testing.T) {
 	}
 	startRollbackEvent(t, app.Id, &target, "rollback-1")
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{RequestId: "rollback-1", ApplicationId: app.Id, ErrorMessage: "pull access denied"}, &nop)
 
@@ -152,7 +150,6 @@ func TestHandleDeployResult_DeploymentClearsRollbackState(t *testing.T) {
 		t.Fatalf("mark rolled back: %v", err)
 	}
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{ApplicationId: app.Id, Success: true}, &nop)
 
@@ -175,7 +172,6 @@ func TestHandleDeployResult_FailedDeploymentKeepsRollbackState(t *testing.T) {
 		t.Fatalf("mark rolled back: %v", err)
 	}
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{ApplicationId: app.Id, ErrorMessage: "boom"}, &nop)
 
@@ -215,7 +211,6 @@ func TestHandlePullImagesResult_KeepsRollbackState(t *testing.T) {
 		t.Fatalf("mark rolled back: %v", err)
 	}
 	log := testLogger()
-	expectAsyncNotification(t)
 
 	handlePullImagesResult(t.Context(), &Client{Id: "agent-1"}, &messages.PullImagesResult{
 		ApplicationId: app.Id,

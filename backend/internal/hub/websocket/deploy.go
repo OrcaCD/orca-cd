@@ -9,7 +9,6 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
-	"github.com/OrcaCD/orca-cd/internal/hub/notifications"
 	"github.com/OrcaCD/orca-cd/internal/hub/sse"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/composewarnings"
@@ -90,7 +89,7 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 		}
 		sendRetentionSettings(ctx, app, log)
 		if !verifying {
-			go notifications.SendForApplication(result.ApplicationId, models.NotificationEventDeploymentSucceeded, applicationMessage(app, "Success: deployment succeeded for "+app.Name.String(), ""), log)
+			sendApplicationNotification(result.ApplicationId, models.NotificationEventDeploymentSucceeded, applicationMessage(app, "Success: deployment succeeded for "+app.Name.String(), ""), log)
 		}
 		return deployment != nil || hadRunningEvent
 	}
@@ -133,7 +132,7 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 	if ctx.Err() != nil {
 		return discarded != nil || hadRunningEvent
 	}
-	go notifications.SendForApplication(result.ApplicationId, models.NotificationEventDeploymentFailed, applicationMessage(app, "Error: deployment failed for "+app.Name.String(), errMsg), log)
+	sendApplicationNotification(result.ApplicationId, models.NotificationEventDeploymentFailed, applicationMessage(app, "Error: deployment failed for "+app.Name.String(), errMsg), log)
 	if target != nil && !rollbackBeforeCompletion {
 		triggerAutomaticRollback(ctx, app, target, models.ApplicationEventSourceDeploymentFailure, event, log)
 	}

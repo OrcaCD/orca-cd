@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/applicationevents"
 	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
@@ -50,49 +49,12 @@ func setupDeployTestEnv(t *testing.T) {
 		t.Fatalf("failed to get sql db: %v", err)
 	}
 	t.Cleanup(func() {
+		pendingNotifications.Wait()
 		_ = sqlDB.Close()
 		db.DB = nil
 	})
 
 	db.DB = testDB
-}
-
-// expectAsyncNotification creates an observable completion barrier for the
-// fire-and-forget notification goroutine. The invalid provider fails locally
-// and sets the notification status after its final database access.
-func expectAsyncNotification(t *testing.T) {
-	t.Helper()
-	t.Cleanup(notificationBarrier(t))
-}
-
-func notificationBarrier(t *testing.T) (wait func()) {
-	t.Helper()
-	notification := models.Notification{
-		Name:            crypto.EncryptedString("async notification barrier"),
-		Enabled:         true,
-		AllApplications: true,
-		Events:          models.NotificationEvents,
-		Status:          models.NotificationStatusUnknown,
-		Type:            models.NotificationType("test-invalid"),
-		Config:          crypto.EncryptedString("{}"),
-	}
-	if err := db.DB.Select("*").Create(&notification).Error; err != nil {
-		t.Fatalf("create notification barrier: %v", err)
-	}
-	return func() {
-		deadline := time.Now().Add(time.Second)
-		for time.Now().Before(deadline) {
-			got, err := gorm.G[models.Notification](db.DB).
-				Select("status").
-				Where("id = ?", notification.Id).
-				First(context.Background())
-			if err == nil && got.Status == models.NotificationStatusError {
-				return
-			}
-			time.Sleep(time.Millisecond)
-		}
-		t.Error("async notification did not finish")
-	}
 }
 
 type lockedBuffer struct {
@@ -133,7 +95,6 @@ func TestHandleDeployResult_Success_SetsSynced(t *testing.T) {
 	setupDeployTestEnv(t)
 	app := seedDeployApp(t, models.Syncing)
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{ApplicationId: app.Id, Success: true}, &nop)
 
@@ -161,7 +122,6 @@ func TestHandleDeployResultPersistsWarningsForMatchingComposeFile(t *testing.T) 
 	setupDeployTestEnv(t)
 	app := seedDeployApp(t, models.Syncing)
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
 		ApplicationId:     app.Id,
@@ -192,7 +152,6 @@ func TestHandleDeployResultWithoutComposeAnalysisPreservesWarnings(t *testing.T)
 		t.Fatalf("seed application warnings: %v", err)
 	}
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
 		ApplicationId: app.Id,
@@ -212,7 +171,6 @@ func TestHandleDeployResultDoesNotPersistStaleWarnings(t *testing.T) {
 	setupDeployTestEnv(t)
 	app := seedDeployApp(t, models.Syncing)
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
 		ApplicationId:     app.Id,
@@ -245,7 +203,6 @@ func TestHandleDeployResultLogsComposeWarningsPersistenceError(t *testing.T) {
 	// so the buffer must be safe for concurrent use.
 	var logOutput lockedBuffer
 	logger := zerolog.New(&logOutput)
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
 		ApplicationId:     app.Id,
@@ -314,7 +271,6 @@ func TestHandleDeployResultCompletesMatchingEvent(t *testing.T) {
 		t.Fatalf("start event: %v", err)
 	}
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{RequestId: requestID, ApplicationId: app.Id, Success: true}, &nop)
 	event, err := gorm.G[models.ApplicationEvent](db.DB).Where("request_id = ?", requestID).First(t.Context())
 	if err != nil || event.Status != models.ApplicationEventSucceeded {
@@ -342,7 +298,6 @@ func TestHandleDeployResultDoesNotCompleteMismatchedEvent(t *testing.T) {
 		t.Fatalf("start event: %v", err)
 	}
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{RequestId: "other-request", ApplicationId: app.Id, Success: true}, &nop)
 	event, err := gorm.G[models.ApplicationEvent](db.DB).Where("request_id = ?", requestID).First(t.Context())
 	if err != nil || event.Status != models.ApplicationEventRunning {
@@ -379,7 +334,6 @@ func TestFailRunningDeploymentEventsForAgent(t *testing.T) {
 	}
 
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 	failRunningDeploymentEventsForAgent(t.Context(), "agent-1", &nop)
 
 	for _, test := range tests {
@@ -399,7 +353,6 @@ func TestHandleDeployResult_Failure_SetsOutOfSync(t *testing.T) {
 	setupDeployTestEnv(t)
 	app := seedDeployApp(t, models.Syncing)
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
 		ApplicationId: app.Id,
@@ -511,7 +464,6 @@ func TestHandleDeployResult_RecordsDeployment(t *testing.T) {
 	setupDeployTestEnv(t)
 	app := seedDeployApp(t, models.Syncing)
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 	if _, err := deployments.Start(t.Context(), &app, "services: {}\n", "req-1"); err != nil {
 		t.Fatalf("start deployment: %v", err)
 	}
@@ -548,7 +500,6 @@ func TestHandleDeployResult_EventLookupFailureStillAppliesResult(t *testing.T) {
 	setupDeployTestEnv(t)
 	app := seedDeployApp(t, models.Syncing)
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 	if _, err := deployments.Start(t.Context(), &app, "services: {}\n", "req-1"); err != nil {
 		t.Fatalf("start deployment: %v", err)
 	}
@@ -582,7 +533,6 @@ func TestHandleDeployResult_FailureDiscardsDeployment(t *testing.T) {
 	setupDeployTestEnv(t)
 	app := seedDeployApp(t, models.Syncing)
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 	if _, err := deployments.Start(t.Context(), &app, "services: {}\n", "req-1"); err != nil {
 		t.Fatalf("start deployment: %v", err)
 	}
@@ -621,7 +571,6 @@ func TestHandleDeployResult_ClearsCatchUpPendingOnSuccessAndFailure(t *testing.T
 				t.Fatalf("start deployment: %v", err)
 			}
 			nop := zerolog.Nop()
-			expectAsyncNotification(t)
 
 			handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
 				RequestId:     "req-1",
@@ -653,7 +602,6 @@ func TestHandleDeployResult_PreservesCatchUpPendingWhenNewerDeploymentPending(t 
 		t.Fatalf("start newer deployment: %v", err)
 	}
 	nop := zerolog.Nop()
-	expectAsyncNotification(t)
 
 	handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
 		RequestId:     "req-old",
@@ -685,7 +633,6 @@ func TestHandleDeployResult_ReturnsTrackedStatus(t *testing.T) {
 	}
 
 	// Unknown request with no pending deployment or running event returns false.
-	expectAsyncNotification(t)
 	if handled := handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
 		RequestId:     "req-untracked",
 		ApplicationId: app.Id,
@@ -698,7 +645,6 @@ func TestHandleDeployResult_ReturnsTrackedStatus(t *testing.T) {
 	if _, err := deployments.Start(t.Context(), &app, "services: {}\n", "req-tracked"); err != nil {
 		t.Fatalf("start deployment: %v", err)
 	}
-	expectAsyncNotification(t)
 	if handled := handleDeployResult(t.Context(), "agent-1", &messages.DeployResult{
 		RequestId:     "req-tracked",
 		ApplicationId: app.Id,
