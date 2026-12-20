@@ -28,11 +28,50 @@ const (
 // KeyPattern matches the keys Compose accepts: letters, digits and _ . - [ ].
 var KeyPattern = regexp.MustCompile(`^[\p{L}\p{N}_.\-\[\]]+$`)
 
+// IsValidKey reports whether key matches KeyPattern without invoking the regexp engine.
+func IsValidKey(key string) bool {
+	if key == "" {
+		return false
+	}
+	for i := range len(key) {
+		c := key[i]
+		if c >= utf8.RuneSelf {
+			return isValidUnicodeKey(key[i:])
+		}
+		if !isValidASCIIKeyRune(rune(c)) {
+			return false
+		}
+	}
+	return true
+}
+
+func isValidASCIIKeyRune(r rune) bool {
+	return (r >= 'a' && r <= 'z') ||
+		(r >= 'A' && r <= 'Z') ||
+		(r >= '0' && r <= '9') ||
+		r == '_' || r == '.' || r == '-' || r == '[' || r == ']'
+}
+
+func isValidUnicodeKey(s string) bool {
+	for _, r := range s {
+		if r < utf8.RuneSelf {
+			if !isValidASCIIKeyRune(r) {
+				return false
+			}
+			continue
+		}
+		if !unicode.IsLetter(r) && !unicode.IsNumber(r) {
+			return false
+		}
+	}
+	return true
+}
+
 func ValidateKey(key string) error {
 	if key == "" {
 		return errors.New("must not be empty")
 	}
-	if !KeyPattern.MatchString(key) {
+	if !IsValidKey(key) {
 		return errors.New("may only contain letters, digits and _ . - [ ]")
 	}
 	return nil

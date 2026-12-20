@@ -51,7 +51,20 @@ type Entry struct {
 }
 
 func (d *Doc) String() string {
+	total := 0
+	if d.bom {
+		total += len(byteOrderMark)
+	}
+	for _, item := range d.items {
+		for _, marker := range item.markers {
+			total += len(marker) + 1
+		}
+		for _, line := range item.raw {
+			total += len(line) + 1
+		}
+	}
 	var b strings.Builder
+	b.Grow(total)
 	if d.bom {
 		b.WriteString(byteOrderMark)
 	}

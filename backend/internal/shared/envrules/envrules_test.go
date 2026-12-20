@@ -21,6 +21,20 @@ func TestValidateKey(t *testing.T) {
 	}
 }
 
+func TestIsValidKey_MatchesKeyPattern(t *testing.T) {
+	cases := []string{
+		"", "A", "LOG_LEVEL", "spring.profile", "my-key", "list[0]", "1ABC", ".A", "-A",
+		"ключ", "klíč", "日本語_1", "key_with_✓", "key_with_\xff", "A B", "A=B", "A\tB", "a\u00a0b", "ключ-1[0].a", "ключ$1",
+	}
+	for _, key := range cases {
+		got := IsValidKey(key)
+		want := KeyPattern.MatchString(key)
+		if got != want {
+			t.Errorf("IsValidKey(%q) = %v, KeyPattern.MatchString = %v", key, got, want)
+		}
+	}
+}
+
 func TestValidateValue(t *testing.T) {
 	valid := []string{"", "plain", "with space", "tab\there", "multi\nline\r\nvalue", "ünïcödé ✓", strings.Repeat("x", MaxValueBytes)}
 	for _, value := range valid {

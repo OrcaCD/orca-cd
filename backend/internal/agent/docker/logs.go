@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	cerrdefs "github.com/containerd/errdefs"
@@ -206,15 +207,21 @@ func (w *lineWriter) emitLine() error {
 	w.buf, w.truncated = w.buf[:0], false
 
 	timestamp, text := splitLogTimestamp(line)
-	text = bytes.TrimSuffix(text, []byte("\r"))
+	if len(text) > 0 && text[len(text)-1] == '\r' {
+		text = text[:len(text)-1]
+	}
 	if len(text) > MaxLogLineBytes {
 		text, truncated = text[:MaxLogLineBytes], true
+	}
+	// Protobuf strings must be valid UTF-8, container output does not have to be.
+	msgText := string(text)
+	if !utf8.Valid(text) {
+		msgText = strings.ToValidUTF8(msgText, "�")
 	}
 	return w.emit(&messages.LogLine{
 		Timestamp: timestamppb.New(timestamp),
 		Stream:    w.stream,
-		// Protobuf strings must be valid UTF-8, container output does not have to be.
-		Text:      strings.ToValidUTF8(string(text), "�"),
+		Text:      msgText,
 		Truncated: truncated,
 	})
 }

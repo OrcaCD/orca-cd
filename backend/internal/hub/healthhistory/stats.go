@@ -153,20 +153,20 @@ func GetStats(ctx context.Context, applicationID string, r Range, now time.Time)
 	truncated := len(changes) > maxChanges
 	if truncated {
 		changes = changes[:maxChanges]
-	}
-	slices.Reverse(changes)
-	if !truncated {
+	} else {
 		initial, err := gorm.G[models.ApplicationHealthChange](db.DB).
 			Where("application_id = ? AND changed_at < ?", applicationID, from).
 			Order("changed_at DESC, id DESC").
 			First(ctx)
 		switch {
 		case err == nil:
-			changes = append([]models.ApplicationHealthChange{initial}, changes...)
+			// Append while still in DESC order so Reverse places initial first without a full-slice copy.
+			changes = append(changes, initial)
 		case !errors.Is(err, gorm.ErrRecordNotFound):
 			return Stats{}, err
 		}
 	}
+	slices.Reverse(changes)
 
 	segments := buildSegments(changes, from, now)
 	stats := Stats{
@@ -226,7 +226,7 @@ func GetStats(ctx context.Context, applicationID string, r Range, now time.Time)
 // from..now. The first segment starts at the first change's real time when it
 // precedes the range, so incidents keep their actual start.
 func buildSegments(changes []models.ApplicationHealthChange, from, now time.Time) []segment {
-	var segments []segment
+	segments := make([]segment, 0, len(changes)+1)
 	if len(changes) == 0 || changes[0].ChangedAt.After(from) {
 		end := now
 		if len(changes) > 0 {
@@ -313,6 +313,23 @@ func buildBuckets(segments []segment, from, now time.Time, size time.Duration) [
 func buildIncidents(segments []segment, now time.Time) []Incident {
 	// Non-nil so a range without incidents serializes as an empty list.
 	incidents := []Incident{}
+	var serviceIdx map[string]int
+	sortServices := func(incident *Incident) {
+		if len(incident.Services) > 1 {
+			slices.SortFunc(incident.Services, func(a, b models.ServiceHealth) int { return cmp.Compare(a.Name, b.Name) })
+		}
+	}
+	appendServices := func(incident *Incident, services []models.ServiceHealth) {
+		for _, service := range services {
+			if idx, ok := serviceIdx[service.Name]; ok {
+				incident.Services[idx].Status = moreSevere(incident.Services[idx].Status, service.Status)
+				continue
+			}
+			serviceIdx[service.Name] = len(incident.Services)
+			incident.Services = append(incident.Services, service)
+		}
+	}
+
 	for _, s := range segments {
 		if !s.recorded || s.status == models.Healthy || !s.end.After(s.start) {
 			continue
@@ -328,23 +345,46 @@ func buildIncidents(segments []segment, now time.Time) []Incident {
 		if last := len(incidents) - 1; failing && last >= 0 && isFailing(incidents[last].Status) && incidents[last].EndedAt != nil && incidents[last].EndedAt.Equal(s.start) {
 			incident := &incidents[last]
 			incident.Status = moreSevere(incident.Status, s.status)
-			incident.Services = mergeServices(incident.Services, s.services)
+			if len(s.services) > 0 {
+				if serviceIdx == nil {
+					serviceIdx = make(map[string]int, len(incident.Services)+len(s.services))
+					for i, svc := range incident.Services {
+						serviceIdx[svc.Name] = i
+					}
+				}
+				appendServices(incident, s.services)
+			}
 			incident.EndedAt = endedAt
 			incident.DurationSeconds = seconds(s.end.Sub(incident.StartedAt))
 			continue
 		}
+
+		if last := len(incidents) - 1; last >= 0 {
+			sortServices(&incidents[last])
+		}
+		clear(serviceIdx)
 
 		incident := Incident{
 			Status:          s.status,
 			StartedAt:       s.start,
 			EndedAt:         endedAt,
 			DurationSeconds: seconds(s.end.Sub(s.start)),
-			Services:        mergeServices(nil, s.services),
+			Services:        []models.ServiceHealth{},
+		}
+		if len(s.services) > 0 {
+			incident.Services = make([]models.ServiceHealth, 0, len(s.services))
+			if serviceIdx == nil {
+				serviceIdx = make(map[string]int, len(s.services))
+			}
+			appendServices(&incident, s.services)
 		}
 		if !failing {
 			incident.Reason = s.reason
 		}
 		incidents = append(incidents, incident)
+	}
+	if last := len(incidents) - 1; last >= 0 {
+		sortServices(&incidents[last])
 	}
 	return incidents
 }
@@ -430,25 +470,6 @@ func moreSevere(a, b models.HealthStatus) models.HealthStatus {
 		return b
 	}
 	return a
-}
-
-// mergeServices adds services to merged, keeping the most severe status per
-// service, sorted by name.
-func mergeServices(merged, services []models.ServiceHealth) []models.ServiceHealth {
-	result := slices.Clone(merged)
-	if result == nil {
-		result = []models.ServiceHealth{}
-	}
-	for _, service := range services {
-		i := slices.IndexFunc(result, func(s models.ServiceHealth) bool { return s.Name == service.Name })
-		if i < 0 {
-			result = append(result, service)
-			continue
-		}
-		result[i].Status = moreSevere(result[i].Status, service.Status)
-	}
-	slices.SortFunc(result, func(a, b models.ServiceHealth) int { return cmp.Compare(a.Name, b.Name) })
-	return result
 }
 
 func overlap(start, end, from, to time.Time) time.Duration {

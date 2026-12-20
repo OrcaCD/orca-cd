@@ -59,14 +59,36 @@ func NewSession(sessionKey []byte, role Role) (*Session, error) {
 	return &Session{aead: aead, role: role}, nil
 }
 
+const maxPooledBufferCap = 256 << 10 // 256 KiB
+
+var bufPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, 0, 4096)
+		return &buf
+	},
+}
+
+func putBuf(bufPtr *[]byte) {
+	clear(*bufPtr)
+	if cap(*bufPtr) <= maxPooledBufferCap {
+		*bufPtr = (*bufPtr)[:0]
+		bufPool.Put(bufPtr)
+	}
+}
+
 func (s *Session) Encrypt(inner proto.Message) (*messages.EncryptedPayload, error) {
-	plaintext, err := proto.Marshal(inner)
+	bufPtr := bufPool.Get().(*[]byte)
+	plaintext, err := (proto.MarshalOptions{}).MarshalAppend((*bufPtr)[:0], inner)
 	if err != nil {
+		*bufPtr = plaintext
+		putBuf(bufPtr)
 		return nil, fmt.Errorf("marshal inner message: %w", err)
 	}
 
 	counter, err := s.nextCounter()
 	if err != nil {
+		*bufPtr = plaintext
+		putBuf(bufPtr)
 		return nil, err
 	}
 	nonce := make([]byte, aegis256.NonceSize)
@@ -74,6 +96,8 @@ func (s *Session) Encrypt(inner proto.Message) (*messages.EncryptedPayload, erro
 	binary.BigEndian.PutUint64(nonce[1:], counter)
 
 	ciphertext := s.aead.Seal(nil, nonce, plaintext, nil)
+	*bufPtr = plaintext
+	putBuf(bufPtr)
 
 	return &messages.EncryptedPayload{
 		Nonce:      nonce,
@@ -102,19 +126,26 @@ func (s *Session) Decrypt(env *messages.EncryptedPayload, dst proto.Message) err
 	}
 	counter := binary.BigEndian.Uint64(env.Nonce[1:])
 
-	s.recvMu.Lock()
-	defer s.recvMu.Unlock()
+	bufPtr := bufPool.Get().(*[]byte)
+	defer func() {
+		putBuf(bufPtr)
+	}()
 
+	s.recvMu.Lock()
 	if counter <= s.recvCounter {
+		s.recvMu.Unlock()
 		return ErrReplay
 	}
 
-	plaintext, err := s.aead.Open(nil, env.Nonce, env.Ciphertext, nil)
+	plaintext, err := s.aead.Open((*bufPtr)[:0], env.Nonce, env.Ciphertext, nil)
 	if err != nil {
+		s.recvMu.Unlock()
 		return fmt.Errorf("aegis256 open: %w", err)
 	}
 	// Only advance after authentication so forged frames can't burn counter values.
 	s.recvCounter = counter
+	s.recvMu.Unlock()
+	*bufPtr = plaintext
 
 	if err := proto.Unmarshal(plaintext, dst); err != nil {
 		return fmt.Errorf("unmarshal decrypted message: %w", err)

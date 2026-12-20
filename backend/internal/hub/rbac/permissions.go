@@ -4,6 +4,7 @@ package rbac
 import (
 	"context"
 	"errors"
+	"math/bits"
 	"slices"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/auth"
@@ -17,13 +18,90 @@ const permissionsContextKey = "rbac_permissions"
 
 var ErrMissingUser = errors.New("rbac: no authenticated user in context")
 
-type actionSet map[models.PermissionAction]struct{}
+type actionMask uint16
+
+const (
+	numResources = 5
+
+	actionBitRead actionMask = 1 << iota
+	actionBitCreate
+	actionBitUpdate
+	actionBitDelete
+	actionBitDeploy
+	actionBitPullImages
+	actionBitRollback
+	actionBitSync
+	actionBitInspect
+	actionBitUpgrade
+)
+
+var validActions [numResources]actionMask
+
+func init() {
+	for resource, actions := range models.PermissionActions {
+		ri, ok := resourceIndex(resource)
+		if !ok {
+			panic("rbac: unknown permission resource: " + string(resource))
+		}
+		for _, action := range actions {
+			bit := actionBit(action)
+			if bit == 0 {
+				panic("rbac: unknown permission action: " + string(action))
+			}
+			validActions[ri] |= bit
+		}
+	}
+}
+
+func resourceIndex(resource models.PermissionResource) (int, bool) {
+	switch resource {
+	case models.ResourceApplication:
+		return 0, true
+	case models.ResourceRepository:
+		return 1, true
+	case models.ResourceAgent:
+		return 2, true
+	case models.ResourceNotification:
+		return 3, true
+	case models.ResourceAPIToken:
+		return 4, true
+	default:
+		return 0, false
+	}
+}
+
+func actionBit(action models.PermissionAction) actionMask {
+	switch action {
+	case models.ActionRead:
+		return actionBitRead
+	case models.ActionCreate:
+		return actionBitCreate
+	case models.ActionUpdate:
+		return actionBitUpdate
+	case models.ActionDelete:
+		return actionBitDelete
+	case models.ActionDeploy:
+		return actionBitDeploy
+	case models.ActionPullImages:
+		return actionBitPullImages
+	case models.ActionRollback:
+		return actionBitRollback
+	case models.ActionSync:
+		return actionBitSync
+	case models.ActionInspect:
+		return actionBitInspect
+	case models.ActionUpgrade:
+		return actionBitUpgrade
+	default:
+		return 0
+	}
+}
 
 // Permissions is the union of all grants of a user's roles.
 type Permissions struct {
 	admin  bool
-	global map[models.PermissionResource]actionSet
-	scoped map[models.PermissionResource]map[string]actionSet
+	global [numResources]actionMask
+	scoped [numResources]map[string]actionMask
 	roles  []AssignedRole
 }
 
@@ -35,54 +113,37 @@ func Admin() *Permissions {
 // New builds the permissions for a set of grants. Every action implies read
 // access on the same resources, since nothing can be changed without seeing it.
 func New(grants []models.RolePermission) *Permissions {
-	p := &Permissions{
-		global: make(map[models.PermissionResource]actionSet),
-		scoped: make(map[models.PermissionResource]map[string]actionSet),
-	}
+	p := &Permissions{}
 	for i := range grants {
 		g := &grants[i]
-		if !models.IsValidPermission(g.Resource, g.Action) {
+		ri, ok := resourceIndex(g.Resource)
+		if !ok {
+			continue
+		}
+		bit := actionBit(g.Action)
+		if validActions[ri]&bit == 0 {
 			continue
 		}
 		if g.ResourceId == nil {
-			p.add(p.globalSet(g.Resource), g.Action)
+			p.global[ri] |= bit | actionBitRead
 			continue
 		}
 		// Creating is not tied to an existing resource.
 		if g.Action == models.ActionCreate {
 			continue
 		}
-		p.add(p.scopedSet(g.Resource, *g.ResourceId), g.Action)
+		p.addScoped(ri, *g.ResourceId, bit)
 	}
 	return p
 }
 
-func (p *Permissions) add(set actionSet, action models.PermissionAction) {
-	set[action] = struct{}{}
-	set[models.ActionRead] = struct{}{}
-}
-
-func (p *Permissions) globalSet(resource models.PermissionResource) actionSet {
-	set, ok := p.global[resource]
-	if !ok {
-		set = make(actionSet)
-		p.global[resource] = set
+func (p *Permissions) addScoped(ri int, id string, bit actionMask) {
+	byID := p.scoped[ri]
+	if byID == nil {
+		byID = make(map[string]actionMask)
+		p.scoped[ri] = byID
 	}
-	return set
-}
-
-func (p *Permissions) scopedSet(resource models.PermissionResource, id string) actionSet {
-	byID, ok := p.scoped[resource]
-	if !ok {
-		byID = make(map[string]actionSet)
-		p.scoped[resource] = byID
-	}
-	set, ok := byID[id]
-	if !ok {
-		set = make(actionSet)
-		byID[id] = set
-	}
-	return set
+	byID[id] |= bit | actionBitRead
 }
 
 func (p *Permissions) IsAdmin() bool {
@@ -97,8 +158,11 @@ func (p *Permissions) CanAll(resource models.PermissionResource, action models.P
 	if p.admin {
 		return true
 	}
-	_, ok := p.global[resource][action]
-	return ok
+	ri, ok := resourceIndex(resource)
+	if !ok {
+		return false
+	}
+	return p.global[ri]&actionBit(action) != 0
 }
 
 // Can reports whether the action is allowed on the resource with the given ID.
@@ -110,8 +174,11 @@ func (p *Permissions) Can(resource models.PermissionResource, action models.Perm
 	if p == nil || id == "" {
 		return false
 	}
-	_, ok := p.scoped[resource][id][action]
-	return ok
+	ri, ok := resourceIndex(resource)
+	if !ok {
+		return false
+	}
+	return p.scoped[ri][id]&actionBit(action) != 0
 }
 
 // CanAny reports whether the action is allowed on at least one resource of the type.
@@ -122,8 +189,16 @@ func (p *Permissions) CanAny(resource models.PermissionResource, action models.P
 	if p == nil {
 		return false
 	}
-	for _, set := range p.scoped[resource] {
-		if _, ok := set[action]; ok {
+	ri, ok := resourceIndex(resource)
+	if !ok {
+		return false
+	}
+	bit := actionBit(action)
+	if bit == 0 {
+		return false
+	}
+	for _, mask := range p.scoped[ri] {
+		if mask&bit != 0 {
 			return true
 		}
 	}
@@ -140,8 +215,21 @@ func (p *Permissions) IDs(resource models.PermissionResource, action models.Perm
 	if p == nil {
 		return ids, false
 	}
-	for id, set := range p.scoped[resource] {
-		if _, ok := set[action]; ok {
+	ri, ok := resourceIndex(resource)
+	if !ok {
+		return ids, false
+	}
+	bit := actionBit(action)
+	if bit == 0 {
+		return ids, false
+	}
+	byID := p.scoped[ri]
+	if len(byID) == 0 {
+		return ids, false
+	}
+	ids = make([]string, 0, len(byID))
+	for id, mask := range byID {
+		if mask&bit != 0 {
 			ids = append(ids, id)
 		}
 	}
@@ -159,23 +247,36 @@ func (p *Permissions) Restrict(scopes []models.APITokenScope) *Permissions {
 		return restricted
 	}
 
-	var grants []models.RolePermission
+	restricted := &Permissions{roles: p.Roles()}
+	if p == nil {
+		return restricted
+	}
 	for _, scope := range scopes {
 		resource, action, ok := scope.Permission()
 		if !ok {
 			continue
 		}
-		ids, all := p.IDs(resource, action)
-		if all {
-			grants = append(grants, models.RolePermission{Resource: resource, Action: action})
+		ri, ok := resourceIndex(resource)
+		if !ok {
 			continue
 		}
-		for _, id := range ids {
-			grants = append(grants, models.RolePermission{Resource: resource, Action: action, ResourceId: &id})
+		bit := actionBit(action)
+		if validActions[ri]&bit == 0 {
+			continue
+		}
+		if p.admin || p.global[ri]&bit != 0 {
+			restricted.global[ri] |= bit | actionBitRead
+			continue
+		}
+		if action == models.ActionCreate {
+			continue
+		}
+		for id, mask := range p.scoped[ri] {
+			if mask&bit != 0 {
+				restricted.addScoped(ri, id, bit)
+			}
 		}
 	}
-	restricted := New(grants)
-	restricted.roles = p.Roles()
 	return restricted
 }
 
@@ -190,26 +291,41 @@ type ResourceGrant struct {
 func (p *Permissions) Grants() map[models.PermissionResource]ResourceGrant {
 	grants := make(map[models.PermissionResource]ResourceGrant, len(models.PermissionResources))
 	for _, resource := range models.PermissionResources {
+		ri, _ := resourceIndex(resource)
+		validList := models.PermissionActions[resource]
 		grant := ResourceGrant{
 			All:       []models.PermissionAction{},
 			Resources: map[string][]models.PermissionAction{},
 		}
-		for _, action := range models.PermissionActions[resource] {
-			if p.CanAll(resource, action) {
-				grant.All = append(grant.All, action)
+		var allMask actionMask
+		if p != nil {
+			if p.admin {
+				allMask = validActions[ri]
+			} else {
+				allMask = p.global[ri]
+			}
+		}
+		if allMask != 0 {
+			grant.All = make([]models.PermissionAction, 0, bits.OnesCount16(uint16(allMask&validActions[ri])))
+			for _, action := range validList {
+				if allMask&actionBit(action) != 0 {
+					grant.All = append(grant.All, action)
+				}
 			}
 		}
 		if p != nil && !p.admin {
-			for id, set := range p.scoped[resource] {
-				actions := []models.PermissionAction{}
-				for _, action := range models.PermissionActions[resource] {
-					if _, ok := set[action]; ok && !slices.Contains(grant.All, action) {
+			for id, mask := range p.scoped[ri] {
+				extra := (mask &^ allMask) & validActions[ri]
+				if extra == 0 {
+					continue
+				}
+				actions := make([]models.PermissionAction, 0, bits.OnesCount16(uint16(extra)))
+				for _, action := range validList {
+					if extra&actionBit(action) != 0 {
 						actions = append(actions, action)
 					}
 				}
-				if len(actions) > 0 {
-					grant.Resources[id] = actions
-				}
+				grant.Resources[id] = actions
 			}
 		}
 		grants[resource] = grant
