@@ -20,28 +20,55 @@ func TestGet_BlocksNipIODNSRebinding(t *testing.T) {
 	}
 }
 
-func TestGet_BlocksSSRFViaRedirect(t *testing.T) {
-	resp, err := Get(t.Context(), "http://ssrf-redirects.testssandbox.com/ssrf-test")
+func assertSSRFBlocked(t *testing.T, url string) {
+	t.Helper()
+
+	resp, err := Get(t.Context(), url)
 	if err == nil {
 		if closeErr := resp.Body.Close(); closeErr != nil {
 			t.Errorf("failed to close response body: %v", closeErr)
 		}
-		t.Fatal("expected SSRF error for redirect to 127.0.0.1, got nil")
+		t.Fatalf("expected SSRF error for %s, got nil", url)
 	}
 	if !strings.Contains(err.Error(), "SSRF") {
-		t.Errorf("expected SSRF error, got: %v", err)
+		t.Errorf("expected SSRF error for %s, got: %v", url, err)
 	}
 }
 
-func TestGet_BlocksSSRFViaIPv6RedirectChain(t *testing.T) {
-	resp, err := Get(t.Context(), "http://ssrf-redirects.testssandbox.com/ssrf-test-ipv6-twice")
-	if err == nil {
-		if closeErr := resp.Body.Close(); closeErr != nil {
-			t.Errorf("failed to close response body: %v", closeErr)
-		}
-		t.Fatal("expected SSRF error for redirect chain ending at [::1], got nil")
+func TestGet_BlocksSSRFViaRedirect(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+	}{
+		{"ipv4", "/ssrf-test"},
+		{"ipv4 redirect chain", "/ssrf-test-twice"},
+		{"ipv6", "/ssrf-test-ipv6"},
+		{"ipv6 redirect chain", "/ssrf-test-ipv6-twice"},
+		{"protocol-relative", "/ssrf-test-protocol-relative"},
+		{"protocol-relative redirect chain", "/ssrf-test-protocol-relative-twice"},
+		{"non-ascii user input", "/ssrf-test-4"},
 	}
-	if !strings.Contains(err.Error(), "SSRF") {
-		t.Errorf("expected SSRF error, got: %v", err)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertSSRFBlocked(t, "http://ssrf-redirects.testssandbox.com"+tt.path)
+		})
+	}
+}
+
+func TestGet_BlocksSSRFViaRedirectOnHostVariants(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+	}{
+		{"https", "https://ssrf-redirects.testssandbox.com/ssrf-test"},
+		{"unicode host", "https://ssrf-rédirects.testssandbox.com/ssrf-test"},
+		{"punycode host", "https://xn--ssrf-rdirects-ghb.testssandbox.com/ssrf-test"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertSSRFBlocked(t, tt.url)
+		})
 	}
 }
