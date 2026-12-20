@@ -109,13 +109,16 @@ func TestHealthWatcher_DeduplicatesUnchangedHealth(t *testing.T) {
 
 func TestHealthWatcher_ReportsChanges(t *testing.T) {
 	sender := &stubMessageSender{}
-	state := HealthHealthy
-	w := newTestWatcher(t, sender, func(context.Context, string) HealthReport { return HealthReport{State: state} })
+	var state atomic.Value
+	state.Store(HealthHealthy)
+	w := newTestWatcher(t, sender, func(context.Context, string) HealthReport {
+		return HealthReport{State: state.Load().(HealthState)}
+	})
 
 	w.schedule("app-1")
 	awaitReports(t, sender, 1)
 
-	state = HealthUnhealthy
+	state.Store(HealthUnhealthy)
 	w.schedule("app-1")
 
 	msgs := awaitReports(t, sender, 2)
@@ -127,11 +130,13 @@ func TestHealthWatcher_ReportsChanges(t *testing.T) {
 
 func TestHealthWatcher_ReportsServiceChangesWithSameAggregate(t *testing.T) {
 	sender := &stubMessageSender{}
-	failing := "web"
+	var failing atomic.Value
+	failing.Store("web")
 	w := newTestWatcher(t, sender, func(context.Context, string) HealthReport {
+		target := failing.Load().(string)
 		services := []ServiceHealth{{Name: "db", State: HealthHealthy}, {Name: "web", State: HealthHealthy}}
 		for i := range services {
-			if services[i].Name == failing {
+			if services[i].Name == target {
 				services[i].State = HealthUnhealthy
 			}
 		}
@@ -141,7 +146,7 @@ func TestHealthWatcher_ReportsServiceChangesWithSameAggregate(t *testing.T) {
 	w.schedule("app-1")
 	awaitReports(t, sender, 1)
 
-	failing = "db"
+	failing.Store("db")
 	w.schedule("app-1")
 
 	msgs := awaitReports(t, sender, 2)
@@ -550,10 +555,12 @@ func TestHandleEvent_SchedulesOnlyLabeledContainerEvents(t *testing.T) {
 func TestReconcileApplicationHealth_ReEvaluatesActiveApps(t *testing.T) {
 	c := newTestClient(t)
 	sender := &stubMessageSender{}
+	c.healthWatcher.mu.Lock()
 	c.healthWatcher.sender = sender
 	c.healthWatcher.debounce = time.Millisecond
 	c.healthWatcher.checkHealth = staticHealth(HealthHealthy)
 	c.healthWatcher.lastReported["app-1"] = HealthReport{State: HealthUnhealthy}
+	c.healthWatcher.mu.Unlock()
 
 	c.reconcileApplicationHealth(map[string]struct{}{"app-1": {}})
 
@@ -582,9 +589,11 @@ func TestReconcileApplicationHealth_ReEvaluatesActiveApps(t *testing.T) {
 func TestReconcileApplicationHealth_ForgetsAppsWithoutContainers(t *testing.T) {
 	c := newTestClient(t)
 	sender := &stubMessageSender{}
+	c.healthWatcher.mu.Lock()
 	c.healthWatcher.sender = sender
 	c.healthWatcher.debounce = time.Hour
 	c.healthWatcher.lastReported["removed-app"] = HealthReport{State: HealthHealthy}
+	c.healthWatcher.mu.Unlock()
 	c.healthWatcher.schedule("removed-app")
 
 	c.reconcileApplicationHealth(map[string]struct{}{})
@@ -616,11 +625,13 @@ func TestReconcileApplicationHealth_ForgetsAppsWithoutContainers(t *testing.T) {
 func TestReconcileApplicationHealth_RechecksStaleMissingSnapshot(t *testing.T) {
 	c := newTestClient(t)
 	sender := &stubMessageSender{}
+	c.healthWatcher.mu.Lock()
 	c.healthWatcher.sender = sender
 	c.healthWatcher.lastReported["recreated-app"] = HealthReport{State: HealthHealthy}
 	c.healthWatcher.checkHealth = func(context.Context, string) HealthReport {
 		return HealthReport{State: HealthHealthy}
 	}
+	c.healthWatcher.mu.Unlock()
 
 	c.reconcileApplicationHealth(map[string]struct{}{})
 
@@ -629,7 +640,10 @@ func TestReconcileApplicationHealth_RechecksStaleMissingSnapshot(t *testing.T) {
 	if status.Health != messages.HealthStatus_HEALTH_STATUS_HEALTHY {
 		t.Errorf("health = %v, want healthy", status.Health)
 	}
-	if got := c.healthWatcher.lastReported["recreated-app"]; got.State != HealthHealthy {
+	c.healthWatcher.mu.Lock()
+	got := c.healthWatcher.lastReported["recreated-app"]
+	c.healthWatcher.mu.Unlock()
+	if got.State != HealthHealthy {
 		t.Errorf("last reported health = %v, want healthy", got)
 	}
 }
@@ -637,15 +651,17 @@ func TestReconcileApplicationHealth_RechecksStaleMissingSnapshot(t *testing.T) {
 func TestReconcileApplicationHealth_RetriesAfterRecheckCancellation(t *testing.T) {
 	c := newTestClient(t)
 	sender := &stubMessageSender{}
-	c.healthWatcher.sender = sender
-	c.healthWatcher.lastReported["missing-app"] = HealthReport{State: HealthHealthy}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
+	c.healthWatcher.mu.Lock()
+	c.healthWatcher.sender = sender
+	c.healthWatcher.lastReported["missing-app"] = HealthReport{State: HealthHealthy}
 	c.healthWatcher.ctx = cancelled
 	c.healthWatcher.checkHealth = func(ctx context.Context, _ string) HealthReport {
 		<-ctx.Done()
 		return HealthReport{State: HealthUnknown}
 	}
+	c.healthWatcher.mu.Unlock()
 
 	c.reconcileApplicationHealth(map[string]struct{}{})
 
@@ -796,12 +812,14 @@ func TestReportApplicationStatus_CancelledContextSendsNothing(t *testing.T) {
 func TestClientDeploy_ReportsHealthAfterFailure(t *testing.T) {
 	c := newTestClient(t)
 	sender := &stubMessageSender{}
+	c.healthWatcher.mu.Lock()
 	c.healthWatcher.sender = sender
 	c.healthWatcher.debounce = time.Millisecond
 	c.healthWatcher.checkHealth = staticHealth(HealthHealthy)
 	// The previous containers still run, so the agent believes the hub already
 	// knows the app is healthy; the hub reset it to unknown on dispatch though.
 	c.healthWatcher.lastReported["app-1"] = HealthReport{State: HealthHealthy}
+	c.healthWatcher.mu.Unlock()
 
 	err := c.Deploy(t.Context(), DeployRequest{ApplicationID: "app-1", ApplicationName: "app"})
 	if err == nil {

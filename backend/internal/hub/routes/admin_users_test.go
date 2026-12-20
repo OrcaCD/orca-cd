@@ -491,7 +491,11 @@ func TestAdminCreateUserHandler_UnknownRole(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
 	}
-	if count, _ := gorm.G[models.User](db.DB).Count(t.Context(), "*"); count != 0 {
+	count, err := gorm.G[models.User](db.DB).Count(t.Context(), "*")
+	if err != nil {
+		t.Fatalf("count users: %v", err)
+	}
+	if count != 0 {
 		t.Fatalf("expected no user to be created, got %d", count)
 	}
 }

@@ -8,6 +8,12 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// Fixed IDs of the built-in roles, as created by migration 000041.
+const (
+	AdminRoleID = models.AdminRoleID
+	UserRoleID  = models.UserRoleID
+)
+
 // BuiltInRole loads one of the roles every installation has.
 func BuiltInRole(ctx context.Context, tx *gorm.DB, builtIn models.RoleBuiltIn) (models.Role, error) {
 	return gorm.G[models.Role](tx).Where("built_in = ?", builtIn).First(ctx)

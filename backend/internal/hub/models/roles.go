@@ -69,6 +69,12 @@ const (
 	RoleBuiltInUser RoleBuiltIn = "user"
 )
 
+// Fixed IDs of the built-in roles, as created by migration 000041.
+const (
+	AdminRoleID = "00000000-0000-7000-8000-000000000001"
+	UserRoleID  = "00000000-0000-7000-8000-000000000002"
+)
+
 type Role struct {
 	Base
 	BuiltIn     *RoleBuiltIn     `gorm:"column:built_in;type:text"`

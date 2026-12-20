@@ -29,9 +29,13 @@ func setupTestDBForImagePullWebhook(t *testing.T) {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 	nop := zerolog.Nop()
-	applications.DefaultQueue = applications.NewQueue(&nop)
-	applications.DefaultQueue.Start()
-	t.Cleanup(func() { applications.DefaultQueue = nil })
+	q := applications.NewQueue(&nop)
+	applications.DefaultQueue = q
+	q.Start()
+	t.Cleanup(func() {
+		q.Stop()
+		applications.DefaultQueue = nil
+	})
 }
 
 func seedAppWithWebhookSecret(t *testing.T, secret string) models.Application {

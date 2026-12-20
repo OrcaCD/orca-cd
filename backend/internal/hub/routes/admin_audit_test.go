@@ -176,7 +176,9 @@ func TestAdminListAuditLogsHandler_LimitAndHasMore(t *testing.T) {
 		HasMore bool             `json:"hasMore"`
 	}
 
-	_ = json.Unmarshal(w.Body.Bytes(), &response)
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("invalid json: %v", err)
+	}
 
 	if len(response.Items) != 1 {
 		t.Fatalf("expected 1 item, got %d", len(response.Items))
@@ -249,7 +251,9 @@ func TestAdminListAuditLogsHandler_InvalidLimit(t *testing.T) {
 		TargetType: "system",
 	}
 
-	_ = db.DB.Create(&mockLog).Error
+	if err := db.DB.Create(&mockLog).Error; err != nil {
+		t.Fatalf("failed to create log: %v", err)
+	}
 
 	router := gin.New()
 	router.GET("/api/v1/admin/audit-logs", AdminListAuditLogsHandler)

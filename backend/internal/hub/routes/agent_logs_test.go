@@ -16,6 +16,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/middleware"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/rbac"
+	"github.com/OrcaCD/orca-cd/internal/hub/rbac/rbactest"
 	"github.com/OrcaCD/orca-cd/internal/hub/websocket"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/gin-gonic/gin"
@@ -114,7 +115,7 @@ func setupAgentLogsTest(t *testing.T) (models.Agent, *agentLogTestHarness) {
 	if err := db.DB.AutoMigrate(&models.User{}); err != nil {
 		t.Fatalf("failed to migrate user: %v", err)
 	}
-	if err := rbac.MigrateForTest(db.DB); err != nil {
+	if err := rbactest.Migrate(db.DB); err != nil {
 		t.Fatalf("failed to migrate rbac: %v", err)
 	}
 

@@ -151,18 +151,18 @@ func marshalServer(t *testing.T, msg *messages.ServerMessage) []byte {
 
 func TestHandleServerMessage_Ping(t *testing.T) {
 	pingts := time.Now().UnixMilli()
+	pingBytes := marshalServer(t, &messages.ServerMessage{
+		Payload: &messages.ServerMessage_Ping{
+			Ping: &messages.PingRequest{Timestamp: pingts},
+		},
+	})
 
 	var receivedPong *messages.PongResponse
 	done := make(chan struct{})
 
 	srv := newTestServer(t, func(serverConn *websocket.Conn) {
 		defer close(done)
-		ping := &messages.ServerMessage{
-			Payload: &messages.ServerMessage_Ping{
-				Ping: &messages.PingRequest{Timestamp: pingts},
-			},
-		}
-		if err := serverConn.WriteMessage(websocket.BinaryMessage, marshalServer(t, ping)); err != nil {
+		if err := serverConn.WriteMessage(websocket.BinaryMessage, pingBytes); err != nil {
 			t.Errorf("write ping: %v", err)
 			return
 		}
@@ -1114,7 +1114,11 @@ func TestHandleServerMessage_DropsUnencryptedNonPing(t *testing.T) {
 	msg := &messages.ServerMessage{
 		Payload: &messages.ServerMessage_KeyExchangeInit{KeyExchangeInit: &messages.KeyExchangeInit{}},
 	}
-	handleServerMessage(context.Background(), msg, nil, &stubSender{}, nil, nil, newStreamManager()) // must return without panic
+	sender := &stubSender{sent: make(chan *messages.ClientMessage, 1)}
+	handleServerMessage(context.Background(), msg, nil, sender, nil, nil, newStreamManager())
+	if len(sender.sent) != 0 {
+		t.Errorf("expected unencrypted non-ping message to be dropped, got %d outgoing messages", len(sender.sent))
+	}
 }
 
 type stubPoller struct {

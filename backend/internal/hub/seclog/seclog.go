@@ -40,6 +40,14 @@ func Init(l zerolog.Logger) {
 	current.Store(&l)
 }
 
+// Swap replaces the active security logger and returns a function that restores
+// the previous one.
+func Swap(l zerolog.Logger) func() {
+	l = l.With().Str("category", "security").Logger()
+	previous := current.Swap(&l)
+	return func() { current.Store(previous) }
+}
+
 func Warn(c *gin.Context, event string, fields ...any) {
 	write(c, current.Load().Warn(), event, fields)
 }
