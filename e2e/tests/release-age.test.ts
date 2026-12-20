@@ -27,7 +27,12 @@ async function seedApplication(page: Page) {
 		{},
 		{
 			branches: {
-				main: { files: { "compose.yaml": "services:\n  web:\n    image: busybox:1.37\n" } },
+				main: {
+					files: {
+						"compose.yaml":
+							"services:\n  web:\n    image: busybox:1.37\n  db:\n    image: postgres:17\n    x-orcacd:\n      auto-update: false\n",
+					},
+				},
 			},
 		},
 	);
@@ -93,6 +98,24 @@ test.describe("Release age", () => {
 		expect((await api(page, "GET", `/applications/${appId}`)).body).toMatchObject({
 			releaseAge: { serviceOverrides: { web: 3 * day }, exemptServices: [] },
 		});
+	});
+
+	test("services can be left out of automatic image updates", async ({ page }) => {
+		// auto-update in x-orcacd of a service turns them off and can only be changed there.
+		expect((await api(page, "GET", `/applications/${appId}`)).body).toMatchObject({
+			autoUpdate: { disabledServices: ["db"] },
+			managedSettings: expect.arrayContaining(["autoUpdate.services.db"]),
+		});
+		const setService = (service: string, enabled: boolean) =>
+			api(page, "PUT", `/applications/${appId}/auto-update/services/${service}`, { enabled });
+		expect((await setService("db", true)).status).toBe(409);
+
+		const disabled = await setService("web", false);
+		expect(disabled.status).toBe(200);
+		expect(disabled.body).toMatchObject({ autoUpdate: { disabledServices: ["db", "web"] } });
+		const enabled = await setService("web", true);
+		expect(enabled.status).toBe(200);
+		expect(enabled.body).toMatchObject({ autoUpdate: { disabledServices: ["db"] } });
 	});
 
 	test("the global age input keeps the unit of the saved age", async ({ page }) => {

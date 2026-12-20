@@ -130,6 +130,7 @@ type applicationResponse struct {
 	AutoSyncPaused               bool                      `json:"autoSyncPaused" required:"true" doc:"Automatic syncs are paused after a rollback until they are resumed"`
 	Rollback                     rollbackSettingsResponse  `json:"rollback" required:"true"`
 	ReleaseAge                   releaseAgeSettings        `json:"releaseAge" required:"true"`
+	AutoUpdate                   autoUpdateSettings        `json:"autoUpdate" required:"true"`
 	ImageWebhookEnabled          bool                      `json:"imageWebhookEnabled" required:"true"`
 	ImageWebhookUrl              *string                   `json:"imageWebhookUrl,omitempty"`
 	Warnings                     []composewarnings.Warning `json:"warnings" required:"true" doc:"Problems found in the compose file"`
@@ -492,7 +493,8 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	omit := []string{"SyncStatus", "HealthStatus", "LastSyncedAt", "LastSyncError", "LastSyncSource", "FailedFilesCommit", "FailedFilesRevision",
 		"CurrentDeploymentId", "RolledBackAt", "RolledBackCommit", "RolledBackReason", "AutoSyncPaused",
 		"RollbackEnabled", "RollbackOnDeployFailure", "RollbackOnUnhealthy", "RollbackHealthTimeoutSeconds", "RollbackPauseAutoSync",
-		"MinimumReleaseAgeSeconds", "ReleaseAgeAllowedRegistries", "ReleaseAgeServiceOverrides", "ReleaseAgeExemptServices"}
+		"MinimumReleaseAgeSeconds", "ReleaseAgeAllowedRegistries", "ReleaseAgeServiceOverrides", "ReleaseAgeExemptServices",
+		"AutoUpdateDisabledServices"}
 	if targetChanged {
 		application.CatchUpPending = false
 	} else {
@@ -711,8 +713,9 @@ var PullApplicationImagesHandler = restapi.Handler(huma.Operation{
 	Path:          "/applications/{id}/pull-images",
 	DefaultStatus: http.StatusAccepted,
 	Summary:       "Pull the images of an application",
-	Description: "Asks the agent to pull newer images and redeploy the application when any image changed. " +
-		"Not possible while the application is rolled back. " +
+	Description: "Asks the agent to pull newer images and redeploy the services whose images changed. " +
+		"Services without automatic image updates are left as they are. " +
+		"Not possible while the application is rolled back, or when its agent must be upgraded to leave services without automatic image updates as they are (409). " +
 		requires(models.ResourceApplication, models.ActionPullImages),
 	Tags:     []string{tagApplications},
 	Security: restapi.Authenticated,
@@ -728,6 +731,10 @@ var PullApplicationImagesHandler = restapi.Handler(huma.Operation{
 
 	if application.RolledBackAt != nil {
 		return nil, huma.Error409Conflict("application is rolled back; deploy it again before pulling images")
+	}
+
+	if err := hubApplications.CheckImagePull(&application, nil); err != nil {
+		return nil, huma.Error409Conflict(err.Error())
 	}
 
 	actorUserID, actorName := eventActor(restapi.GinContext(ctx))
@@ -833,6 +840,7 @@ func toApplicationResponse(app *models.Application) applicationResponse {
 			PauseAutoSync:        app.RollbackPauseAutoSync,
 		},
 		ReleaseAge:          toReleaseAgeSettings(app),
+		AutoUpdate:          autoUpdateSettings{DisabledServices: nonNil(app.AutoUpdateDisabledServices)},
 		ImageWebhookEnabled: app.ImageWebhookSecret != nil,
 		Warnings:            warnings,
 		ManagedSettings:     nonNil(app.ManagedSettings),

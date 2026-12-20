@@ -766,6 +766,9 @@
             "description": "Automatic syncs are paused after a rollback until they are resumed",
             "type": "boolean"
           },
+          "autoUpdate": {
+            "$ref": "#/components/schemas/AutoUpdateSettings"
+          },
           "branch": {
             "type": "string"
           },
@@ -945,6 +948,7 @@
           "autoSyncPaused",
           "rollback",
           "releaseAge",
+          "autoUpdate",
           "imageWebhookEnabled",
           "warnings",
           "managedSettings",
@@ -1156,6 +1160,25 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AutoUpdateSettings": {
+        "additionalProperties": true,
+        "properties": {
+          "disabledServices": {
+            "description": "Compose services that image polling, image pull webhooks and image pulls of the whole application leave as they are",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "disabledServices"
+        ],
         "type": "object"
       },
       "Bucket": {
@@ -2704,8 +2727,19 @@
         "additionalProperties": true,
         "properties": {
           "pullImages": {
-            "description": "Pull the images of the applications and redeploy them",
+            "description": "Pull the images of the applications and redeploy the services whose images changed",
             "type": "boolean"
+          },
+          "services": {
+            "description": "Limits pullImages to these compose services, which are updated even when their automatic image updates are off. Every name must be a service of one of the applications (422), unless syncRepo is set, which deploys services the commit adds. Applications without any of them skip the pull.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "syncRepo": {
             "description": "Sync the applications to the commit of the workflow run",
@@ -2833,6 +2867,16 @@
             "type": "string"
           },
           "status": {
+            "description": "disabled means automatic image updates of the service are turned off, the other fields still show the last check",
+            "enum": [
+              "up_to_date",
+              "waiting",
+              "blocked",
+              "updated",
+              "failed",
+              "available",
+              "disabled"
+            ],
             "type": "string"
           }
         },
@@ -4812,6 +4856,19 @@
           "onUnhealthy",
           "healthTimeoutSeconds",
           "pauseAutoSync"
+        ],
+        "type": "object"
+      },
+      "UpdateServiceAutoUpdateRequest": {
+        "additionalProperties": true,
+        "properties": {
+          "enabled": {
+            "description": "Whether image polling, image pull webhooks and image pulls of the whole application update the images of the service",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
         ],
         "type": "object"
       },
@@ -8113,6 +8170,128 @@
         ]
       }
     },
+    "/applications/{id}/auto-update/services/{service}": {
+      "put": {
+        "description": "Sets whether image polling, image pull webhooks and image pulls of the whole application update the images of one compose service. Its images are still checked, and a pull that names the service still updates it. At most 100 services can have them turned off. Not possible when x-orcacd of the service sets it (409). Needs the `application:pull_images` permission.",
+        "operationId": "update-service-auto-update",
+        "parameters": [
+          {
+            "description": "The ID of the application",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The ID of the application",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the compose service",
+            "in": "path",
+            "name": "service",
+            "required": true,
+            "schema": {
+              "description": "The name of the compose service",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateServiceAutoUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired authentication"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Turn automatic image updates of a service on or off",
+        "tags": [
+          "Applications"
+        ]
+      }
+    },
     "/applications/{id}/containers": {
       "get": {
         "description": "Loads the containers from the agent of the application. Answers 422 when the agent is too old for container monitoring, 503 while it is offline, 504 when it doesn't respond in time and 502 when it fails. Needs the `application:read` permission.",
@@ -9407,7 +9586,7 @@
     },
     "/applications/{id}/pull-images": {
       "post": {
-        "description": "Asks the agent to pull newer images and redeploy the application when any image changed. Not possible while the application is rolled back. Needs the `application:pull_images` permission.",
+        "description": "Asks the agent to pull newer images and redeploy the services whose images changed. Services without automatic image updates are left as they are. Not possible while the application is rolled back, or when its agent must be upgraded to leave services without automatic image updates as they are (409). Needs the `application:pull_images` permission.",
         "operationId": "pull-application-images",
         "parameters": [
           {

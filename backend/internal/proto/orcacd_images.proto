@@ -49,6 +49,9 @@ message ReleaseAgePolicy {
   // Services an admin let wait less than enforced_minimum_seconds, so it
   // doesn't raise their age.
   repeated string enforced_exempt_services = 6;
+  // Services whose images are checked but only updated by a pull that names
+  // them in PullImagesRequest.services.
+  repeated string auto_update_disabled_services = 7;
 }
 
 message PullImagesRequest {
@@ -61,6 +64,10 @@ message PullImagesRequest {
   // Limits the pull to these images, e.g. the ones an image pull webhook
   // announced. They still wait for the release age.
   repeated string webhook_images = 7;
+  // Limits the pull to these compose services, which are updated even when
+  // their automatic updates are off. Empty pulls every service whose
+  // automatic updates are on.
+  repeated string services = 8;
 }
 
 // ImageCheckRequest compares the images of an application with their
