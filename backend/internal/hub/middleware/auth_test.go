@@ -14,7 +14,9 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/rbac"
+	"github.com/OrcaCD/orca-cd/internal/hub/rbac/rbactest"
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
+	"github.com/OrcaCD/orca-cd/internal/hub/seclog/seclogtest"
 	"github.com/OrcaCD/orca-cd/internal/hub/sse"
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog"
@@ -45,7 +47,7 @@ func setupAuthTest(t *testing.T, users ...*models.User) {
 	if err := testDB.AutoMigrate(&models.User{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
-	if err := rbac.MigrateForTest(testDB); err != nil {
+	if err := rbactest.Migrate(testDB); err != nil {
 		t.Fatalf("failed to migrate roles: %v", err)
 	}
 	for _, user := range users {
@@ -130,7 +132,7 @@ func TestRequireAuth_MissingCookie(t *testing.T) {
 
 func TestRequireAuth_InvalidToken(t *testing.T) {
 	setupAuthTest(t)
-	events := seclog.CaptureForTest(t)
+	events := seclogtest.CaptureForTest(t)
 
 	router := gin.New()
 	router.GET("/protected", RequireAuth(), func(c *gin.Context) {
@@ -170,7 +172,7 @@ func TestRequireAuth_RejectsDeletedUser(t *testing.T) {
 func TestRequireAuth_RejectsOutdatedTokenVersion(t *testing.T) {
 	user := &models.User{Id: "user-123", Name: "admin", Email: "admin@example.com"}
 	setupAuthTest(t, user)
-	events := seclog.CaptureForTest(t)
+	events := seclogtest.CaptureForTest(t)
 	token := generateToken(t, user)
 
 	if _, err := gorm.G[models.User](db.DB).Where("id = ?", user.Id).Update(t.Context(), "token_version", user.TokenVersion+1); err != nil {
@@ -318,7 +320,7 @@ func TestRequireAuth_APITokenRejected(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			events := seclog.CaptureForTest(t)
+			events := seclogtest.CaptureForTest(t)
 
 			w := serveWithAPIToken(router, http.MethodGet, "/protected", tt.token)
 
@@ -478,7 +480,7 @@ func TestRequireAuth_APITokenMarksUse(t *testing.T) {
 func TestRequireSession(t *testing.T) {
 	user := &models.User{Id: "user-123", Name: "CI", Email: "ci@example.com"}
 	plain, _ := setupAPITokenAuthTest(t, user)
-	events := seclog.CaptureForTest(t)
+	events := seclogtest.CaptureForTest(t)
 
 	router := gin.New()
 	router.GET("/session", RequireAuth(), RequireSession(), func(c *gin.Context) {

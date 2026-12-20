@@ -20,6 +20,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/repositories"
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
+	"github.com/OrcaCD/orca-cd/internal/hub/seclog/seclogtest"
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog"
 	"gorm.io/gorm"
@@ -57,9 +58,13 @@ func setupTestDBWithWebhookRepos(t *testing.T) {
 	t.Helper()
 	setupTestDBWithRepos(t)
 	nop := zerolog.Nop()
-	applications.DefaultQueue = applications.NewQueue(&nop)
-	applications.DefaultQueue.Start()
-	t.Cleanup(func() { applications.DefaultQueue = nil })
+	q := applications.NewQueue(&nop)
+	applications.DefaultQueue = q
+	q.Start()
+	t.Cleanup(func() {
+		q.Stop()
+		applications.DefaultQueue = nil
+	})
 }
 
 // githubSig computes the X-Hub-Signature-256 header value for a given secret and body.
@@ -115,7 +120,7 @@ func makeWebhookRequest(repoID, body string) (*gin.Context, *httptest.ResponseRe
 
 func TestWebhookHandler_NotFound(t *testing.T) {
 	setupTestDBWithWebhookRepos(t)
-	events := seclog.CaptureForTest(t)
+	events := seclogtest.CaptureForTest(t)
 
 	c, w := makeWebhookRequest("nonexistent-id", `{}`)
 	WebhookHandler(c)

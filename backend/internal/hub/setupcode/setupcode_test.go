@@ -29,9 +29,13 @@ func TestGenerate(t *testing.T) {
 func TestGenerate_DifferentCodes(t *testing.T) {
 	t.Cleanup(Clear)
 
-	_ = Generate()
+	if err := Generate(); err != nil {
+		t.Fatalf("first Generate() error: %v", err)
+	}
 	first := Code()
-	_ = Generate()
+	if err := Generate(); err != nil {
+		t.Fatalf("second Generate() error: %v", err)
+	}
 	if first == Code() {
 		t.Error("expected a fresh code on every Generate()")
 	}

@@ -1,4 +1,4 @@
-package seclog
+package seclogtest
 
 import (
 	"bytes"
@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
 	"github.com/rs/zerolog"
 )
 
@@ -24,9 +25,7 @@ func CaptureForTest(t *testing.T) *Capture {
 	t.Helper()
 
 	c := &Capture{}
-	previous := current.Load()
-	Init(zerolog.New(c))
-	t.Cleanup(func() { current.Store(previous) })
+	t.Cleanup(seclog.Swap(zerolog.New(c)))
 	return c
 }
 

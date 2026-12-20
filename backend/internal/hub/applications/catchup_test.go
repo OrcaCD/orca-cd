@@ -87,7 +87,9 @@ func (r *recordingCatchUpDeployer) TriggerApplicationDeployOrDefer(_ context.Con
 		requestID:   requestID,
 	})
 	r.mu.Unlock()
-	_, _ = gorm.G[models.Application](db.DB).Where("id = ?", app.Id).Update(context.Background(), "sync_status", models.Syncing)
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).Update(context.Background(), "sync_status", models.Syncing); err != nil {
+		return err
+	}
 	return nil
 }
 

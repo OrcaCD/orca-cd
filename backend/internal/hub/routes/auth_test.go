@@ -19,6 +19,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/rbac"
+	"github.com/OrcaCD/orca-cd/internal/hub/rbac/rbactest"
 	"github.com/OrcaCD/orca-cd/internal/hub/setupcode"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/gin-gonic/gin"
@@ -52,7 +53,7 @@ func setupTestDB(t *testing.T) {
 	if err := testDB.AutoMigrate(&models.Passkey{}, &models.PasskeyEnrollment{}, &models.User{}, &models.OIDCProvider{}, &models.UserOIDCIdentity{}, &models.AuditLog{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
-	if err := rbac.MigrateForTest(testDB); err != nil {
+	if err := rbactest.Migrate(testDB); err != nil {
 		t.Fatalf("failed to migrate roles: %v", err)
 	}
 

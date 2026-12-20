@@ -51,6 +51,7 @@ type Client struct {
 	versions     map[string]string
 	ctx          context.Context
 	cancel       context.CancelFunc
+	bgWG         sync.WaitGroup
 }
 
 func New(log zerolog.Logger, deploymentsDir string, allowedPrivilegedApps map[string]struct{}, restrictMountsToDeployDir bool) (*Client, error) {
@@ -86,16 +87,16 @@ func New(log zerolog.Logger, deploymentsDir string, allowedPrivilegedApps map[st
 		cancel:                    cancel,
 	}
 	c.healthWatcher = newHealthWatcher(c)
-	go c.runDaemonStateNotifier()
+	c.bgWG.Go(c.runDaemonStateNotifier)
 
 	if c.pingDaemon() {
-		go c.startEventLoop()
+		c.bgWG.Go(c.startEventLoop)
 		c.resyncApplicationHealth()
 	} else {
 		log.Warn().Msg("Docker daemon unreachable, will keep retrying in the background")
-		go c.waitForDaemon()
+		c.bgWG.Go(c.waitForDaemon)
 	}
-	go c.startHealthResyncLoop()
+	c.bgWG.Go(c.startHealthResyncLoop)
 
 	return c, nil
 }
@@ -103,6 +104,7 @@ func New(log zerolog.Logger, deploymentsDir string, allowedPrivilegedApps map[st
 func (c *Client) Close() {
 	c.cancel()
 	c.healthWatcher.stop()
+	c.bgWG.Wait()
 }
 
 func (c *Client) CLI() command.Cli {
@@ -358,7 +360,7 @@ func (c *Client) restartEventLoop(err error) {
 	} else {
 		c.log.Warn().Msg("Docker event stream closed unexpectedly, reconnecting")
 	}
-	go c.waitForDaemon()
+	c.bgWG.Go(c.waitForDaemon)
 }
 
 func (c *Client) handleEvent(msg events.Message) {
@@ -444,8 +446,8 @@ func (c *Client) waitForDaemon() {
 		case <-ticker.C:
 			ticks++
 			if c.pingDaemon() {
-				go c.startEventLoop()
-				go c.resyncApplicationHealth()
+				c.bgWG.Go(c.startEventLoop)
+				c.bgWG.Go(c.resyncApplicationHealth)
 				return
 			}
 			if ticks%12 == 0 {

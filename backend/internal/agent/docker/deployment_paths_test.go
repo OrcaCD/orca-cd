@@ -148,7 +148,7 @@ func TestDeploymentPaths_ProtectEnvFilesOfOtherApplications(t *testing.T) {
 	}
 	for name, source := range sources {
 		for _, restrict := range []bool{false, true} {
-			t.Run(name, func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/restrict=%v", name, restrict), func(t *testing.T) {
 				rules := rules
 				if restrict {
 					rules.restrictMountsDir = rules.deploymentsDir
