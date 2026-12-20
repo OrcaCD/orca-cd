@@ -96,3 +96,10 @@ func TestExemptServices(t *testing.T) {
 		t.Errorf("Policy exempt services = %v, want [web]", got)
 	}
 }
+
+func TestPolicy_AutoUpdateDisabledServices(t *testing.T) {
+	app := models.Application{AutoUpdateDisabledServices: []string{"db", "cache"}}
+	if got := Policy(&app, models.Settings{}).AutoUpdateDisabledServices; !slices.Equal(got, []string{"db", "cache"}) {
+		t.Errorf("AutoUpdateDisabledServices = %v, want [db cache]", got)
+	}
+}

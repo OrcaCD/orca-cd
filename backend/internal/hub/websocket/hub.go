@@ -519,13 +519,23 @@ func (h *Hub) SendAgentSettings(ctx context.Context, agentID string, apps []mode
 		h.log.Error().Err(err).Str("agent_id", agentID).Msg("failed to load the global release age settings")
 		return false
 	}
+	selective := h.HasCapability(agentID, CapabilitySelectiveImageUpdates)
 	pollSettings := make([]*messages.ImagePollSettings, 0, len(apps))
 	for i := range apps {
+		// A rolled back application runs pinned images until it is deployed again.
+		enabled := apps[i].ImagePollEnabled && apps[i].RolledBackAt == nil
+		// An agent without selective image updates would also update the
+		// services whose automatic updates are off. Its AgentInfo sends the
+		// settings again once it advertised the capability.
+		if enabled && len(apps[i].AutoUpdateDisabledServices) > 0 && !selective {
+			enabled = false
+			h.log.Warn().Str("agent_id", agentID).Str("application_id", apps[i].Id).
+				Msg("image polling of the application is paused until its agent supports services without automatic image updates")
+		}
 		pollSettings = append(pollSettings, &messages.ImagePollSettings{
 			ApplicationId:   apps[i].Id,
 			ApplicationName: apps[i].Name.String(),
-			// A rolled back application runs pinned images until it is deployed again.
-			Enabled:         apps[i].ImagePollEnabled && apps[i].RolledBackAt == nil,
+			Enabled:         enabled,
 			IntervalSeconds: apps[i].ImagePollIntervalSeconds,
 			DeleteOldImages: apps[i].DeleteOldImages,
 			ImageRetention:  retentions[apps[i].Id],

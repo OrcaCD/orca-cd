@@ -117,6 +117,10 @@ type Application struct {
 	// ReleaseAgeExemptServices are services whose override an admin set below
 	// the global minimum release age or to 0, which the global one doesn't raise.
 	ReleaseAgeExemptServices []string `gorm:"serializer:json;type:text;not null;default:'[]'"`
+	// AutoUpdateDisabledServices are compose services that image polling,
+	// image pull webhooks and pulls of the whole application leave as they
+	// are. A pull that names a service still updates it.
+	AutoUpdateDisabledServices []string `gorm:"serializer:json;type:text;not null;default:'[]'"`
 	// ManagedSettings are the settings that come from x-orcacd in the compose
 	// file, which can't be changed through the API.
 	ManagedSettings []string `gorm:"serializer:json;type:text;not null;default:'[]'"`

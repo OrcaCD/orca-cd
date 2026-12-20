@@ -429,6 +429,81 @@ func TestParse_TooManyServiceReleaseAges(t *testing.T) {
 	}
 }
 
+func TestParse_ServiceAutoUpdates(t *testing.T) {
+	cfg := mustParse(t, `
+services:
+  web:
+    image: nginx
+    x-orcacd:
+      auto-update: false
+  db:
+    image: postgres
+    x-orcacd:
+      auto-update: true
+  cache:
+    image: redis
+`)
+	app := defaultApplication()
+	app.AutoUpdateDisabledServices = []string{"cache", "db"}
+	changed := cfg.Apply(&app)
+
+	// x-orcacd turns db on again, cache was turned off through the API.
+	if want := []string{"cache", "web"}; !slices.Equal(app.AutoUpdateDisabledServices, want) {
+		t.Errorf("AutoUpdateDisabledServices = %v, want %v", app.AutoUpdateDisabledServices, want)
+	}
+	if want := []string{ServiceAutoUpdateSetting("db"), ServiceAutoUpdateSetting("web")}; !slices.Equal(app.ManagedSettings, want) {
+		t.Errorf("ManagedSettings = %v, want %v", app.ManagedSettings, want)
+	}
+	if !slices.Equal(changed, []string{"AutoUpdateDisabledServices"}) {
+		t.Errorf("changed = %v, want [AutoUpdateDisabledServices]", changed)
+	}
+	if changed := cfg.Apply(&app); len(changed) != 0 {
+		t.Errorf("expected applying the same config again to change nothing, got %v", changed)
+	}
+
+	// Removing x-orcacd of a service updates it automatically again, but keeps
+	// services turned off through the API.
+	changed = mustParse(t, "services:\n  web:\n    image: nginx\n").Apply(&app)
+	if want := []string{"cache"}; !slices.Equal(app.AutoUpdateDisabledServices, want) {
+		t.Errorf("AutoUpdateDisabledServices = %v, want %v", app.AutoUpdateDisabledServices, want)
+	}
+	if !slices.Equal(changed, []string{"AutoUpdateDisabledServices"}) || len(app.ManagedSettings) != 0 {
+		t.Errorf("changed = %v, managed = %v", changed, app.ManagedSettings)
+	}
+}
+
+// The services turned off through the API and by x-orcacd are kept sorted,
+// so a sync after a change through the API doesn't write them again.
+func TestApply_ServiceAutoUpdatesSorted(t *testing.T) {
+	cfg := mustParse(t, "services:\n  web:\n    image: nginx\n    x-orcacd:\n      auto-update: false\n")
+	app := defaultApplication()
+	app.AutoUpdateDisabledServices = []string{"worker"}
+
+	cfg.Apply(&app)
+	if want := []string{"web", "worker"}; !slices.Equal(app.AutoUpdateDisabledServices, want) {
+		t.Errorf("AutoUpdateDisabledServices = %v, want %v", app.AutoUpdateDisabledServices, want)
+	}
+	if changed := cfg.Apply(&app); len(changed) != 0 {
+		t.Errorf("expected applying the same config again to change nothing, got %v", changed)
+	}
+}
+
+func TestParse_ServiceAutoUpdateErrors(t *testing.T) {
+	_, err := Parse("services:\n  web:\n    x-orcacd:\n      auto-update: no thanks\n")
+	if err == nil || !strings.Contains(err.Error(), `services."web".x-orcacd.auto-update: must be true or false`) {
+		t.Errorf("expected an error for an invalid auto-update, got %v", err)
+	}
+
+	var compose strings.Builder
+	compose.WriteString("services:\n")
+	for i := range maxDisabledAutoUpdates + 1 {
+		fmt.Fprintf(&compose, "  s%d:\n    x-orcacd:\n      auto-update: false\n", i)
+	}
+	if _, err := Parse(compose.String()); err == nil || !strings.Contains(err.Error(), "at most 100 services can set auto-update") {
+		t.Errorf("expected an error for too many services without automatic updates, got %v", err)
+	}
+}
+
 func TestParse_NumericServiceName(t *testing.T) {
 	cfg := mustParse(t, "services:\n  2048:\n    image: game\n    x-orcacd:\n      release-age: 1h\n")
 	app := defaultApplication()
@@ -462,7 +537,8 @@ func TestSchemaMatchesServiceSettings(t *testing.T) {
 	}
 	var paths []string
 	collectSchemaPaths(t, schema.Defs["service"], "", &paths)
-	if want := []string{"release-age"}; !slices.Equal(paths, want) {
+	slices.Sort(paths)
+	if want := []string{"auto-update", "release-age"}; !slices.Equal(paths, want) {
 		t.Errorf("schema keys = %v, want %v", paths, want)
 	}
 }
@@ -525,5 +601,18 @@ func TestParseFor_On(t *testing.T) {
 	app := defaultApplication()
 	if _, err := ParseFor(&app, "x-orcacd:\n  sync: auto\n"); err == nil {
 		t.Error("expected an invalid x-orcacd to be rejected")
+	}
+}
+
+func TestServiceNames(t *testing.T) {
+	names, ok := ServiceNames("services:\n  web:\n    image: nginx\n  db:\n    image: postgres\n")
+	if !ok || !slices.Equal(names, []string{"db", "web"}) {
+		t.Errorf("ServiceNames = %v, %v, want [db web], true", names, ok)
+	}
+	if names, ok := ServiceNames("services: [web"); ok || names != nil {
+		t.Errorf("expected invalid YAML to be reported, got %v, %v", names, ok)
+	}
+	if names, ok := ServiceNames(strings.Repeat("#", maxComposeSize+1)); ok || names != nil {
+		t.Errorf("expected an oversized file to be reported, got %v, %v", names, ok)
 	}
 }

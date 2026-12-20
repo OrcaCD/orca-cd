@@ -1922,6 +1922,45 @@ func TestPullApplicationImagesHandler_AgentUnavailable(t *testing.T) {
 	}
 }
 
+// Turned off services would be updated by an agent that can't leave them out,
+// so the pull waits for an upgrade of the agent.
+func TestPullApplicationImagesHandler_NeedsSelectiveImageUpdates(t *testing.T) {
+	setupTestDBWithApplications(t)
+
+	repo := seedTestRepository(t, "https://github.com/owner/repo-pull-old-agent")
+	agent := seedTestAgent(t, "agent-pull-old")
+	app := seedTestApplication(t, repo.Id, agent.Id, "Pull Me")
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Update(t.Context(), "auto_update_disabled_services", `["db"]`); err != nil {
+		t.Fatalf("turn off automatic image updates: %v", err)
+	}
+
+	nop := zerolog.Nop()
+	hub := websocket.NewHub(&nop)
+	websocket.DefaultHub = hub
+	t.Cleanup(func() { websocket.DefaultHub = nil })
+	client, err := hub.Register(agent.Id, nil)
+	if err != nil {
+		t.Fatalf("failed to register agent: %v", err)
+	}
+	client.SetCapabilities([]string{websocket.CapabilityImageCheck})
+
+	c, w := makeAuthContext(t, "user-1")
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/applications/"+app.Id+"/pull-images", nil)
+	c.Params = gin.Params{{Key: "id", Value: app.Id}}
+
+	PullApplicationImagesHandler(c)
+
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "upgrade the agent") {
+		t.Fatalf("expected 409 asking for an agent upgrade, got %d: %s", w.Code, w.Body.String())
+	}
+	select {
+	case msg := <-client.Send:
+		t.Fatalf("expected no request to the agent, got %T", msg.Payload)
+	default:
+	}
+}
+
 func TestParseRFC3339Timestamp(t *testing.T) {
 	t.Run("nil value", func(t *testing.T) {
 		parsed, ok := parseRFC3339Timestamp(nil)

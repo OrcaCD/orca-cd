@@ -735,3 +735,39 @@ func TestSendWithCapability(t *testing.T) {
 		t.Fatal("request was not queued")
 	}
 }
+
+// Polling an application with services without automatic updates would update
+// them on an agent without selective image updates.
+func TestHub_SendAgentSettings_PausesPollingWithoutSelectiveImageUpdates(t *testing.T) {
+	log := testLogger()
+	h := NewHub(&log)
+	conn := newTestWSConn(t)
+	defer conn.Close() //nolint:errcheck
+	client, err := h.Register("agent-1", conn)
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	apps := []models.Application{
+		{Id: "app-1", ImagePollEnabled: true, ImagePollIntervalSeconds: 120, AutoUpdateDisabledServices: []string{"db"}},
+		{Id: "app-2", ImagePollEnabled: true, ImagePollIntervalSeconds: 120},
+	}
+	enabled := func() map[string]bool {
+		t.Helper()
+		if !h.SendAgentSettings(t.Context(), "agent-1", apps) {
+			t.Fatal("expected the settings to be sent")
+		}
+		byID := map[string]bool{}
+		for _, s := range (<-client.Send).GetAgentSettings().GetImagePollSettings() {
+			byID[s.ApplicationId] = s.Enabled
+		}
+		return byID
+	}
+
+	if got := enabled(); got["app-1"] || !got["app-2"] {
+		t.Errorf("enabled = %v, want polling of app-1 paused", got)
+	}
+	client.SetCapabilities([]string{CapabilitySelectiveImageUpdates})
+	if got := enabled(); !got["app-1"] || !got["app-2"] {
+		t.Errorf("enabled = %v, want polling of both applications", got)
+	}
+}

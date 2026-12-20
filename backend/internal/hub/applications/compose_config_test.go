@@ -1,6 +1,7 @@
 package applications
 
 import (
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -368,5 +369,37 @@ func TestProcessSyncJob_ComposeConfig_OffKeepsSettings(t *testing.T) {
 	updated := loadApp(t, app.Id)
 	if updated.Icon == "rocket" || len(updated.ManagedSettings) != 0 || updated.LastSyncError == nil || *updated.LastSyncError != "" {
 		t.Errorf("expected x-orcacd to be ignored, got %+v", updated)
+	}
+}
+
+// A sync that read the services without automatic image updates before a
+// request changed them doesn't overwrite that change.
+func TestKeepAutoUpdates_FailsWhenChangedDuringSync(t *testing.T) {
+	setupTestDB(t)
+	app := seedSyncedApp(t)
+	if err := db.DB.Model(&models.Application{}).Where("id = ?", app.Id).
+		Update("auto_update_disabled_services", `["web"]`).Error; err != nil {
+		t.Fatal(err)
+	}
+	nop := zerolog.Nop()
+	columns := []string{"AutoUpdateDisabledServices"}
+
+	synced := loadApp(t, app.Id)
+	synced.AutoUpdateDisabledServices = []string{"db"}
+	source := keepAutoUpdates(syncSource(app), nil, columns)
+	if err := saveApplication(t.Context(), source, &synced, columns, &nop); !errors.Is(err, errSettingsChangedDuringSync) {
+		t.Fatalf("saveApplication() = %v, want errSettingsChangedDuringSync", err)
+	}
+	if got := loadApp(t, app.Id).AutoUpdateDisabledServices; !slices.Equal(got, []string{"web"}) {
+		t.Errorf("AutoUpdateDisabledServices = %v, want [web]", got)
+	}
+
+	synced.AutoUpdateDisabledServices = []string{"db", "web"}
+	source = keepAutoUpdates(syncSource(app), []string{"web"}, columns)
+	if err := saveApplication(t.Context(), source, &synced, columns, &nop); err != nil {
+		t.Fatalf("saveApplication() = %v", err)
+	}
+	if got := loadApp(t, app.Id).AutoUpdateDisabledServices; !slices.Equal(got, []string{"db", "web"}) {
+		t.Errorf("AutoUpdateDisabledServices = %v, want [db web]", got)
 	}
 }
