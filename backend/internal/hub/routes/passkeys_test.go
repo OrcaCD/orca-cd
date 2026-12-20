@@ -22,6 +22,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/passkeys"
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
+	"github.com/OrcaCD/orca-cd/internal/hub/seclog/seclogtest"
 	"github.com/OrcaCD/orca-cd/internal/hub/setupcode"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/gin-gonic/gin"
@@ -220,7 +221,7 @@ func TestPasskeysSetupLoginAndReplay(t *testing.T) {
 
 func TestPasskeySecurityEventsPreserveLoginAndRegistrationSignals(t *testing.T) {
 	r := setupPasskeyTest(t)
-	events := seclog.CaptureForTest(t)
+	events := seclogtest.CaptureForTest(t)
 	w := passkeyRequest(t, r, "/begin", map[string]any{"name": "Admin", "email": "admin@example.com", "setupCode": "invalid"}, nil)
 	if w.Code != http.StatusForbidden || !events.Has(seclog.SetupCodeFailed, "") {
 		t.Fatal("invalid setup did not emit a security event")
@@ -284,7 +285,7 @@ func TestPasskeyCeremonyFailuresEmitSecurityEvents(t *testing.T) {
 					}
 					cookie = &http.Cookie{Name: ceremonyCookieName, Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
 				}
-				events := seclog.CaptureForTest(t)
+				events := seclogtest.CaptureForTest(t)
 				w := passkeyRequest(t, r, endpoint.path, nil, cookie)
 				if w.Code != http.StatusBadRequest || !events.Has(seclog.TokenRejected, "invalid_passkey_ceremony") {
 					t.Fatal("rejected ceremony did not emit a security event")
@@ -714,7 +715,7 @@ func TestPasskeyEnrollmentRechecksAuthorizationAtFinish(t *testing.T) {
 			if w.Code != http.StatusBadRequest || hasAuthCookie(w) {
 				t.Fatal("accepted a pending enrollment after authorization changed")
 			}
-			events := seclog.CaptureForTest(t)
+			events := seclogtest.CaptureForTest(t)
 			if w := passkeyRequest(t, r, "/begin", body, nil); w.Code != http.StatusForbidden {
 				t.Fatal("started registration with an invalid enrollment")
 			}
@@ -829,7 +830,7 @@ func TestPasskeyManagementRequiresFreshSingleUseVerification(t *testing.T) {
 	own.POST("/begin", BeginOwnPasskeyHandler)
 	own.POST("/finish", FinishOwnPasskeyHandler)
 	own.DELETE("/keys/:id", DeletePasskeyHandler)
-	events := seclog.CaptureForTest(t)
+	events := seclogtest.CaptureForTest(t)
 	if w := passkeyRequest(t, r, "/own/begin", map[string]any{"name": "Backup"}, nil); w.Code != http.StatusForbidden {
 		t.Fatal("session cookie alone authorized a new key")
 	}

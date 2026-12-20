@@ -1610,7 +1610,13 @@ func withDeletingAgent(t *testing.T, agentID string, success bool, errMsg string
 	if err != nil {
 		t.Fatalf("failed to register fake agent: %v", err)
 	}
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		client.Close()
+		<-done
+	})
 	go func() {
+		defer close(done)
 		for msg := range client.Send {
 			req := msg.GetDeleteRequest()
 			if req == nil {

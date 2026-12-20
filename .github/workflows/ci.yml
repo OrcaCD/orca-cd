@@ -175,7 +175,7 @@ jobs:
 
       - name: Run Tests
         working-directory: ./backend
-        run: gotestsum -- -tags=nomsgpack -failfast -race -shuffle=on -coverprofile=coverage.txt -covermode=atomic ./...
+        run: gotestsum -- -tags=nomsgpack,integration -failfast -race -shuffle=on -coverprofile=coverage.txt -covermode=atomic ./...
 
       - name: Upload coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

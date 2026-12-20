@@ -188,6 +188,7 @@ func Run(cfg Config) error {
 
 		applications.DefaultQueue = applications.NewQueue(&Log)
 		applications.DefaultQueue.Start()
+		defer applications.DefaultQueue.Stop()
 
 		applications.DefaultPoller = applications.NewPoller(&Log)
 		applications.DefaultPoller.Start()

@@ -194,6 +194,7 @@ func TestAgentPresence_RealTimerFires(t *testing.T) {
 	notifier := newAgentPresenceNotifier(time.Millisecond, func(agentId string, event models.NotificationEvent) {
 		events <- presenceEvent{agentId, event}
 	})
+	t.Cleanup(notifier.Stop)
 
 	notifier.Disconnected("agent-1")
 

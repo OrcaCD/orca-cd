@@ -142,9 +142,18 @@ func TestEncryptFailsWhenCounterExhausted(t *testing.T) {
 	}
 }
 
+func mustEncryptPing(t *testing.T, s *Session, ts int64) *messages.EncryptedPayload {
+	t.Helper()
+	env, err := s.Encrypt(&messages.PingRequest{Timestamp: ts})
+	if err != nil {
+		t.Fatalf("Encrypt(%d): %v", ts, err)
+	}
+	return env
+}
+
 func TestDecryptRejectsReplay(t *testing.T) {
 	hub, agent := newTestSessionPair(t)
-	env, _ := hub.Encrypt(&messages.PingRequest{Timestamp: 1})
+	env := mustEncryptPing(t, hub, 1)
 
 	if err := agent.Decrypt(env, &messages.PingRequest{}); err != nil {
 		t.Fatalf("first Decrypt: %v", err)
@@ -156,8 +165,8 @@ func TestDecryptRejectsReplay(t *testing.T) {
 
 func TestDecryptRejectsOutOfOrder(t *testing.T) {
 	hub, agent := newTestSessionPair(t)
-	env1, _ := hub.Encrypt(&messages.PingRequest{Timestamp: 1})
-	env2, _ := hub.Encrypt(&messages.PingRequest{Timestamp: 2})
+	env1 := mustEncryptPing(t, hub, 1)
+	env2 := mustEncryptPing(t, hub, 2)
 
 	if err := agent.Decrypt(env2, &messages.PingRequest{}); err != nil {
 		t.Fatalf("Decrypt newer frame: %v", err)
@@ -169,9 +178,9 @@ func TestDecryptRejectsOutOfOrder(t *testing.T) {
 
 func TestDecryptAllowsGaps(t *testing.T) {
 	hub, agent := newTestSessionPair(t)
-	env1, _ := hub.Encrypt(&messages.PingRequest{Timestamp: 1})
-	_, _ = hub.Encrypt(&messages.PingRequest{Timestamp: 2}) // never delivered
-	env3, _ := hub.Encrypt(&messages.PingRequest{Timestamp: 3})
+	env1 := mustEncryptPing(t, hub, 1)
+	_ = mustEncryptPing(t, hub, 2) // never delivered
+	env3 := mustEncryptPing(t, hub, 3)
 
 	if err := agent.Decrypt(env1, &messages.PingRequest{}); err != nil {
 		t.Fatalf("Decrypt first: %v", err)
@@ -183,7 +192,7 @@ func TestDecryptAllowsGaps(t *testing.T) {
 
 func TestDecryptRejectsReflectedFrame(t *testing.T) {
 	hub, _ := newTestSessionPair(t)
-	env, _ := hub.Encrypt(&messages.PingRequest{Timestamp: 1})
+	env := mustEncryptPing(t, hub, 1)
 
 	if err := hub.Decrypt(env, &messages.PingRequest{}); err == nil {
 		t.Fatal("expected a frame to be rejected by its own sender")
@@ -200,7 +209,7 @@ func TestDecryptForgedFrameDoesNotAdvanceCounter(t *testing.T) {
 		t.Fatal("expected forged frame to be rejected")
 	}
 
-	env, _ := hub.Encrypt(&messages.PingRequest{Timestamp: 1})
+	env := mustEncryptPing(t, hub, 1)
 	if err := agent.Decrypt(env, &messages.PingRequest{}); err != nil {
 		t.Fatalf("legit frame rejected after forged one: %v", err)
 	}

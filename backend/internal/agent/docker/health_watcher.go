@@ -317,13 +317,14 @@ func (w *healthWatcher) runEvaluation(appID string, evaluation *healthEvaluation
 
 	w.mu.Lock()
 	current := !w.stopped && w.evaluating[appID] == evaluation && w.epochs[appID] == evaluation.epoch
+	checkHealth := w.checkHealth
 	w.mu.Unlock()
 	if !current {
 		return
 	}
 
 	checkCtx, cancel := context.WithTimeout(evaluation.ctx, healthEvaluateTimeout)
-	health := w.checkHealth(checkCtx, appID)
+	health := checkHealth(checkCtx, appID)
 	cancel()
 	if health.State == HealthUnknown {
 		return
@@ -377,12 +378,14 @@ func (w *healthWatcher) reportApplicationStatus(ctx context.Context, sender Mess
 	defer w.reportMu.Unlock()
 	w.mu.Lock()
 	stopped := w.stopped
+	checkHealth := w.checkHealth
+	snapshotTimeout := w.snapshotTimeout
 	w.mu.Unlock()
 	if stopped {
 		return
 	}
 
-	snapshotCtx, cancel := context.WithTimeout(ctx, w.snapshotTimeout)
+	snapshotCtx, cancel := context.WithTimeout(ctx, snapshotTimeout)
 	defer cancel()
 	statuses := make([]*messages.ApplicationStatus, 0, len(appIDs))
 	reported := make(map[string]HealthReport, len(appIDs))
@@ -390,7 +393,7 @@ func (w *healthWatcher) reportApplicationStatus(ctx context.Context, sender Mess
 	for _, appID := range appIDs {
 		health := HealthReport{State: HealthUnknown}
 		if snapshotCtx.Err() == nil {
-			health = w.checkHealth(snapshotCtx, appID)
+			health = checkHealth(snapshotCtx, appID)
 		}
 		if snapshotCtx.Err() != nil {
 			health = HealthReport{State: HealthUnknown}
@@ -466,12 +469,14 @@ func (w *healthWatcher) reconcileMissingApplication(appID string) {
 	}
 	stopped := w.stopped
 	sender := w.sender
+	baseCtx := w.ctx
+	checkHealth := w.checkHealth
 	w.mu.Unlock()
 	reported := false
 	reportedHealth := HealthReport{State: HealthUnknown}
 	if !stopped && sender != nil {
-		checkCtx, cancel := context.WithTimeout(w.ctx, healthEvaluateTimeout)
-		health := w.checkHealth(checkCtx, appID)
+		checkCtx, cancel := context.WithTimeout(baseCtx, healthEvaluateTimeout)
+		health := checkHealth(checkCtx, appID)
 		checkErr := checkCtx.Err()
 		cancel()
 		if checkErr == nil {
