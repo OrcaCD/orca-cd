@@ -89,7 +89,7 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 		}
 		sendRetentionSettings(ctx, app, log)
 		if !verifying {
-			notifyApplication(result.ApplicationId, models.NotificationEventDeploymentSucceeded, applicationMessage(app, "Success: deployment succeeded for "+app.Name.String(), ""), log)
+			sendApplicationNotification(result.ApplicationId, models.NotificationEventDeploymentSucceeded, applicationMessage(app, "Success: deployment succeeded for "+app.Name.String(), ""), log)
 		}
 		return deployment != nil || hadRunningEvent
 	}
@@ -132,7 +132,7 @@ func handleDeployResult(parent context.Context, agentID string, result *messages
 	if ctx.Err() != nil {
 		return discarded != nil || hadRunningEvent
 	}
-	notifyApplication(result.ApplicationId, models.NotificationEventDeploymentFailed, applicationMessage(app, "Error: deployment failed for "+app.Name.String(), errMsg), log)
+	sendApplicationNotification(result.ApplicationId, models.NotificationEventDeploymentFailed, applicationMessage(app, "Error: deployment failed for "+app.Name.String(), errMsg), log)
 	if target != nil && !rollbackBeforeCompletion {
 		triggerAutomaticRollback(ctx, app, target, models.ApplicationEventSourceDeploymentFailure, event, log)
 	}

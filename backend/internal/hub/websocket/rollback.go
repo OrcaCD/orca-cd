@@ -33,7 +33,7 @@ func handleRollbackResult(ctx context.Context, agentID string, app *models.Appli
 		}
 		sse.PublishUpdate(sse.TopicApplications.For(app.Id))
 		if ctx.Err() == nil {
-			notifyApplication(app.Id, models.NotificationEventRollbackFailed, applicationMessage(app, "Error: rollback failed for "+app.Name.String()+": "+errMsg, errMsg), log)
+			sendApplicationNotification(app.Id, models.NotificationEventRollbackFailed, applicationMessage(app, "Error: rollback failed for "+app.Name.String()+": "+errMsg, errMsg), log)
 		}
 		return
 	}
@@ -71,7 +71,7 @@ func handleRollbackResult(ctx context.Context, agentID string, app *models.Appli
 		data.Commit = utils.ShortCommit(*event.CommitHash)
 		data.Message += " to " + data.Commit
 	}
-	notifyApplication(app.Id, models.NotificationEventRollbackSucceeded, data, log)
+	sendApplicationNotification(app.Id, models.NotificationEventRollbackSucceeded, data, log)
 }
 
 // clearRollbackState ends the rolled back state once the application was

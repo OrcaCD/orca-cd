@@ -168,10 +168,10 @@ func passHealthGate(ctx context.Context, app *models.Application, deployment *mo
 	sendRetentionSettings(ctx, app, log)
 
 	if event != nil && event.Type == models.ApplicationEventImageUpdate {
-		notifyApplication(app.Id, models.NotificationEventImageUpdateSucceeded, applicationMessage(app, "Success: image update succeeded for "+app.Name.String(), ""), log)
+		sendApplicationNotification(app.Id, models.NotificationEventImageUpdateSucceeded, applicationMessage(app, "Success: image update succeeded for "+app.Name.String(), ""), log)
 		return
 	}
-	notifyApplication(app.Id, models.NotificationEventDeploymentSucceeded, applicationMessage(app, "Success: deployment succeeded for "+app.Name.String(), ""), log)
+	sendApplicationNotification(app.Id, models.NotificationEventDeploymentSucceeded, applicationMessage(app, "Success: deployment succeeded for "+app.Name.String(), ""), log)
 }
 
 // failHealthGate drops the deployment and, if rollBack is set, rolls back to
@@ -223,7 +223,7 @@ func failHealthGate(ctx context.Context, app *models.Application, deployment *mo
 	if event != nil && event.Type == models.ApplicationEventImageUpdate {
 		notification, message = models.NotificationEventImageUpdateFailed, "Error: image update failed for "+app.Name.String()+": "+reason
 	}
-	notifyApplication(app.Id, notification, applicationMessage(app, message, reason), log)
+	sendApplicationNotification(app.Id, notification, applicationMessage(app, message, reason), log)
 	if target != nil && !rollbackBeforeCompletion {
 		triggerAutomaticRollback(ctx, app, target, models.ApplicationEventSourceHealthCheck, event, log)
 	}
@@ -243,7 +243,7 @@ func triggerAutomaticRollback(ctx context.Context, app *models.Application, targ
 	}
 	if err := rollback.Trigger(ctx, app, target, origin); err != nil {
 		log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to trigger automatic rollback")
-		notifyApplication(app.Id, models.NotificationEventRollbackFailed, applicationMessage(app, "Error: rollback failed for "+app.Name.String()+": "+err.Error(), err.Error()), log)
+		sendApplicationNotification(app.Id, models.NotificationEventRollbackFailed, applicationMessage(app, "Error: rollback failed for "+app.Name.String()+": "+err.Error(), err.Error()), log)
 	}
 }
 

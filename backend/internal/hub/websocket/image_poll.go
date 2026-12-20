@@ -97,7 +97,7 @@ func handlePullImagesResult(parent context.Context, client *Client, r *messages.
 	sse.PublishUpdate(sse.TopicApplications.For(r.ApplicationId))
 	heldBack := !r.ImagesUpdated && len(r.HeldBackImages) > 0
 	if gate == 0 && !heldBack {
-		notifyApplication(r.ApplicationId, models.NotificationEventImageUpdateSucceeded, applicationMessage(&app, "Success: image update succeeded for "+app.Name.String(), ""), log)
+		sendApplicationNotification(r.ApplicationId, models.NotificationEventImageUpdateSucceeded, applicationMessage(&app, "Success: image update succeeded for "+app.Name.String(), ""), log)
 	}
 }
 
@@ -132,7 +132,7 @@ func handleFailedImagePull(ctx context.Context, app *models.Application, r *mess
 	if errMsg == "" {
 		errMsg = "image update failed"
 	}
-	notifyApplication(r.ApplicationId, models.NotificationEventImageUpdateFailed, applicationMessage(app, "Error: image update failed for "+app.Name.String(), errMsg), log)
+	sendApplicationNotification(r.ApplicationId, models.NotificationEventImageUpdateFailed, applicationMessage(app, "Error: image update failed for "+app.Name.String(), errMsg), log)
 	if target != nil && !rollbackBeforeCompletion {
 		triggerAutomaticRollback(ctx, app, target, models.ApplicationEventSourceDeploymentFailure, event, log)
 	}

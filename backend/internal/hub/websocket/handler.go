@@ -564,7 +564,7 @@ func notifyHealthChange(ctx context.Context, applicationId string, event models.
 	case models.Degraded:
 		message, errMsg = "Application "+app.Name.String()+" is degraded", "degraded"
 	}
-	notifyApplication(applicationId, event, applicationMessage(&app, message, errMsg), log)
+	sendApplicationNotification(applicationId, event, applicationMessage(&app, message, errMsg), log)
 }
 
 // reportedApplicationHealth derives the application health from a status
@@ -652,7 +652,7 @@ func failRunningDeploymentEventsForAgent(ctx context.Context, agentID string, lo
 			log.Error().Err(err).Str("applicationId", rollbacks[i].ApplicationId).Msg("Failed to load application for rollback notification")
 			continue
 		}
-		notifyApplication(app.Id, models.NotificationEventRollbackFailed, applicationMessage(&app, "Error: rollback failed for "+app.Name.String()+": "+errorMessage, errorMessage), log)
+		sendApplicationNotification(app.Id, models.NotificationEventRollbackFailed, applicationMessage(&app, "Error: rollback failed for "+app.Name.String()+": "+errorMessage, errorMessage), log)
 	}
 }
 

@@ -12,9 +12,9 @@ import (
 // before they close the database those read.
 var pendingNotifications sync.WaitGroup
 
-// notifyApplication sends a notification in the background, so a slow target
-// doesn't hold up the agent message that caused it.
-func notifyApplication(applicationID string, event models.NotificationEvent, data notifications.MessageData, log *zerolog.Logger) {
+// sendApplicationNotification sends a notification in the background, so a
+// slow target doesn't hold up the agent message that caused it.
+func sendApplicationNotification(applicationID string, event models.NotificationEvent, data notifications.MessageData, log *zerolog.Logger) {
 	pendingNotifications.Go(func() {
 		notifications.SendForApplication(applicationID, event, data, log)
 	})
