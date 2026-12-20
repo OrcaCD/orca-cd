@@ -91,7 +91,7 @@ func (c *Client) ReportApplicationStatus(ctx context.Context, sender MessageSend
 // view. Deploys and image updates use this because the hub resets the
 // application to unknown and waits for a fresh report.
 func (c *Client) observeApplicationHealth(appID string) {
-	c.healthWatcher.invalidate(appID)
+	c.healthWatcher.reset(appID)
 	c.healthWatcher.schedule(appID)
 }
 
@@ -170,24 +170,12 @@ func (w *healthWatcher) epochForAppLocked(appID string) uint64 {
 	return w.nextEpoch
 }
 
-// invalidate drops the last reported state so the next settled evaluation is
-// always sent.
-func (w *healthWatcher) invalidate(appID string) {
-	if w == nil {
-		return
-	}
-	w.reset(appID)
-}
-
-// forget stops tracking appID entirely, used when the application is removed.
-func (w *healthWatcher) forget(appID string) {
-	if w == nil {
-		return
-	}
-	w.reset(appID)
-}
-
+// reset cancels pending evaluations and drops the last reported state so
+// the next settled evaluation is always sent.
 func (w *healthWatcher) reset(appID string) {
+	if w == nil {
+		return
+	}
 	evaluations := make(map[*healthEvaluation]struct{}, 2)
 
 	w.mu.Lock()
