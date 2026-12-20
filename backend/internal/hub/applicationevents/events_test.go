@@ -123,6 +123,22 @@ func setupEventTestDB(t *testing.T) (models.Application, models.Application) {
 	return applications[0], applications[1]
 }
 
+func TestWriteContextOutlivesCallerWithOwnDeadline(t *testing.T) {
+	parent, stop := context.WithCancel(t.Context())
+	stop()
+
+	start := time.Now()
+	ctx, cancel := WriteContext(parent)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		t.Fatalf("write inherited caller cancellation: %v", err)
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || deadline.Before(start.Add(10*time.Second)) || deadline.After(time.Now().Add(10*time.Second)) {
+		t.Fatalf("expected a separate 10s deadline, got %v", deadline)
+	}
+}
+
 func TestStartAndCompleteCorrelatesRequestAndApplication(t *testing.T) {
 	app, _ := setupEventTestDB(t)
 	requestID := "request-1"

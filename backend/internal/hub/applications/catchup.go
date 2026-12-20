@@ -420,7 +420,7 @@ func (c *CatchUpCoordinator) dispatchCatchUp(
 		params.CommitMessage = &message
 	}
 
-	writeCtx, cancelWrite := applicationEventWriteContext(ctx)
+	writeCtx, cancelWrite := applicationevents.WriteContext(ctx)
 	if _, err := applicationevents.Start(writeCtx, params); err != nil {
 		c.log.Error().Err(err).Str("applicationId", app.Id).Msg("catch-up: failed to record reconnect deployment event")
 	}
@@ -433,7 +433,7 @@ func (c *CatchUpCoordinator) dispatchCatchUp(
 	if err != nil {
 		c.clearInFlight(state, app.Id)
 		if errors.Is(err, deployments.ErrStaleSnapshot) {
-			completeCtx, cancelComplete := applicationEventWriteContext(ctx)
+			completeCtx, cancelComplete := applicationevents.WriteContext(ctx)
 			_, _ = applicationevents.Complete(completeCtx, requestID, app.Id, models.ApplicationEventNoChange, nil)
 			cancelComplete()
 			return true, false

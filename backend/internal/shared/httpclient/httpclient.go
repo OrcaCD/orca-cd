@@ -59,11 +59,3 @@ func NewRequest(ctx context.Context, method, url string, body io.Reader) (*http.
 	req.Header.Set("User-Agent", UserAgent())
 	return req, nil
 }
-
-func Get(ctx context.Context, url string) (*http.Response, error) {
-	req, err := NewRequest(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	return Default.Do(req)
-}

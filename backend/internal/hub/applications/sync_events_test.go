@@ -230,6 +230,65 @@ func TestProcessSyncJobComposeChangedPassesEventRequestIDToDeployer(t *testing.T
 	}
 }
 
+func TestProcessSyncJobChangedComposeFailures(t *testing.T) {
+	for _, stage := range []string{"reload", "missing deployer", "save", "dispatch"} {
+		t.Run(stage, func(t *testing.T) {
+			setupTestDB(t)
+			repo := seedRepo(t)
+			app := seedApp(t, repo.Id, seedAgent(t).Id, "services: {}\n")
+			provider := &mockProvider{fileContent: composeWithoutConfig}
+			stub := &stubDeployer{}
+			prev := application_deployer.DefaultApplicationDeployer
+			application_deployer.DefaultApplicationDeployer = stub
+			t.Cleanup(func() { application_deployer.DefaultApplicationDeployer = prev })
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var wantError string
+			switch stage {
+			case "reload":
+				provider.onGetFileContent = cancel
+				wantError = "failed to load the application"
+			case "missing deployer":
+				application_deployer.DefaultApplicationDeployer = nil
+				wantError = "application deployer not initialized"
+			case "save":
+				if err := db.DB.Exec(`CREATE TRIGGER fail_save BEFORE UPDATE OF compose_file ON applications
+					BEGIN SELECT RAISE(FAIL, 'save failed'); END`).Error; err != nil {
+					t.Fatal(err)
+				}
+				wantError = "failed to persist application files"
+			case "dispatch":
+				stub.err = errors.New("dispatch failed")
+			}
+
+			nop := zerolog.Nop()
+			processSyncJob(ctx, syncJob{
+				Application: app, Repository: repo, RepositoryProvider: provider,
+				Commit: "new-sha", Origin: SyncOrigin{Source: models.ApplicationEventSourceManual},
+			}, &nop)
+			got := loadApp(t, app.Id)
+			if got.SyncStatus != models.OutOfSync {
+				t.Fatalf("expected out of sync, got %q", got.SyncStatus)
+			}
+			if stage == "dispatch" {
+				if !stub.called || got.Commit != "new-sha" || got.ComposeFile.String() != provider.fileContent {
+					t.Fatal("expected the new revision to be saved before dispatch")
+				}
+				return
+			}
+			if stub.called || got.Commit != app.Commit || got.ComposeFile != app.ComposeFile {
+				t.Fatal("failed sync persisted or dispatched the new revision")
+			}
+			events := loadAppEvents(t, app.Id)
+			if len(events) != 1 || events[0].Status != models.ApplicationEventFailed ||
+				events[0].ErrorMessage == nil || !strings.Contains(*events[0].ErrorMessage, wantError) {
+				t.Fatalf("expected sync failure containing %q, got %+v", wantError, events)
+			}
+		})
+	}
+}
+
 func TestProcessSyncJobFetchFailureRecordsFailedEvent(t *testing.T) {
 	setupTestDB(t)
 	repo := seedRepo(t)

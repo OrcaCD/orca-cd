@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/applicationevents"
@@ -90,6 +91,24 @@ func seedApp(t *testing.T) models.Application {
 		t.Fatalf("failed to seed application: %v", err)
 	}
 	return app
+}
+
+func TestImageRetentionLogsLookupFailureAndReturnsNoPolicy(t *testing.T) {
+	setupTestDB(t)
+	app := seedApp(t)
+	app.RollbackEnabled = true
+	app.DeleteOldImages = true
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	var output strings.Builder
+	logger := zerolog.New(&output)
+	if got := ImageRetention(ctx, &app, &logger); got != nil {
+		t.Fatalf("unexpected retention policy after canceled lookup: %v", got)
+	}
+	if !strings.Contains(output.String(), app.Id) || !strings.Contains(output.String(), context.Canceled.Error()) {
+		t.Fatalf("expected application ID and lookup error in log, got %q", output.String())
+	}
 }
 
 func TestTriggerApplicationDeploy_AgentConnected_MarksSyncingAndSends(t *testing.T) {

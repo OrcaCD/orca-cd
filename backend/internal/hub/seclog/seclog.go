@@ -12,19 +12,18 @@ import (
 )
 
 const (
-	LoginFailed          = "login_failed"
-	LoginSuccess         = "login_success"
-	RegistrationFailed   = "registration_failed"
-	RegistrationSuccess  = "registration_success"
-	SetupCodeFailed      = "setup_code_failed"
-	PasswordChangeFailed = "password_change_failed"
-	OIDCLoginFailed      = "oidc_login_failed"
-	OIDCLoginSuccess     = "oidc_login_success"
-	TokenRejected        = "token_rejected"
-	AccessDenied         = "access_denied"
-	AgentAuthFailed      = "agent_auth_failed"
-	WebhookAuthFailed    = "webhook_auth_failed"
-	OAuthGrantFailed     = "oauth_grant_failed"
+	LoginFailed         = "login_failed"
+	LoginSuccess        = "login_success"
+	RegistrationFailed  = "registration_failed"
+	RegistrationSuccess = "registration_success"
+	SetupCodeFailed     = "setup_code_failed"
+	OIDCLoginFailed     = "oidc_login_failed"
+	OIDCLoginSuccess    = "oidc_login_success"
+	TokenRejected       = "token_rejected"
+	AccessDenied        = "access_denied"
+	AgentAuthFailed     = "agent_auth_failed"
+	WebhookAuthFailed   = "webhook_auth_failed"
+	OAuthGrantFailed    = "oauth_grant_failed"
 )
 
 const message = "security event"

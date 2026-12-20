@@ -15,7 +15,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/shared/httpclient"
 )
 
-type giteaProvider struct{}
+type giteaProvider struct{ tokenAuth }
 
 type parsedGiteaRepositoryURL struct {
 	baseURL string
@@ -108,13 +108,6 @@ func parseGiteaRepositoryURL(rawURL string) (parsedGiteaRepositoryURL, error) {
 
 func (giteaProvider) ParseURL(rawURL string) (string, string, error) {
 	return parseGiteaURL(rawURL)
-}
-
-func (giteaProvider) SupportedAuthMethods() []models.RepositoryAuthMethod {
-	return []models.RepositoryAuthMethod{
-		models.AuthMethodNone,
-		models.AuthMethodToken,
-	}
 }
 
 func (giteaProvider) TestConnection(ctx context.Context, repo *models.Repository) error {
