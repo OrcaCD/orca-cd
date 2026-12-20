@@ -308,7 +308,7 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 func sendAgentInfo(sender outboundSender, dockerState dockerStateProvider) {
 	info := &messages.AgentInfo{
 		Version:      version.Version,
-		Capabilities: []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck},
+		Capabilities: []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck, capabilitySelectiveImageUpdates},
 	}
 	if reporter := installationReporter.Load(); reporter != nil {
 		info.Installation = reporter.Installation(context.Background())
@@ -346,7 +346,7 @@ func applyAgentSettings(poller pollerHandler, settings *messages.AgentSettings) 
 				Enabled:         s.Enabled,
 				IntervalSeconds: s.IntervalSeconds,
 				DeleteOldImages: s.DeleteOldImages,
-				ReleaseAge:      docker.ReleaseAgePolicyFromProto(s.ReleaseAge, nil),
+				ReleaseAge:      docker.ReleaseAgePolicyFromProto(s.ReleaseAge, nil, nil),
 			},
 		})
 	}
@@ -375,17 +375,22 @@ func executePullImages(poller pollerHandler, req *messages.PullImagesRequest) {
 		return
 	}
 	poller.TriggerNow(req.ApplicationId, req.ApplicationName, req.RequestId, req.DeleteOldImages,
-		docker.ReleaseAgePolicyFromProto(req.ReleaseAge, req.WebhookImages))
+		docker.ReleaseAgePolicyFromProto(req.ReleaseAge, req.WebhookImages, req.Services))
 }
 
 // capabilityImageCheck tells the hub that the agent handles ImageCheckRequest.
 const capabilityImageCheck = "image-check"
 
+// capabilitySelectiveImageUpdates tells the hub that the agent honors the
+// services of a PullImagesRequest and the services without automatic updates,
+// and only recreates the services whose images were updated.
+const capabilitySelectiveImageUpdates = "selective-image-updates"
+
 func executeImageCheck(poller pollerHandler, req *messages.ImageCheckRequest) {
 	if poller == nil {
 		return
 	}
-	poller.CheckNow(req.ApplicationId, req.ApplicationName, docker.ReleaseAgePolicyFromProto(req.ReleaseAge, nil))
+	poller.CheckNow(req.ApplicationId, req.ApplicationName, docker.ReleaseAgePolicyFromProto(req.ReleaseAge, nil, nil))
 }
 
 // appExecLocks serializes Deploy/Remove calls per application ID. The hub has

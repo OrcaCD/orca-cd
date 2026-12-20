@@ -9,19 +9,32 @@ import (
 
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/releaseage"
+	"go.yaml.in/yaml/v3"
 )
 
 // serviceReleaseAgePrefix names the release age of a service in
 // ManagedSettings, followed by the service name.
 const serviceReleaseAgePrefix = releaseage.ServiceSettingPrefix
 
-// maxServiceReleaseAges matches the API's limit of service overrides.
-const maxServiceReleaseAges = 100
+// serviceAutoUpdatePrefix names whether a service is updated automatically
+// in ManagedSettings, followed by the service name.
+const serviceAutoUpdatePrefix = "autoUpdate.services."
+
+// maxServiceReleaseAges matches the API's limit of service overrides, and
+// maxDisabledAutoUpdates its limit of services without automatic updates.
+const (
+	maxServiceReleaseAges  = 100
+	maxDisabledAutoUpdates = 100
+)
 
 // ServiceReleaseAgeSetting is the setting of the minimum release age of a
 // compose service.
 func ServiceReleaseAgeSetting(service string) string {
 	return serviceReleaseAgePrefix + service
+}
+
+func ServiceAutoUpdateSetting(service string) string {
+	return serviceAutoUpdatePrefix + service
 }
 
 // parseServices reads x-orcacd of every compose service. Services that aren't
@@ -44,22 +57,56 @@ func parseServices(cfg *Config, raw any) error {
 			continue
 		}
 		for _, key := range sortedKeys(block) {
-			if key != "release-age" {
+			switch key {
+			case "release-age":
+				seconds, err := durationBetween(0, models.MaxMinimumReleaseAgeSeconds)(block[key])
+				if err != nil {
+					errs = append(errs, fmt.Errorf("%s.%s: %w", path, key, err))
+					continue
+				}
+				cfg.serviceReleaseAges[name] = seconds
+			case "auto-update":
+				enabled, err := parseBool(block[key])
+				if err != nil {
+					errs = append(errs, fmt.Errorf("%s.%s: %w", path, key, err))
+					continue
+				}
+				cfg.serviceAutoUpdates[name] = enabled
+			default:
 				errs = append(errs, fmt.Errorf("%s: unknown key %s", path, quoteKey(key)))
-				continue
 			}
-			seconds, err := durationBetween(0, models.MaxMinimumReleaseAgeSeconds)(block[key])
-			if err != nil {
-				errs = append(errs, fmt.Errorf("%s.%s: %w", path, key, err))
-				continue
-			}
-			cfg.serviceReleaseAges[name] = seconds
 		}
 	}
 	if len(cfg.serviceReleaseAges) > maxServiceReleaseAges {
 		errs = append(errs, fmt.Errorf("at most %d services can set a release-age", maxServiceReleaseAges))
 	}
+	if len(cfg.disabledAutoUpdates()) > maxDisabledAutoUpdates {
+		errs = append(errs, fmt.Errorf("at most %d services can set auto-update to false", maxDisabledAutoUpdates))
+	}
 	return errors.Join(errs...)
+}
+
+// disabledAutoUpdates returns the services whose x-orcacd turns automatic
+// image updates off, sorted by name.
+func (c *Config) disabledAutoUpdates() []string {
+	var services []string
+	for _, service := range sortedKeys(c.serviceAutoUpdates) {
+		if !c.serviceAutoUpdates[service] {
+			services = append(services, service)
+		}
+	}
+	return services
+}
+
+// ServiceNames returns the names of the services of a compose file, sorted.
+// It reports false for a file that isn't valid YAML.
+func ServiceNames(compose string) ([]string, bool) {
+	var document map[string]any
+	if len(compose) > maxComposeSize || yaml.Unmarshal([]byte(compose), &document) != nil {
+		return nil, false
+	}
+	services, _ := asMap(document["services"])
+	return sortedKeys(services), true
 }
 
 // asMap returns a YAML mapping with string keys. Mappings with keys that
@@ -108,5 +155,27 @@ func (c *Config) applyServices(app *models.Application) []string {
 		app.ReleaseAgeExemptServices = exempt
 		changed = append(changed, "ReleaseAgeExemptServices")
 	}
+	if disabled := c.applyAutoUpdates(app); !slices.Equal(disabled, app.AutoUpdateDisabledServices) {
+		app.AutoUpdateDisabledServices = disabled
+		changed = append(changed, "AutoUpdateDisabledServices")
+	}
 	return changed
+}
+
+// applyAutoUpdates returns the services without automatic image updates once
+// x-orcacd applied. A service x-orcacd no longer sets auto-update for is
+// updated automatically again, one turned off through the API stays off.
+func (c *Config) applyAutoUpdates(app *models.Application) []string {
+	disabled := slices.DeleteFunc(slices.Clone(app.AutoUpdateDisabledServices), func(service string) bool {
+		if _, set := c.serviceAutoUpdates[service]; set {
+			return true
+		}
+		return slices.Contains(app.ManagedSettings, ServiceAutoUpdateSetting(service))
+	})
+	disabled = append(disabled, c.disabledAutoUpdates()...)
+	if disabled == nil {
+		return []string{}
+	}
+	slices.Sort(disabled)
+	return disabled
 }

@@ -6,6 +6,7 @@ import {
 	ServiceReleaseAge,
 	ServiceReleaseAgeSwitch,
 } from "@/components/release-age/service-release-age";
+import { ServiceAutoUpdateSwitch } from "@/components/release-age/service-auto-update";
 import { RelativeTime } from "@/components/relative-time";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,9 +36,8 @@ import {
 	type ImageUpdate,
 	type ImageUpdates,
 } from "@/lib/release-age";
+import { cn } from "@/lib/utils";
 
-// UpcomingUpdates lists the update state of every service image. The minimum
-// release age of each service can be raised above the global one here.
 export function UpcomingUpdates({
 	application,
 	onUpdated,
@@ -110,8 +110,9 @@ export function UpcomingUpdates({
 									<TableHead>{m.upcomingUpdatesImage()}</TableHead>
 									<TableHead>{m.upcomingUpdatesVersion()}</TableHead>
 									<TableHead>{m.upcomingUpdatesPushed()}</TableHead>
-									<TableHead>{m.upcomingUpdatesStatus()}</TableHead>
-									<TableHead className="w-60">{m.upcomingUpdatesMinimumAge()}</TableHead>
+									<TableHead className="w-52">{m.upcomingUpdatesStatus()}</TableHead>
+									<TableHead className="w-28">{m.upcomingUpdatesAutoUpdate()}</TableHead>
+									<TableHead className="w-56">{m.upcomingUpdatesMinimumAge()}</TableHead>
 									<TableHead className="w-24">{m.upcomingUpdatesWait()}</TableHead>
 								</TableRow>
 							</TableHeader>
@@ -121,9 +122,16 @@ export function UpcomingUpdates({
 										application,
 										`releaseAge.serviceOverrides.${image.service}`,
 									);
+									const autoUpdateManaged = isManaged(
+										application,
+										`autoUpdate.services.${image.service}`,
+									);
+									const autoUpdateOff = application.autoUpdate.disabledServices.includes(
+										image.service,
+									);
 									return (
 										<TableRow key={image.service}>
-											<TableCell>
+											<TableCell className={cn(autoUpdateOff && "opacity-60")}>
 												<div className="font-medium">{image.service}</div>
 												<div
 													className="text-muted-foreground truncate font-mono text-xs"
@@ -132,14 +140,25 @@ export function UpcomingUpdates({
 													{image.image}
 												</div>
 											</TableCell>
-											<TableCell>
+											<TableCell className={cn(autoUpdateOff && "opacity-60")}>
 												<VersionCell image={image} />
 											</TableCell>
-											<TableCell>
+											<TableCell className={cn("whitespace-normal", autoUpdateOff && "opacity-60")}>
 												<PushedCell image={image} />
 											</TableCell>
-											<TableCell>
+											{/* Long statuses wrap instead of running into the next column */}
+											<TableCell className="whitespace-normal [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:whitespace-normal">
 												<StatusCell image={image} />
+											</TableCell>
+											<TableCell className="whitespace-normal">
+												<ServiceAutoUpdateSwitch
+													applicationId={application.id}
+													service={image.service}
+													enabled={!autoUpdateOff}
+													disabled={!canOverride || autoUpdateManaged}
+													onUpdated={onUpdated}
+												/>
+												{autoUpdateManaged && <ManagedSettingHint />}
 											</TableCell>
 											<TableCell className="whitespace-normal">
 												<ServiceReleaseAge
@@ -177,7 +196,7 @@ export function UpcomingUpdates({
 					<div className="space-y-1">
 						<p>{m.releaseAgePushTimeInfo()}</p>
 						<p>
-							{m.releaseAgeServiceInfo()}{" "}
+							{m.serviceSettingsComposeInfo()}{" "}
 							<code className="font-mono text-foreground">x-orcacd</code>
 						</p>
 					</div>
@@ -297,6 +316,16 @@ function StatusCell({ image }: { image: ImageUpdate }) {
 			);
 		case ImageUpdateStatus.Updated:
 			return <Badge variant="success">{m.imageUpdateStatusUpdated()}</Badge>;
+		case ImageUpdateStatus.Disabled:
+			return (
+				<Badge
+					variant="outline"
+					className="text-muted-foreground"
+					title={m.autoUpdateServiceOffDescription()}
+				>
+					{m.imageUpdateStatusDisabled()}
+				</Badge>
+			);
 		case ImageUpdateStatus.Blocked:
 		case ImageUpdateStatus.Failed:
 			return (

@@ -31,9 +31,18 @@ type ReleaseAgePolicy struct {
 	// WebhookImages limit the pull to these images, e.g. the ones an image pull
 	// webhook announced. They wait for the release age like any other image.
 	WebhookImages []string
+	// AutoUpdateDisabledServices are checked, but only updated when Services
+	// names them.
+	AutoUpdateDisabledServices []string
+	// Services limit the pull to these services, which are updated even when
+	// their automatic updates are off.
+	Services []string
+	// waitingServices are services without automatic updates that a pull
+	// named, but that wait for their release age. Later pulls finish them.
+	waitingServices []string
 }
 
-func ReleaseAgePolicyFromProto(policy *messages.ReleaseAgePolicy, webhookImages []string) ReleaseAgePolicy {
+func ReleaseAgePolicyFromProto(policy *messages.ReleaseAgePolicy, webhookImages, pullServices []string) ReleaseAgePolicy {
 	var services map[string]time.Duration
 	for service, seconds := range policy.GetServiceMinimumSeconds() {
 		if services == nil {
@@ -42,13 +51,15 @@ func ReleaseAgePolicyFromProto(policy *messages.ReleaseAgePolicy, webhookImages 
 		services[service] = time.Duration(seconds) * time.Second
 	}
 	return ReleaseAgePolicy{
-		MinimumAge:               time.Duration(policy.GetMinimumSeconds()) * time.Second,
-		ServiceMinimumAge:        services,
-		AllowedRegistries:        policy.GetAllowedRegistries(),
-		EnforcedMinimumAge:       time.Duration(policy.GetEnforcedMinimumSeconds()) * time.Second,
-		EnforcedExemptRegistries: policy.GetEnforcedExemptRegistries(),
-		EnforcedExemptServices:   policy.GetEnforcedExemptServices(),
-		WebhookImages:            webhookImages,
+		MinimumAge:                 time.Duration(policy.GetMinimumSeconds()) * time.Second,
+		ServiceMinimumAge:          services,
+		AllowedRegistries:          policy.GetAllowedRegistries(),
+		EnforcedMinimumAge:         time.Duration(policy.GetEnforcedMinimumSeconds()) * time.Second,
+		EnforcedExemptRegistries:   policy.GetEnforcedExemptRegistries(),
+		EnforcedExemptServices:     policy.GetEnforcedExemptServices(),
+		WebhookImages:              webhookImages,
+		AutoUpdateDisabledServices: policy.GetAutoUpdateDisabledServices(),
+		Services:                   pullServices,
 	}
 }
 
@@ -59,7 +70,28 @@ func (p ReleaseAgePolicy) equal(other ReleaseAgePolicy) bool {
 		p.EnforcedMinimumAge == other.EnforcedMinimumAge &&
 		slices.Equal(p.EnforcedExemptRegistries, other.EnforcedExemptRegistries) &&
 		slices.Equal(p.EnforcedExemptServices, other.EnforcedExemptServices) &&
-		slices.Equal(p.WebhookImages, other.WebhookImages)
+		slices.Equal(p.WebhookImages, other.WebhookImages) &&
+		slices.Equal(p.AutoUpdateDisabledServices, other.AutoUpdateDisabledServices) &&
+		slices.Equal(p.Services, other.Services)
+}
+
+// skipReason returns why a pull leaves the image of a use as it is, or an
+// empty reason if the pull may update it. A use that isn't part of the pull
+// is skipped and keeps its last reported state, while the new image of a
+// service without automatic updates is reported as available.
+func (p ReleaseAgePolicy) skipReason(service composetypes.ServiceConfig) (messages.ImageUpdateStatus, string) {
+	if len(p.Services) > 0 && !slices.Contains(p.Services, service.Name) {
+		return messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED, "not part of this pull"
+	}
+	if len(p.WebhookImages) > 0 &&
+		!slices.ContainsFunc(p.WebhookImages, func(image string) bool { return sameTag(image, service.Image) }) {
+		return messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED, "not part of this pull, image polling updates it"
+	}
+	if len(p.Services) == 0 && slices.Contains(p.AutoUpdateDisabledServices, service.Name) &&
+		!slices.Contains(p.waitingServices, service.Name) {
+		return messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE, "automatic image updates are turned off for this service"
+	}
+	return messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UNSPECIFIED, ""
 }
 
 func (p ReleaseAgePolicy) minimumAge(service composetypes.ServiceConfig) time.Duration {
@@ -122,13 +154,6 @@ func (c *Client) evaluateUpdate(ctx context.Context, appID string, policy Releas
 	if minimumAge <= 0 {
 		return false
 	}
-
-	if len(policy.WebhookImages) > 0 &&
-		!slices.ContainsFunc(policy.WebhookImages, func(image string) bool { return sameTag(image, service.Image) }) {
-		update.Status = messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED
-		update.Reason = "not part of this pull, image polling updates it"
-		return false
-	}
 	if policy.exempt(service.Image) {
 		if minimumAge = policy.setExemptMinimumAge(service, update); minimumAge <= 0 {
 			return false
@@ -179,6 +204,49 @@ func (c *Client) firstSeenAt(appID, image, digest string) time.Time {
 	now := time.Now()
 	c.firstSeen[key] = firstSeenDigest{digest: digest, at: now}
 	return now
+}
+
+// namedWaits returns the services without automatic updates of the
+// application that a pull named and that wait for their release age.
+func (c *Client) namedWaits(appID string) []string {
+	c.releaseAgeMu.Lock()
+	defer c.releaseAgeMu.Unlock()
+	return slices.Clone(c.waiting[appID])
+}
+
+// rememberNamedWaits keeps the services without automatic updates that a pull
+// named, or that waited before, while they wait for their release age, so a
+// later pull updates them once they are old enough. Like the first seen times
+// they are kept in memory only.
+func (c *Client) rememberNamedWaits(appID string, policy ReleaseAgePolicy, updates []*messages.ImageUpdate) {
+	waiting := slices.Clone(policy.waitingServices)
+	for _, update := range updates {
+		service := update.Service
+		named := slices.Contains(policy.Services, service) || slices.Contains(policy.waitingServices, service)
+		if !named || !slices.Contains(policy.AutoUpdateDisabledServices, service) {
+			waiting = slices.DeleteFunc(waiting, func(name string) bool { return name == service })
+			continue
+		}
+		switch update.Status {
+		case messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING, messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_BLOCKED:
+			if !slices.Contains(waiting, service) {
+				waiting = append(waiting, service)
+			}
+		case messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED, messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UP_TO_DATE:
+			waiting = slices.DeleteFunc(waiting, func(name string) bool { return name == service })
+		}
+	}
+
+	c.releaseAgeMu.Lock()
+	defer c.releaseAgeMu.Unlock()
+	if len(waiting) == 0 {
+		delete(c.waiting, appID)
+		return
+	}
+	if c.waiting == nil {
+		c.waiting = make(map[string][]string)
+	}
+	c.waiting[appID] = waiting
 }
 
 // isHeldBack reports whether an update waits for the release age policy.

@@ -315,6 +315,14 @@ test.describe("Permissions", () => {
 					})
 				).status,
 			).toBe(403);
+			// So does turning the automatic image updates of a service off.
+			expect(
+				(
+					await api(editor.page, "PUT", `/applications/${appId}/auto-update/services/web`, {
+						enabled: false,
+					})
+				).status,
+			).toBe(403);
 
 			const pullerRole = await createRole(page, {
 				permissions: [
@@ -336,6 +344,13 @@ test.describe("Permissions", () => {
 				(
 					await api(puller.page, "PUT", `/applications/${appId}/release-age/services/web`, {
 						minimumSeconds: 30 * 24 * 60 * 60,
+					})
+				).status,
+			).toBe(200);
+			expect(
+				(
+					await api(puller.page, "PUT", `/applications/${appId}/auto-update/services/web`, {
+						enabled: false,
 					})
 				).status,
 			).toBe(200);
