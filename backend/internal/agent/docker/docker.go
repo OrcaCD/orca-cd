@@ -47,6 +47,7 @@ type Client struct {
 	// releaseAgeMu protects the state of the release age policy.
 	releaseAgeMu sync.Mutex
 	firstSeen    map[string]firstSeenDigest
+	waiting      map[string][]string
 	versions     map[string]string
 	ctx          context.Context
 	cancel       context.CancelFunc
