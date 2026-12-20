@@ -2,6 +2,7 @@ package applications
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
@@ -33,6 +34,9 @@ type SyncOrigin struct {
 	// WebhookImages limit an image pull to these images, e.g. the ones an
 	// image pull webhook announced.
 	WebhookImages []string
+	// Services limit an image pull to these compose services, which it also
+	// updates when their automatic updates are off.
+	Services []string
 }
 
 type syncJob struct {
@@ -203,7 +207,9 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	current.Agent = job.Application.Agent
 	current.Repository = job.Application.Repository
 	app := &current
+	disabledBefore := current.AutoUpdateDisabledServices
 	settingColumns := cfg.Apply(app)
+	source = keepAutoUpdates(source, disabledBefore, settingColumns)
 
 	// Changes to x-orcacd alone can be applied without deploying when the
 	// current deployment succeeded and the additional files are up to date.
@@ -302,6 +308,20 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to trigger application deploy")
 		failSyncJob(*app, log)
 	}
+}
+
+// keepAutoUpdates makes a sync that writes the services without automatic
+// image updates fail when a request changed them meanwhile, instead of
+// overwriting that change.
+func keepAutoUpdates(source gorm.ChainInterface[models.Application], before []string, columns []string) gorm.ChainInterface[models.Application] {
+	if !slices.Contains(columns, "AutoUpdateDisabledServices") {
+		return source
+	}
+	if before == nil {
+		before = []string{}
+	}
+	stored, _ := json.Marshal(before)
+	return source.Where("auto_update_disabled_services = ?", string(stored))
 }
 
 func syncSource(app models.Application) gorm.ChainInterface[models.Application] {
@@ -405,6 +425,12 @@ func recordSyncFailure(ctx context.Context, application *models.Application, ori
 	if _, err := applicationevents.RecordCompleted(eventCtx, params, models.ApplicationEventFailed, &errorMessage); err != nil {
 		log.Error().Err(err).Str("applicationId", application.Id).Msg("failed to record sync failure event")
 	}
+}
+
+// RecordTriggerSkip records that a GitHub Actions trigger skipped an operation
+// of the application, so its result doesn't wait for it.
+func RecordTriggerSkip(ctx context.Context, triggerID *string, applicationID string, operation models.ApplicationEventType, reason string) {
+	recordTriggerSkip(ctx, triggerID, applicationID, operation, reason, &Log)
 }
 
 func recordTriggerSkip(ctx context.Context, triggerID *string, applicationID string, operation models.ApplicationEventType, reason string, log *zerolog.Logger) {

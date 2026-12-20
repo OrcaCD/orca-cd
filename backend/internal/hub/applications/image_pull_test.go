@@ -1,6 +1,8 @@
 package applications
 
 import (
+	"errors"
+	"slices"
 	"testing"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
@@ -153,5 +155,77 @@ func TestTriggerImagePull_HubNil_ReturnsFalseAndFailsEvent(t *testing.T) {
 	}
 	if event.Status != models.ApplicationEventFailed {
 		t.Fatalf("expected failed event when hub is nil, got %+v", event)
+	}
+}
+
+func TestTriggerImagePull_SendsServices(t *testing.T) {
+	setupTestDB(t)
+	log := zerolog.Nop()
+	hub := hubws.NewHub(&log)
+	hubws.DefaultHub = hub
+	t.Cleanup(func() { hubws.DefaultHub = nil })
+
+	agent := seedAgent(t)
+	app := seedImagePullApp(t, agent.Id)
+	app.AutoUpdateDisabledServices = []string{"db"}
+	client, err := hub.Register(agent.Id, nil)
+	if err != nil {
+		t.Fatalf("failed to register agent: %v", err)
+	}
+	client.SetCapabilities([]string{hubws.CapabilitySelectiveImageUpdates})
+
+	if !TriggerImagePull(app, SyncOrigin{Source: models.ApplicationEventSourceGitHubActions, Services: []string{"db"}}) {
+		t.Fatal("expected TriggerImagePull to return true for connected agent")
+	}
+	req := (<-client.Send).GetPullImagesRequest()
+	if req == nil || !slices.Equal(req.Services, []string{"db"}) || !slices.Equal(req.ReleaseAge.GetAutoUpdateDisabledServices(), []string{"db"}) {
+		t.Fatalf("expected the services and the services without automatic updates in the request, got %+v", req)
+	}
+}
+
+// An agent that would update every service gets no pull that names services,
+// or of an application with services without automatic updates.
+func TestTriggerImagePull_RequiresSelectiveImageUpdates(t *testing.T) {
+	setupTestDB(t)
+	log := zerolog.Nop()
+	hub := hubws.NewHub(&log)
+	hubws.DefaultHub = hub
+	t.Cleanup(func() { hubws.DefaultHub = nil })
+
+	agent := seedAgent(t)
+	app := seedImagePullApp(t, agent.Id)
+	client, err := hub.Register(agent.Id, nil)
+	if err != nil {
+		t.Fatalf("failed to register agent: %v", err)
+	}
+	client.SetCapabilities([]string{hubws.CapabilityImageCheck})
+
+	if err := CheckImagePull(app, nil); err != nil {
+		t.Errorf("expected a pull of every service to work on any agent, got %v", err)
+	}
+	if err := CheckImagePull(app, []string{"web"}); !errors.Is(err, ErrAgentSelectiveImageUpdatesUnsupported) {
+		t.Errorf("expected a pull of services to need the capability, got %v", err)
+	}
+	app.AutoUpdateDisabledServices = []string{"db"}
+	if TriggerImagePull(app, SyncOrigin{Source: models.ApplicationEventSourceImageWebhook}) {
+		t.Fatal("expected the pull to be refused")
+	}
+	select {
+	case msg := <-client.Send:
+		t.Fatalf("expected no request to the agent, got %T", msg.Payload)
+	default:
+	}
+	event, err := gorm.G[models.ApplicationEvent](db.DB).Where("application_id = ?", app.Id).First(t.Context())
+	if err != nil {
+		t.Fatalf("failed to load image update event: %v", err)
+	}
+	if event.Status != models.ApplicationEventFailed || event.ErrorMessage == nil || *event.ErrorMessage != ErrAgentSelectiveImageUpdatesUnsupported.Error() {
+		t.Errorf("expected a failed event with the upgrade error, got %+v", event)
+	}
+
+	// An agent that isn't connected is reported as such by the pull.
+	hub.Unregister(agent.Id)
+	if err := CheckImagePull(app, []string{"web"}); err != nil {
+		t.Errorf("expected no capability error for a disconnected agent, got %v", err)
 	}
 }

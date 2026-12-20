@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1126,6 +1127,7 @@ type stubPoller struct {
 	triggerCh      chan struct{}
 	checkedAppID   string
 	checkedPolicy  agentdocker.ReleaseAgePolicy
+	triggeredPol   agentdocker.ReleaseAgePolicy
 	checkCh        chan struct{}
 }
 
@@ -1139,8 +1141,9 @@ func (p *stubPoller) ApplySettings(apps []agentdocker.AppPollConfig) {
 	}
 }
 
-func (p *stubPoller) TriggerNow(appID, appName, requestID string, deleteOld bool, _ agentdocker.ReleaseAgePolicy) {
+func (p *stubPoller) TriggerNow(appID, appName, requestID string, deleteOld bool, policy agentdocker.ReleaseAgePolicy) {
 	p.triggeredAppID = appID
+	p.triggeredPol = policy
 	p.triggeredReqID = requestID
 	p.triggeredDel = deleteOld
 	if p.triggerCh != nil {
@@ -1265,6 +1268,8 @@ func TestHandleServerMessage_PullImagesRequest(t *testing.T) {
 				ApplicationId:   "app-2",
 				ApplicationName: "billing",
 				DeleteOldImages: true,
+				ReleaseAge:      &messages.ReleaseAgePolicy{AutoUpdateDisabledServices: []string{"db"}},
+				Services:        []string{"db"},
 			},
 		},
 	}
@@ -1291,6 +1296,9 @@ func TestHandleServerMessage_PullImagesRequest(t *testing.T) {
 	}
 	if !poller.triggeredDel {
 		t.Error("expected deleteOld=true to be passed through from the request")
+	}
+	if got := poller.triggeredPol; !slices.Equal(got.Services, []string{"db"}) || !slices.Equal(got.AutoUpdateDisabledServices, []string{"db"}) {
+		t.Errorf("expected the services of the request to be passed through, got %+v", got)
 	}
 }
 

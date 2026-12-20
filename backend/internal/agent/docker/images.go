@@ -213,6 +213,7 @@ func (c *Client) checkImages(ctx context.Context, appID, appName string, policy 
 // CheckImages compares the images of the application with their registries
 // without pulling them. Updates a pull would apply are reported as available.
 func (c *Client) CheckImages(ctx context.Context, appID, appName string, policy ReleaseAgePolicy) ([]*messages.ImageUpdate, error) {
+	policy.waitingServices = c.namedWaits(appID)
 	check, err := c.checkImages(ctx, appID, appName, policy)
 	if err != nil {
 		return nil, err
@@ -230,11 +231,13 @@ func (c *Client) CheckImages(ctx context.Context, appID, appName string, policy 
 // pulls them and redeploys. Returns true if at least one image was updated,
 // and the update state of every service image.
 func (c *Client) CheckAndPullImages(ctx context.Context, appID, appName string, deleteOldImages bool, policy ReleaseAgePolicy) (bool, []*messages.ImageUpdate, error) {
+	policy.waitingServices = c.namedWaits(appID)
 	check, err := c.checkImages(ctx, appID, appName, policy)
 	if err != nil {
 		return false, nil, err
 	}
 	project, units, updates, digestErr := check.project, check.units, check.updates, check.digestErr
+	defer c.rememberNamedWaits(appID, policy, updates)
 	dockerCLI := c.cli.Client()
 
 	var stale []*messages.ImageUpdate
@@ -295,12 +298,14 @@ func (c *Client) CheckAndPullImages(ctx context.Context, appID, appName string, 
 	}
 
 	// Like Deploy, don't block on healthchecks: health is observed after the
-	// containers are recreated and reported separately.
+	// containers are recreated and reported separately. Only the services
+	// whose images were updated are recreated, the others keep running.
 	if err := upProject(ctx, c.compose, project, api.UpOptions{
 		Create: api.CreateOptions{
+			Services:             recreatedServices(project, updatedUnits),
 			RemoveOrphans:        true,
 			Recreate:             api.RecreateForce,
-			RecreateDependencies: api.RecreateForce,
+			RecreateDependencies: api.RecreateNever,
 			SkipProviders:        !c.isPrivilegedApp(appID),
 		},
 	}); err != nil {
@@ -440,17 +445,20 @@ func (c *Client) checkImageUnit(ctx context.Context, appID string, policy Releas
 		update.NewDigest = remoteDigest
 		update.Status = messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED
 	})
-	// An image missing locally is deployed rather than updated, so its
-	// release age isn't checked.
+	// An image missing locally is deployed rather than updated, so neither the
+	// services the pull leaves out nor its release age hold it back.
 	if missing {
 		unit.updated = true
 		return nil
 	}
 
 	version := c.imageVersion(ctx, unit.ref, remoteDigest)
+	setAll(func(update *messages.ImageUpdate) { update.NewVersion = version })
+	if skipUses(unit.uses, policy) {
+		return nil
+	}
 	checked := false
 	for _, use := range unit.uses {
-		use.update.NewVersion = version
 		if c.evaluateUpdate(ctx, appID, policy, use.service, remoteDigest, use.update) {
 			checked = true
 		}
@@ -473,17 +481,42 @@ func (c *Client) checkImageUnit(ctx context.Context, appID string, policy Releas
 	return nil
 }
 
+// skipUses records why the pull leaves the image of a use as it is, and
+// reports whether it leaves any. The pull then leaves every use of the tag:
+// pulling it would move the tag of the uses left out too, and the next deploy
+// would recreate their containers from it.
+func skipUses(uses []*imageUse, policy ReleaseAgePolicy) bool {
+	var holder *imageUse
+	for _, use := range uses {
+		if status, reason := policy.skipReason(use.service); reason != "" {
+			use.update.Status, use.update.Reason = status, reason
+			if holder == nil {
+				holder = use
+			}
+		}
+	}
+	if holder == nil {
+		return false
+	}
+	for _, use := range uses {
+		if use.update.Status == messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED {
+			use.update.Status = holder.update.Status
+			use.update.Reason = fmt.Sprintf("service %s uses the same image tag: %s", holder.service.Name, holder.update.Reason)
+		}
+		policy.reportMinimumAge(use.service, use.update)
+	}
+	return true
+}
+
 // holdingUse returns the use that holds back the update of its unit the
 // longest, or nil if none does: an invalid configuration before the latest
-// eligible time, before an image the webhook didn't announce.
+// eligible time.
 func holdingUse(uses []*imageUse) *imageUse {
 	rank := func(use *imageUse) int {
 		switch use.update.Status {
 		case messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_BLOCKED:
-			return 3
-		case messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING:
 			return 2
-		case messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED:
+		case messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING:
 			return 1
 		default:
 			return 0
@@ -515,8 +548,7 @@ func holdTogether(unit *imageUnit, holder *imageUse) {
 		}
 		// A use that waits at least as long keeps its own time.
 		if use.update.Status == messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING &&
-			(holder.update.Status == messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED ||
-				use.update.EligibleAt >= holder.update.EligibleAt) {
+			use.update.EligibleAt >= holder.update.EligibleAt {
 			continue
 		}
 		use.update.Status = holder.update.Status
@@ -584,4 +616,46 @@ func pullTargetProject(project *composetypes.Project, units []*imageUnit) *compo
 		pull.Services[name] = composetypes.ServiceConfig{Name: name, Image: image, PullPolicy: policy}
 	}
 	return &pull
+}
+
+// recreatedServices returns the services an image pull recreates, sorted: the
+// ones whose image or pre_start hook image was updated, and the ones sharing
+// a namespace or volumes with a recreated service, which would otherwise keep
+// referring to its removed container.
+func recreatedServices(project *composetypes.Project, units []*imageUnit) []string {
+	recreated := map[string]bool{}
+	for _, unit := range units {
+		for _, use := range unit.uses {
+			recreated[use.service.Name] = true
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for name, service := range project.Services {
+			if !recreated[name] && slices.ContainsFunc(sharedServices(service), func(parent string) bool { return recreated[parent] }) {
+				recreated[name] = true
+				changed = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(recreated))
+}
+
+// sharedServices returns the services whose network, IPC or PID namespace or
+// volumes service uses.
+func sharedServices(service composetypes.ServiceConfig) []string {
+	var parents []string
+	for _, mode := range []string{service.NetworkMode, service.Ipc, service.Pid} {
+		if parent, ok := strings.CutPrefix(mode, composetypes.ServicePrefix); ok {
+			parents = append(parents, parent)
+		}
+	}
+	for _, volume := range service.VolumesFrom {
+		if strings.HasPrefix(volume, composetypes.ContainerPrefix) {
+			continue
+		}
+		parent, _, _ := strings.Cut(volume, ":")
+		parents = append(parents, parent)
+	}
+	return parents
 }

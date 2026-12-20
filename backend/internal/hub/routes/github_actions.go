@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	hubApplications "github.com/OrcaCD/orca-cd/internal/hub/applications"
+	"github.com/OrcaCD/orca-cd/internal/hub/composeconfig"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/githubactions"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
@@ -61,9 +62,61 @@ func getGitHubActionsProvider(ctx context.Context) (*gooidc.Provider, error) {
 }
 
 type githubActionsRequest struct {
-	SyncRepo      bool `json:"syncRepo" doc:"Sync the applications to the commit of the workflow run"`
-	PullImages    bool `json:"pullImages" doc:"Pull the images of the applications and redeploy them"`
-	WaitForResult bool `json:"waitForResult" doc:"The workflow waits for the result with the trigger status route, which then also reports applications whose agent isn't connected instead of answering 409"`
+	SyncRepo      bool     `json:"syncRepo" doc:"Sync the applications to the commit of the workflow run"`
+	PullImages    bool     `json:"pullImages" doc:"Pull the images of the applications and redeploy the services whose images changed"`
+	Services      []string `json:"services,omitempty" maxItems:"100" doc:"Limits pullImages to these compose services, which are updated even when their automatic image updates are off. Every name must be a service of one of the applications (422), unless syncRepo is set, which deploys services the commit adds. Applications without any of them skip the pull."`
+	WaitForResult bool     `json:"waitForResult" doc:"The workflow waits for the result with the trigger status route, which then also reports applications whose agent isn't connected instead of answering 409"`
+}
+
+const maxGitHubActionsServices = 100
+
+// pullServices returns the requested services of every application that has
+// at least one of them. It answers 400 for an invalid list and 422 for names
+// that are no service of any application, instead of pulling every service.
+// With allowUnknown, such names are left out: the sync deploys the services
+// its commit adds, which the stored compose files don't have yet.
+func pullServices(ctx context.Context, apps []models.Application, requested []string, allowUnknown bool) (map[string][]string, error) {
+	if len(requested) > maxGitHubActionsServices {
+		return nil, huma.Error400BadRequest(fmt.Sprintf("at most %d services can be named", maxGitHubActionsServices))
+	}
+	for _, service := range requested {
+		if service == "" || len(service) > maxServiceNameLength {
+			return nil, huma.Error400BadRequest("invalid service name")
+		}
+	}
+	// The matched applications leave out their deployment files, so only a
+	// request that names services decrypts the compose files.
+	ids := make([]string, len(apps))
+	for i := range apps {
+		ids[i] = apps[i].Id
+	}
+	composeFiles, err := gorm.G[models.Application](db.DB).Select("id", "compose_file").Where("id IN ?", ids).Find(ctx)
+	if err != nil {
+		return nil, internalError()
+	}
+	byApp := make(map[string][]string, len(apps))
+	unknown := slices.Clone(requested)
+	for i := range composeFiles {
+		names, ok := composeconfig.ServiceNames(composeFiles[i].ComposeFile.String())
+		if !ok {
+			continue
+		}
+		var services []string
+		for _, service := range requested {
+			if slices.Contains(names, service) && !slices.Contains(services, service) {
+				services = append(services, service)
+			}
+		}
+		if len(services) > 0 {
+			byApp[composeFiles[i].Id] = services
+		}
+		unknown = slices.DeleteFunc(unknown, func(service string) bool { return slices.Contains(names, service) })
+	}
+	if len(unknown) > 0 && !allowUnknown {
+		slices.Sort(unknown)
+		return nil, huma.Error422UnprocessableEntity("unknown compose services: " + strings.Join(slices.Compact(unknown), ", "))
+	}
+	return byApp, nil
 }
 
 type githubActionsInput struct {
@@ -242,6 +295,27 @@ var GitHubActionsDeployHandler = webhookHandler(huma.Operation{
 	if req.PullImages && !matchedRepo.GitHubActionsOIDCAllowImageSync {
 		return nil, huma.Error403Forbidden("image sync is not permitted by GitHub Actions OIDC settings for this repository")
 	}
+	if len(req.Services) > 0 && !req.PullImages {
+		return nil, huma.Error400BadRequest("services can only be named with pullImages")
+	}
+	var servicesByApp map[string][]string
+	if len(req.Services) > 0 {
+		if servicesByApp, err = pullServices(ctx, apps, req.Services, req.SyncRepo); err != nil {
+			return nil, err
+		}
+	}
+	if req.PullImages {
+		for i := range apps {
+			services, named := servicesByApp[apps[i].Id]
+			// Rolled back applications skip the pull.
+			if (servicesByApp != nil && !named) || apps[i].RolledBackAt != nil {
+				continue
+			}
+			if err := hubApplications.CheckImagePull(&apps[i], services); err != nil {
+				return nil, huma.Error409Conflict(fmt.Sprintf("application %s: %v", apps[i].Name.String(), err))
+			}
+		}
+	}
 
 	if req.SyncRepo {
 		if hubApplications.DefaultQueue == nil {
@@ -284,9 +358,17 @@ var GitHubActionsDeployHandler = webhookHandler(huma.Operation{
 	// (even if compose file did not change)
 	if req.PullImages {
 		for i := range apps {
+			appOrigin := origin
+			if servicesByApp != nil {
+				if appOrigin.Services = servicesByApp[apps[i].Id]; appOrigin.Services == nil {
+					hubApplications.RecordTriggerSkip(ctx, &trigger.Id, apps[i].Id, models.ApplicationEventImageUpdate,
+						"none of the named services is part of the application")
+					continue
+				}
+			}
 			// Waiting workflows receive dispatch failures in their result and
 			// still wait for every other application the trigger covers.
-			if !hubApplications.TriggerImagePull(&apps[i], origin) && !req.WaitForResult {
+			if !hubApplications.TriggerImagePull(&apps[i], appOrigin) && !req.WaitForResult {
 				return nil, huma.Error409Conflict("agent is not connected")
 			}
 		}

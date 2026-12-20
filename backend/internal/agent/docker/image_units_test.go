@@ -255,3 +255,249 @@ func TestPullTargetProject_PullsHookOnlyUnits(t *testing.T) {
 		t.Error("the project itself must not change")
 	}
 }
+
+func stubUpOptions(t *testing.T) *api.UpOptions {
+	t.Helper()
+	options := new(api.UpOptions)
+	up := upProject
+	upProject = func(ctx context.Context, compose api.Compose, project *composetypes.Project, opts api.UpOptions) error {
+		*options = opts
+		return up(ctx, compose, project, opts)
+	}
+	return options
+}
+
+func statusesOf(images []*messages.ImageUpdate) map[string]messages.ImageUpdateStatus {
+	statuses := map[string]messages.ImageUpdateStatus{}
+	for _, update := range images {
+		statuses[update.Service] = update.Status
+	}
+	return statuses
+}
+
+func checkRecreated(t *testing.T, options *api.UpOptions, want ...string) {
+	t.Helper()
+	if !slices.Equal(options.Create.Services, want) {
+		t.Errorf("recreated %v, want %v", options.Create.Services, want)
+	}
+	if options.Create.Recreate != api.RecreateForce || options.Create.RecreateDependencies != api.RecreateNever {
+		t.Errorf("recreate policies = %q/%q, want force for the updated services and never for the others",
+			options.Create.Recreate, options.Create.RecreateDependencies)
+	}
+}
+
+// A service whose automatic updates are off reports its new image without
+// being pulled or recreated.
+func TestCheckAndPullImages_LeavesServicesWithoutAutomaticUpdates(t *testing.T) {
+	c := setupStaleImage(t)
+	_, upped, _ := stubUnitProject(t, composetypes.Services{
+		"web":    serviceWith("ghcr.io/org/app:1.0"),
+		"worker": serviceWith("ghcr.io/org/worker:1.0"),
+		"db":     serviceWith("postgres:17"),
+	})
+	options := stubUpOptions(t)
+
+	policy := ReleaseAgePolicy{AutoUpdateDisabledServices: []string{"worker", "db"}}
+	updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, policy)
+	if err != nil || !updated {
+		t.Fatalf("expected web to be updated, got updated=%v err=%v", updated, err)
+	}
+	want := map[string]messages.ImageUpdateStatus{
+		"web":    messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED,
+		"worker": messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE,
+		"db":     messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE,
+	}
+	if got := statusesOf(images); !maps.Equal(got, want) {
+		t.Errorf("statuses = %v, want %v", got, want)
+	}
+	for _, update := range images {
+		if update.Service != "web" && (update.NewVersion != "1.1.0" || !strings.Contains(update.Reason, "turned off")) {
+			t.Errorf("%s: expected the new version and why it isn't updated, got %+v", update.Service, update)
+		}
+	}
+	checkRecreated(t, options, "web")
+	if *upped == nil {
+		t.Fatal("expected compose up")
+	}
+}
+
+// Pulling a tag would also move it for a service whose automatic updates are
+// off, and the next deploy would recreate that service from it, so every
+// service of the tag keeps its image.
+func TestCheckAndPullImages_SharedTagWithoutAutomaticUpdates(t *testing.T) {
+	c := setupStaleImage(t)
+	pulled, upped, _ := stubUnitProject(t, composetypes.Services{
+		"web":    serviceWith("ghcr.io/org/app:1.0"),
+		"worker": serviceWith("ghcr.io/org/app:1.0"),
+	})
+
+	updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, ReleaseAgePolicy{AutoUpdateDisabledServices: []string{"worker"}})
+	if err != nil || updated || *pulled != nil || *upped != nil {
+		t.Fatalf("expected nothing to be pulled, got updated=%v err=%v", updated, err)
+	}
+	for _, update := range images {
+		if update.Status != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE || update.NewVersion != "1.1.0" {
+			t.Errorf("%s: expected the new version to be available, got %+v", update.Service, update)
+		}
+		if update.Service == "web" && !strings.Contains(update.Reason, "service worker uses the same image tag") {
+			t.Errorf("web reason = %q, want the service that holds it back", update.Reason)
+		}
+	}
+
+	// A pull that names only web leaves the tag too.
+	updated, images, err = c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, ReleaseAgePolicy{Services: []string{"web"}})
+	if err != nil || updated {
+		t.Fatalf("expected nothing to be pulled, got updated=%v err=%v", updated, err)
+	}
+	if got, want := statusesOf(images), map[string]messages.ImageUpdateStatus{
+		"web":    messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED,
+		"worker": messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED,
+	}; !maps.Equal(got, want) {
+		t.Errorf("statuses = %v, want %v", got, want)
+	}
+}
+
+func TestCheckAndPullImages_NothingToUpdateWithoutAutomaticUpdates(t *testing.T) {
+	c := setupStaleImage(t)
+	pulled, upped, _ := stubUnitProject(t, composetypes.Services{"db": serviceWith("postgres:17")})
+
+	updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, ReleaseAgePolicy{AutoUpdateDisabledServices: []string{"db"}})
+	if err != nil || updated || *pulled != nil || *upped != nil {
+		t.Fatalf("expected nothing to be pulled, got updated=%v err=%v", updated, err)
+	}
+	if got := statusesOf(images)["db"]; got != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE {
+		t.Errorf("db status = %v, want available", got)
+	}
+}
+
+// A pull that names a service updates it even when its automatic updates are
+// off, and leaves the services it doesn't name.
+func TestCheckAndPullImages_NamedServices(t *testing.T) {
+	c := setupStaleImage(t)
+	stubUnitProject(t, composetypes.Services{
+		"web": serviceWith("ghcr.io/org/app:1.0"),
+		"db":  serviceWith("postgres:17"),
+	})
+	options := stubUpOptions(t)
+
+	policy := ReleaseAgePolicy{Services: []string{"db"}, AutoUpdateDisabledServices: []string{"db"}}
+	updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, policy)
+	if err != nil || !updated {
+		t.Fatalf("expected db to be updated, got updated=%v err=%v", updated, err)
+	}
+	want := map[string]messages.ImageUpdateStatus{
+		"web": messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED,
+		"db":  messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED,
+	}
+	if got := statusesOf(images); !maps.Equal(got, want) {
+		t.Errorf("statuses = %v, want %v", got, want)
+	}
+	checkRecreated(t, options, "db")
+}
+
+// A named service without automatic updates that waits for its release age is
+// updated by a later pull that doesn't name it, once its image is old enough.
+func TestCheckAndPullImages_FinishesNamedWait(t *testing.T) {
+	c := setupStaleImage(t)
+	pushed := map[string]time.Time{"postgres:17": time.Now().Add(-time.Hour)}
+	stubPushTimes(t, pushed)
+	stubUnitProject(t, composetypes.Services{"db": serviceWith("postgres:17")})
+	options := stubUpOptions(t)
+
+	policy := ReleaseAgePolicy{MinimumAge: 24 * time.Hour, AutoUpdateDisabledServices: []string{"db"}}
+	named := policy
+	named.Services = []string{"db"}
+	if updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, named); err != nil || updated ||
+		statusesOf(images)["db"] != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING {
+		t.Fatalf("expected db to wait, got updated=%v images=%v err=%v", updated, images, err)
+	}
+	// Still too young: polling keeps it waiting instead of reporting it available.
+	if images, _ := c.CheckImages(t.Context(), "app-1", "myapp", policy); statusesOf(images)["db"] != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING {
+		t.Fatalf("expected db to keep waiting, got %v", images)
+	}
+
+	pushed["postgres:17"] = time.Now().Add(-48 * time.Hour)
+	if updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, policy); err != nil || !updated ||
+		statusesOf(images)["db"] != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED {
+		t.Fatalf("expected db to be updated, got updated=%v images=%v err=%v", updated, images, err)
+	}
+	checkRecreated(t, options, "db")
+	if waiting := c.namedWaits("app-1"); len(waiting) != 0 {
+		t.Errorf("expected the wait to be finished, still waiting for %v", waiting)
+	}
+	// Once updated, a newer image is left to the next named pull again.
+	if images, _ := c.CheckImages(t.Context(), "app-1", "myapp", policy); statusesOf(images)["db"] != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_AVAILABLE {
+		t.Errorf("expected db to be available, got %v", images)
+	}
+}
+
+// An image pull webhook only updates the services of the image it announced,
+// also without a minimum release age.
+func TestCheckAndPullImages_WebhookWithoutReleaseAge(t *testing.T) {
+	c := setupStaleImage(t)
+	stubUnitProject(t, composetypes.Services{
+		"web":    serviceWith("ghcr.io/org/app:1.0"),
+		"worker": serviceWith("ghcr.io/org/worker:1.0"),
+	})
+	options := stubUpOptions(t)
+
+	policy := ReleaseAgePolicy{WebhookImages: []string{"ghcr.io/org/worker:1.0"}}
+	updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, policy)
+	if err != nil || !updated {
+		t.Fatalf("expected worker to be updated, got updated=%v err=%v", updated, err)
+	}
+	want := map[string]messages.ImageUpdateStatus{
+		"web":    messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_SKIPPED,
+		"worker": messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UPDATED,
+	}
+	if got := statusesOf(images); !maps.Equal(got, want) {
+		t.Errorf("statuses = %v, want %v", got, want)
+	}
+	checkRecreated(t, options, "worker")
+}
+
+// Services held back by the release age keep running, and services sharing a
+// namespace with an updated one are recreated with it.
+func TestCheckAndPullImages_RecreatesOnlyUpdatedServices(t *testing.T) {
+	c := setupStaleImage(t)
+	stubPushTimes(t, map[string]time.Time{"ghcr.io/org/worker:1.0": time.Now().Add(-time.Hour)})
+	sidecar := serviceWith("ghcr.io/org/sidecar:1.0")
+	sidecar.NetworkMode = "service:web"
+	stubUnitProject(t, composetypes.Services{
+		"web":     serviceWith("ghcr.io/org/app:1.0"),
+		"worker":  serviceWith("ghcr.io/org/worker:1.0"),
+		"sidecar": sidecar,
+	})
+	options := stubUpOptions(t)
+
+	policy := ReleaseAgePolicy{MinimumAge: 24 * time.Hour, ServiceMinimumAge: map[string]time.Duration{"web": 0},
+		AutoUpdateDisabledServices: []string{"sidecar"}}
+	updated, images, err := c.CheckAndPullImages(t.Context(), "app-1", "myapp", false, policy)
+	if err != nil || !updated {
+		t.Fatalf("expected web to be updated, got updated=%v err=%v", updated, err)
+	}
+	if got := statusesOf(images)["worker"]; got != messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_WAITING {
+		t.Errorf("worker status = %v, want waiting", got)
+	}
+	checkRecreated(t, options, "sidecar", "web")
+}
+
+func TestRecreatedServices_FollowsSharedNamespacesAndVolumes(t *testing.T) {
+	project := &composetypes.Project{Services: composetypes.Services{}}
+	add := func(name string, configure func(*composetypes.ServiceConfig)) {
+		service := composetypes.ServiceConfig{Name: name}
+		configure(&service)
+		project.Services[name] = service
+	}
+	add("web", func(*composetypes.ServiceConfig) {})
+	add("ipc", func(s *composetypes.ServiceConfig) { s.Ipc = "service:web" })
+	add("pid", func(s *composetypes.ServiceConfig) { s.Pid = "service:ipc" })
+	add("data", func(s *composetypes.ServiceConfig) { s.VolumesFrom = []string{"pid:ro"} })
+	add("external", func(s *composetypes.ServiceConfig) { s.VolumesFrom = []string{"container:web"} })
+	add("other", func(s *composetypes.ServiceConfig) { s.NetworkMode = "host" })
+
+	units := []*imageUnit{{uses: []*imageUse{{service: project.Services["web"]}}}}
+	if got, want := recreatedServices(project, units), []string{"data", "ipc", "pid", "web"}; !slices.Equal(got, want) {
+		t.Errorf("recreatedServices() = %v, want %v", got, want)
+	}
+}
