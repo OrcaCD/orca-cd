@@ -28,7 +28,7 @@ func TestReporter_ReportsTheInstallationOnce(t *testing.T) {
 	if second == nil || second.ImageRef != testRef {
 		t.Errorf("second = %+v", second)
 	}
-	if n := s.docker.callCount("ContainerInspect"); n != 1 {
+	if n := len(s.docker.called("ContainerInspect")); n != 1 {
 		t.Errorf("container inspected %d times, want once", n)
 	}
 }

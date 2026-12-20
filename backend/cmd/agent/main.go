@@ -94,6 +94,7 @@ func main() {
 
 	rootCmd.AddCommand(versionCmd)
 	rootCmd.AddCommand(healthCheckCmd)
+	rootCmd.AddCommand(newSelfUpdateCmd(runSelfUpdate))
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
