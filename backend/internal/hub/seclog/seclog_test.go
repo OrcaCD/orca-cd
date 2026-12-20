@@ -15,7 +15,7 @@ func logEntry(t *testing.T, fn func(c *gin.Context)) map[string]any {
 	t.Helper()
 
 	var buf bytes.Buffer
-	Init(zerolog.New(&buf))
+	t.Cleanup(Swap(zerolog.New(&buf)))
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -62,5 +62,25 @@ func TestInfo_UsesInfoLevel(t *testing.T) {
 	}
 	if entry["event"] != LoginSuccess {
 		t.Errorf("expected event %s, got %v", LoginSuccess, entry["event"])
+	}
+}
+
+func TestSwap_RestoresPreviousLogger(t *testing.T) {
+	var first, second bytes.Buffer
+	t.Cleanup(Swap(zerolog.New(&first)))
+
+	restore := Swap(zerolog.New(&second))
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	Info(c, LoginSuccess)
+	restore()
+	Warn(c, LoginFailed)
+
+	if first.Len() == 0 {
+		t.Error("expected first logger to receive events after restore")
+	}
+	if second.Len() == 0 {
+		t.Error("expected swapped logger to receive events before restore")
 	}
 }

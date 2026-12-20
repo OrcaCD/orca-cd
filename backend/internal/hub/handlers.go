@@ -284,6 +284,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 
 			w := websocket.NewWorker(h, &Log)
 			w.Start()
+			h.SetWorker(w)
 
 			// Rate-limit reconnects: 20 req/min per IP, burst of 5
 			wsRateLimit := middleware.RateLimit(3*time.Second, 5)

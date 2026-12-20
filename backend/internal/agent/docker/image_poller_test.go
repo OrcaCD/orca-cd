@@ -34,7 +34,9 @@ func (s *stubMessageSender) received() []*messages.ClientMessage {
 func newTestPoller(t *testing.T, sender MessageSender) *ImagePoller {
 	t.Helper()
 	c := newTestClient(t)
-	return NewImagePoller(c, sender, zerolog.Nop(), 0)
+	p := NewImagePoller(c, sender, zerolog.Nop(), 0)
+	t.Cleanup(p.StopAll)
+	return p
 }
 
 func applyOne(p *ImagePoller, appID, appName string, settings PollSettings) {
@@ -639,7 +641,6 @@ func TestImagePoller_TriggerNow_SerializesSameApplication(t *testing.T) {
 			close(release)
 		})
 	}
-	t.Cleanup(releaseAll)
 
 	checkAndPullImages = func(_ context.Context, _ *Client, _, _ string, _ bool, _ ReleaseAgePolicy) (bool, []*messages.ImageUpdate, error) {
 		started <- struct{}{}
@@ -648,6 +649,8 @@ func TestImagePoller_TriggerNow_SerializesSameApplication(t *testing.T) {
 	}
 
 	p := newTestPoller(t, noopSender{})
+	// Registered after newTestPoller so LIFO cleanup unblocks in-flight runs before StopAll waits.
+	t.Cleanup(releaseAll)
 	p.TriggerNow("app-1", "billing", "req-1", false, ReleaseAgePolicy{})
 
 	select {

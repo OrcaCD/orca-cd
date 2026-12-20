@@ -64,6 +64,7 @@ type appPollState struct {
 
 type ImagePoller struct {
 	mu       sync.Mutex
+	wg       sync.WaitGroup
 	log      zerolog.Logger
 	apps     map[string]*appPollState // keyed by applicationID
 	runLocks map[string]*sync.Mutex
@@ -133,7 +134,10 @@ func (p *ImagePoller) ApplySettings(apps []AppPollConfig) {
 			stop:     make(chan struct{}),
 		}
 		p.apps[app.AppID] = state
-		go p.runTicker(app.AppID, app.AppName, settings, state.stop)
+		appID, appName := app.AppID, app.AppName
+		p.wg.Go(func() {
+			p.runTicker(appID, appName, settings, state.stop)
+		})
 	}
 }
 
@@ -152,23 +156,29 @@ func (p *ImagePoller) SettingsFor(appID string) *PollSettings {
 // deleteOld and policy come from the request rather than the poll settings, so they
 // also apply to applications that don't have periodic polling enabled.
 func (p *ImagePoller) TriggerNow(appID, appName, requestID string, deleteOld bool, policy ReleaseAgePolicy) {
-	go p.runOnce(appID, appName, requestID, deleteOld, policy)
+	p.wg.Go(func() {
+		p.runOnce(appID, appName, requestID, deleteOld, policy)
+	})
 }
 
 // CheckNow compares the images of appID with their registries without pulling
 // them and reports their update state to the hub.
 func (p *ImagePoller) CheckNow(appID, appName string, policy ReleaseAgePolicy) {
-	go p.checkOnce(appID, appName, policy)
+	p.wg.Go(func() {
+		p.checkOnce(appID, appName, policy)
+	})
 }
 
-// StopAll stops all running tickers and clears the state map.
+// StopAll stops all running tickers, clears the state map, and waits for
+// running ticker and on-demand check goroutines to exit.
 func (p *ImagePoller) StopAll() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	for appID, state := range p.apps {
 		close(state.stop)
 		delete(p.apps, appID)
 	}
+	p.mu.Unlock()
+	p.wg.Wait()
 }
 
 func (p *ImagePoller) runTicker(appID, appName string, settings PollSettings, stop <-chan struct{}) {

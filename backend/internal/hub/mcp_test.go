@@ -14,6 +14,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/rbac"
+	"github.com/OrcaCD/orca-cd/internal/hub/rbac/rbactest"
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -47,9 +48,7 @@ func TestMCPEndpoint_ToolsFollowTokenScopes(t *testing.T) {
 	}
 
 	router := gin.New()
-	if err := RegisterRoutes(router, Config{AppURL: "http://localhost:8080", DisableUI: true}); err != nil {
-		t.Fatalf("Failed to register routes: %v", err)
-	}
+	registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true})
 
 	w := listMCPTools(router, generated.Plain)
 	if w.Code != http.StatusOK {
@@ -69,7 +68,7 @@ func setupMCPTestDB(t *testing.T) *gorm.DB {
 	if err := testDB.AutoMigrate(&models.User{}, &models.APIToken{}, &models.AuditLog{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
-	if err := rbac.MigrateForTest(testDB); err != nil {
+	if err := rbactest.Migrate(testDB); err != nil {
 		t.Fatalf("failed to migrate roles: %v", err)
 	}
 	sqlDB, err := testDB.DB()

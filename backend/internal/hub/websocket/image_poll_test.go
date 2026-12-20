@@ -570,7 +570,11 @@ func TestHandleImageUpdatesReport_StoresTheCheckOutcome(t *testing.T) {
 	if check := loadCheck(); check.CheckedAt == nil || !check.CheckedAt.Equal(checkedAt) || check.Error != "no compose file" {
 		t.Fatalf("expected the failure next to the last check, got %+v", check)
 	}
-	if count, _ := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*"); count != 1 {
+	count, err := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*")
+	if err != nil {
+		t.Fatalf("count image updates: %v", err)
+	}
+	if count != 1 {
 		t.Fatalf("expected the images of the last check to be kept, got %d", count)
 	}
 
@@ -579,7 +583,11 @@ func TestHandleImageUpdatesReport_StoresTheCheckOutcome(t *testing.T) {
 	if check := loadCheck(); check.CheckedAt == nil || !check.CheckedAt.After(checkedAt) || check.Error != "" {
 		t.Fatalf("expected a successful check, got %+v", check)
 	}
-	if count, _ := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*"); count != 0 {
+	count, err = gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*")
+	if err != nil {
+		t.Fatalf("count image updates: %v", err)
+	}
+	if count != 0 {
 		t.Fatalf("expected no images, got %d", count)
 	}
 }
@@ -597,7 +605,11 @@ func TestHandleImageUpdatesReport_IgnoresOtherAgentsApplications(t *testing.T) {
 		Images:        []*messages.ImageUpdate{{Service: "db", Image: "postgres:17", Status: messages.ImageUpdateStatus_IMAGE_UPDATE_STATUS_UP_TO_DATE}},
 	}, &log)
 
-	if count, _ := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*"); count != 0 {
+	count, err := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*")
+	if err != nil {
+		t.Fatalf("count image updates: %v", err)
+	}
+	if count != 0 {
 		t.Fatalf("expected no image updates from another agent, got %d", count)
 	}
 }
@@ -661,7 +673,11 @@ func TestHandleImageUpdatesReport_KeepsNoImagesWhenTheCheckCantBeStored(t *testi
 	}, &log)
 	handleImageUpdatesReport(t.Context(), client, &messages.ImageUpdatesReport{ApplicationId: app.Id, ErrorMessage: "no compose file"}, &log)
 
-	if count, _ := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*"); count != 0 {
+	count, err := gorm.G[models.ApplicationImageUpdate](db.DB).Where("application_id = ?", app.Id).Count(t.Context(), "*")
+	if err != nil {
+		t.Fatalf("count image updates: %v", err)
+	}
+	if count != 0 {
 		t.Fatalf("expected the images to be rolled back with the check, got %d", count)
 	}
 }

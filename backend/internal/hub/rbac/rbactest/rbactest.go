@@ -1,4 +1,4 @@
-package rbac
+package rbactest
 
 import (
 	"context"
@@ -8,15 +8,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Fixed IDs of the built-in roles, as created by migration 000041.
-const (
-	AdminRoleID = "00000000-0000-7000-8000-000000000001"
-	UserRoleID  = "00000000-0000-7000-8000-000000000002"
-)
-
-// MigrateForTest creates the role tables on a database that was set up with
+// Migrate creates the role tables on a database that was set up with
 // AutoMigrate and seeds the built-in roles like the SQL migrations do.
-func MigrateForTest(tx *gorm.DB) error {
+func Migrate(tx *gorm.DB) error {
 	if err := tx.AutoMigrate(&models.Role{}, &models.RolePermission{}, &models.UserRole{}, &models.RoleOIDCGroup{}); err != nil {
 		return err
 	}
@@ -33,8 +27,8 @@ func MigrateForTest(tx *gorm.DB) error {
 	ctx := context.Background()
 	admin, user := models.RoleBuiltInAdmin, models.RoleBuiltInUser
 	roles := []models.Role{
-		{Id: AdminRoleID, BuiltIn: &admin, Name: "Admin"},
-		{Id: UserRoleID, BuiltIn: &user, Name: "User"},
+		{Id: models.AdminRoleID, BuiltIn: &admin, Name: "Admin"},
+		{Id: models.UserRoleID, BuiltIn: &user, Name: "User"},
 	}
 	for i := range roles {
 		if err := gorm.G[models.Role](tx, clause.OnConflict{DoNothing: true}).Create(ctx, &roles[i]); err != nil {
@@ -42,7 +36,7 @@ func MigrateForTest(tx *gorm.DB) error {
 		}
 	}
 
-	count, err := gorm.G[models.RolePermission](tx).Where("role_id = ?", UserRoleID).Count(ctx, "*")
+	count, err := gorm.G[models.RolePermission](tx).Where("role_id = ?", models.UserRoleID).Count(ctx, "*")
 	if err != nil || count > 0 {
 		return err
 	}
@@ -58,7 +52,7 @@ func MigrateForTest(tx *gorm.DB) error {
 				continue
 			}
 			if err := gorm.G[models.RolePermission](tx).Create(ctx, &models.RolePermission{
-				RoleId:   UserRoleID,
+				RoleId:   models.UserRoleID,
 				Resource: resource,
 				Action:   action,
 			}); err != nil {

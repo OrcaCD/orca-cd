@@ -490,6 +490,7 @@ func TestQueue_Start_ProcessesJobs(t *testing.T) {
 	nop := zerolog.Nop()
 	q := NewQueue(&nop)
 	q.Start()
+	t.Cleanup(q.Stop)
 
 	provider := &mockProvider{
 		latestCommit: repositories.CommitInfo{Hash: "sha", Message: "msg"},
@@ -515,4 +516,18 @@ func TestQueue_Start_ProcessesJobs(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Error("timed out waiting for job to be processed")
+}
+
+func TestQueue_Stop_IsIdempotentAndIgnoresLaterEnqueue(t *testing.T) {
+	nop := zerolog.Nop()
+	q := NewQueue(&nop)
+	q.Start()
+
+	q.Stop()
+	q.Stop()
+
+	q.Enqueue(&models.Repository{Id: "repo-1"}, &mockProvider{}, []models.Application{{Id: "app-1"}}, "sha", "", SyncOrigin{Source: models.ApplicationEventSourceManual})
+	if stats := q.Stats(); stats.Queued != 0 || stats.Dropped != 0 {
+		t.Errorf("expected stopped queue to ignore enqueues, got %+v", stats)
+	}
 }

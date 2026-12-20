@@ -52,9 +52,7 @@ func TestOAuthFlow_MCPClient(t *testing.T) {
 
 	router := gin.New()
 	router.Use(middleware.ValidateOrigin(appURL))
-	if err := RegisterRoutes(router, Config{AppURL: appURL, AppSecret: secret, DisableUI: true}); err != nil {
-		t.Fatalf("Failed to register routes: %v", err)
-	}
+	registerTestRoutes(t, router, Config{AppURL: appURL, AppSecret: secret, DisableUI: true})
 	serve := func(req *http.Request) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
@@ -117,7 +115,9 @@ func TestOAuthFlow_MCPClient(t *testing.T) {
 	var client struct {
 		ClientId string `json:"client_id"`
 	}
-	_ = json.Unmarshal(w.Body.Bytes(), &client)
+	if err := json.Unmarshal(w.Body.Bytes(), &client); err != nil {
+		t.Fatalf("register: invalid JSON: %v", err)
+	}
 
 	// 4. The user approves the client on the consent page.
 	verifier := strings.Repeat("v", 43)
@@ -151,8 +151,13 @@ func TestOAuthFlow_MCPClient(t *testing.T) {
 	var approved struct {
 		RedirectUrl string `json:"redirectUrl"`
 	}
-	_ = json.Unmarshal(w.Body.Bytes(), &approved)
-	redirect, _ := url.Parse(approved.RedirectUrl)
+	if err := json.Unmarshal(w.Body.Bytes(), &approved); err != nil {
+		t.Fatalf("consent: invalid JSON: %v", err)
+	}
+	redirect, err := url.Parse(approved.RedirectUrl)
+	if err != nil {
+		t.Fatalf("consent: invalid redirect URL %q: %v", approved.RedirectUrl, err)
+	}
 
 	// 5. The client exchanges the code, again without an Origin.
 	form := url.Values{
@@ -172,7 +177,9 @@ func TestOAuthFlow_MCPClient(t *testing.T) {
 	var token struct {
 		AccessToken string `json:"access_token"`
 	}
-	_ = json.Unmarshal(w.Body.Bytes(), &token)
+	if err := json.Unmarshal(w.Body.Bytes(), &token); err != nil {
+		t.Fatalf("token: invalid JSON: %v", err)
+	}
 
 	// 6. The token only gets the tools of the approved scope, although the user
 	// is an admin.
@@ -230,9 +237,7 @@ func TestOAuthFlow_MCPSDKClient(t *testing.T) {
 	}
 	router := gin.New()
 	router.Use(middleware.ValidateOrigin(appURL))
-	if err := RegisterRoutes(router, Config{AppURL: appURL, AppSecret: secret, DisableUI: true}); err != nil {
-		t.Fatalf("Failed to register routes: %v", err)
-	}
+	registerTestRoutes(t, router, Config{AppURL: appURL, AppSecret: secret, DisableUI: true})
 	srv.Config.Handler = router
 
 	user := models.User{Name: "Alex", Email: "alex@example.com"}

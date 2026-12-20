@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
+	"github.com/OrcaCD/orca-cd/internal/hub/seclog/seclogtest"
 	"github.com/gin-gonic/gin"
 )
 
@@ -66,7 +67,7 @@ func TestOIDCCallbackHandler_MissingCodeOrState(t *testing.T) {
 
 func TestOIDCCallbackHandler_MissingStateCookie(t *testing.T) {
 	setupTestDB(t)
-	events := seclog.CaptureForTest(t)
+	events := seclogtest.CaptureForTest(t)
 
 	router := gin.New()
 	router.GET("/api/v1/auth/oidc/:id/callback", OIDCCallbackHandler)

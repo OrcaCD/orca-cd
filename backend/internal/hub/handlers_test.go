@@ -13,6 +13,8 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/middleware"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/hub/sse"
+	"github.com/OrcaCD/orca-cd/internal/hub/websocket"
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -22,13 +24,27 @@ func init() {
 	gin.SetMode(gin.TestMode)
 }
 
+func registerTestRoutes(t *testing.T, router *gin.Engine, cfg Config) {
+	t.Helper()
+	if err := RegisterRoutes(router, cfg); err != nil {
+		t.Fatalf("Failed to register routes: %v", err)
+	}
+	hub := websocket.DefaultHub
+	broker := sse.DefaultBroker
+	t.Cleanup(func() {
+		if hub != nil {
+			hub.Shutdown()
+		}
+		if broker != nil {
+			broker.Shutdown()
+		}
+	})
+}
+
 func TestRegisterRoutes_HealthEndpoint(t *testing.T) {
 	router := gin.New()
 	cfg := Config{AppURL: "http://localhost:8080", DisableUI: true}
-	err := RegisterRoutes(router, cfg)
-	if err != nil {
-		t.Fatalf("Failed to register routes: %v", err)
-	}
+	registerTestRoutes(t, router, cfg)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
@@ -50,9 +66,7 @@ func TestRegisterRoutes_HealthEndpoint(t *testing.T) {
 func TestRegisterRoutes_EventsEndpointDisabledInDemoMode(t *testing.T) {
 	for _, demo := range []bool{false, true} {
 		router := gin.New()
-		if err := RegisterRoutes(router, Config{AppURL: "http://localhost:8080", DisableUI: true, Demo: demo}); err != nil {
-			t.Fatalf("Failed to register routes: %v", err)
-		}
+		registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true, Demo: demo})
 
 		registered := false
 		for _, route := range router.Routes() {
@@ -95,9 +109,7 @@ func TestContainerRateLimit_DemoLimitsEachAddress(t *testing.T) {
 
 func TestRegisterRoutes_ContainerEndpointsRequireAuth(t *testing.T) {
 	router := gin.New()
-	if err := RegisterRoutes(router, Config{AppURL: "http://localhost:8080", DisableUI: true}); err != nil {
-		t.Fatalf("Failed to register routes: %v", err)
-	}
+	registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true})
 
 	for _, path := range []string{
 		"/api/v1/applications/app-1/containers",
@@ -117,9 +129,7 @@ func TestRegisterRoutes_ContainerEndpointsRequireAuth(t *testing.T) {
 
 func TestRegisterRoutes_StreamingRoutesAreExemptFromTimeout(t *testing.T) {
 	router := gin.New()
-	if err := RegisterRoutes(router, Config{AppURL: "http://localhost:8080", DisableUI: true}); err != nil {
-		t.Fatalf("Failed to register routes: %v", err)
-	}
+	registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true})
 
 	registered := make(map[string]bool)
 	for _, route := range router.Routes() {
@@ -155,9 +165,7 @@ func TestRegisterRoutes_MCPEndpoint(t *testing.T) {
 			tt.cfg.AppURL = "http://localhost:8080"
 			tt.cfg.DisableUI = true
 			router := gin.New()
-			if err := RegisterRoutes(router, tt.cfg); err != nil {
-				t.Fatalf("Failed to register routes: %v", err)
-			}
+			registerTestRoutes(t, router, tt.cfg)
 
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/mcp", strings.NewReader("{}")))
@@ -197,9 +205,7 @@ func TestRegisterRoutes_OIDCEndpointsRateLimited(t *testing.T) {
 	})
 
 	router := gin.New()
-	if err := RegisterRoutes(router, Config{AppURL: "http://localhost:8080", DisableUI: true}); err != nil {
-		t.Fatalf("Failed to register routes: %v", err)
-	}
+	registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true})
 
 	tests := []struct {
 		name       string
@@ -240,9 +246,7 @@ func TestRegisterRoutes_PasskeyEndpointsSharePerIPRateLimit(t *testing.T) {
 	if err := router.SetTrustedProxies(nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := RegisterRoutes(router, Config{AppURL: "http://localhost:8080", DisableUI: true}); err != nil {
-		t.Fatal(err)
-	}
+	registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true})
 	request := func(path, remoteAddr string) int {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/"+path, strings.NewReader("{"))
@@ -273,10 +277,7 @@ func TestRegisterRoutes_PasskeyEndpointsSharePerIPRateLimit(t *testing.T) {
 func TestRegisterRoutes_DisableUI_NoStaticFiles(t *testing.T) {
 	router := gin.New()
 	cfg := Config{AppURL: "http://localhost:8080", DisableUI: true}
-	err := RegisterRoutes(router, cfg)
-	if err != nil {
-		t.Fatalf("Failed to register routes: %v", err)
-	}
+	registerTestRoutes(t, router, cfg)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/nonexistent", nil)
@@ -289,9 +290,7 @@ func TestRegisterRoutes_DisableUI_NoStaticFiles(t *testing.T) {
 
 func TestRegisterRoutes_GitHubActionsPollingHasIndependentRateLimit(t *testing.T) {
 	router := gin.New()
-	if err := RegisterRoutes(router, Config{AppURL: "http://localhost:8080", DisableUI: true}); err != nil {
-		t.Fatal(err)
-	}
+	registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true})
 
 	request := func(method, path string) int {
 		recorder := httptest.NewRecorder()

@@ -23,6 +23,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/rbac"
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
+	"github.com/OrcaCD/orca-cd/internal/hub/seclog/seclogtest"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -111,7 +112,9 @@ func approveOAuth(t *testing.T, router *gin.Engine, query url.Values, approve bo
 	var resp struct {
 		RedirectUrl string `json:"redirectUrl"`
 	}
-	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("authorize: invalid JSON: %v", err)
+	}
 	redirect, err := url.Parse(resp.RedirectUrl)
 	if err != nil {
 		t.Fatalf("invalid redirect URL %q: %v", resp.RedirectUrl, err)
@@ -518,7 +521,9 @@ func TestOAuthAuthorize_Consent(t *testing.T) {
 		}
 		w := serveOAuth(router, httptest.NewRequest(http.MethodGet, "/api/v1/oauth/authorize?"+authorizationQuery(clientId).Encode(), nil))
 		var page oauthAuthorizationResponse
-		_ = json.Unmarshal(w.Body.Bytes(), &page)
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+			t.Fatalf("consent page: invalid JSON: %v", err)
+		}
 		if w.Code != http.StatusOK || page.CanAuthorize {
 			t.Errorf("expected the consent page to say so, got %d: %s", w.Code, w.Body.String())
 		}
@@ -526,7 +531,9 @@ func TestOAuthAuthorize_Consent(t *testing.T) {
 	t.Run("shows which scopes the user can give", func(t *testing.T) {
 		w := serveOAuth(newOAuthRouter(&user, readOnly), httptest.NewRequest(http.MethodGet, "/api/v1/oauth/authorize?"+authorizationQuery(clientId).Encode(), nil))
 		var page oauthAuthorizationResponse
-		_ = json.Unmarshal(w.Body.Bytes(), &page)
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+			t.Fatalf("consent page: invalid JSON: %v", err)
+		}
 		want := []oauthScopeResponse{{"application:read", true}, {"agent:read", false}, {"application:deploy", false}}
 		if !slices.Equal(page.Scopes, want) {
 			t.Errorf("scopes = %+v, want %+v", page.Scopes, want)
@@ -557,7 +564,7 @@ func TestOAuthToken_RejectsInvalidCodeExchanges(t *testing.T) {
 			_, redirect := approveOAuth(t, router, authorizationQuery(clientId), true, "application:read")
 			form := codeForm(clientId, redirect.Query().Get("code"))
 			tt.change(form)
-			events := seclog.CaptureForTest(t)
+			events := seclogtest.CaptureForTest(t)
 			if w := requestOAuthToken(router, form); w.Code != http.StatusBadRequest || oauthErrorCode(w) != "invalid_grant" {
 				t.Errorf("expected invalid_grant, got %d: %s", w.Code, w.Body.String())
 			}
@@ -578,7 +585,7 @@ func TestOAuthToken_RejectsInvalidCodeExchanges(t *testing.T) {
 		_, redirect := approveOAuth(t, router, authorizationQuery(clientId), true, "application:read")
 		oauthNow = func() time.Time { return time.Now().Add(oauthCodeLifetime + time.Second) }
 		t.Cleanup(func() { oauthNow = time.Now })
-		events := seclog.CaptureForTest(t)
+		events := seclogtest.CaptureForTest(t)
 		if w := requestOAuthToken(router, codeForm(clientId, redirect.Query().Get("code"))); oauthErrorCode(w) != "invalid_grant" {
 			t.Errorf("expected invalid_grant, got %d: %s", w.Code, w.Body.String())
 		}
@@ -606,7 +613,11 @@ func TestOAuthToken_CodeUsedTwiceRevokesToken(t *testing.T) {
 	if _, ok := findOAuthToken(t, resp.AccessToken); ok {
 		t.Error("the token of a code that was used twice still works")
 	}
-	if count, _ := gorm.G[models.AuditLog](db.DB).Where("event_type = ?", "revoked-api-token").Count(t.Context(), "*"); count != 1 {
+	count, err := gorm.G[models.AuditLog](db.DB).Where("event_type = ?", "revoked-api-token").Count(t.Context(), "*")
+	if err != nil {
+		t.Fatalf("count audit logs: %v", err)
+	}
+	if count != 1 {
 		t.Errorf("expected the revocation in the audit log, got %d entries", count)
 	}
 }
@@ -645,7 +656,7 @@ func TestOAuthToken_Refresh(t *testing.T) {
 	t.Run("other client", func(t *testing.T) {
 		_, resp := authorizeOAuthClient(t, router, "App", "application:read")
 		otherClientId := registerOAuthClient(t, router, "Other", testOAuthRedirect)
-		events := seclog.CaptureForTest(t)
+		events := seclogtest.CaptureForTest(t)
 		if w := refresh(otherClientId, resp.RefreshToken, ""); oauthErrorCode(w) != "invalid_grant" {
 			t.Errorf("expected invalid_grant, got %d: %s", w.Code, w.Body.String())
 		}
@@ -708,7 +719,7 @@ func TestOAuthToken_Refresh(t *testing.T) {
 		clientId, resp := authorizeOAuthClient(t, router, "App", "application:read")
 		grantId := refreshTokenGrantId(t, resp.RefreshToken)
 		signed, _, _ := strings.Cut(resp.RefreshToken[len(refreshTokenPrefix+grantId)+1:], ".")
-		events := seclog.CaptureForTest(t)
+		events := seclogtest.CaptureForTest(t)
 		for _, guessed := range []string{
 			grantId + ".guessed",
 			refreshTokenPrefix + grantId + ".guessed",
@@ -821,7 +832,11 @@ func TestOAuthToken_GrantLimits(t *testing.T) {
 		t.Cleanup(func() { oauthNow = time.Now })
 		authorizeOAuthClient(t, router, "New", "application:read")
 		grantId := refreshTokenGrantId(t, ended.RefreshToken)
-		if count, _ := gorm.G[models.APIToken](db.DB).Where("id = ?", grantId).Count(t.Context(), "*"); count != 0 {
+		count, err := gorm.G[models.APIToken](db.DB).Where("id = ?", grantId).Count(t.Context(), "*")
+		if err != nil {
+			t.Fatalf("count ended grant: %v", err)
+		}
+		if count != 0 {
 			t.Error("the ended grant is still stored")
 		}
 		oauthNow = time.Now
@@ -838,7 +853,10 @@ func TestOAuthToken_GrantLimits(t *testing.T) {
 	t.Run("too many tokens", func(t *testing.T) {
 		clientId := registerOAuthClient(t, router, "Late", testOAuthRedirect)
 		_, redirect := approveOAuth(t, router, authorizationQuery(clientId), true, "application:read")
-		count, _ := gorm.G[models.APIToken](db.DB).Where("user_id = ?", user.Id).Count(t.Context(), "*")
+		count, err := gorm.G[models.APIToken](db.DB).Where("user_id = ?", user.Id).Count(t.Context(), "*")
+		if err != nil {
+			t.Fatalf("count user tokens: %v", err)
+		}
 		for i := range maxAPITokensPerUser - int(count) {
 			generated := apitoken.Generate()
 			if err := gorm.G[models.APIToken](db.DB).Create(t.Context(), &models.APIToken{

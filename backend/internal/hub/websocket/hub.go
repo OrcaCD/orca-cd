@@ -139,6 +139,9 @@ type Hub struct {
 	presence        *agentPresenceNotifier
 	droppedMessages atomic.Int64
 
+	workerMu sync.Mutex
+	worker   *Worker
+
 	callbacksMu         sync.RWMutex
 	onAgentReady        func(agentID string)
 	onAgentDisconnected func(agentID string)
@@ -292,10 +295,28 @@ func (h *Hub) ConnectedAgentsMissingCapability(capability string) []string {
 	return missing
 }
 
+// SetWorker attaches the periodic ping worker so Shutdown stops it cleanly.
+func (h *Hub) SetWorker(w *Worker) {
+	h.workerMu.Lock()
+	prev := h.worker
+	h.worker = w
+	h.workerMu.Unlock()
+	if prev != nil && prev != w {
+		prev.Stop()
+	}
+}
+
 // Shutdown prepares the hub for process exit. Connections dropping during
 // shutdown are not agent outages, so no offline notifications are sent for them.
 func (h *Hub) Shutdown() {
 	h.presence.Stop()
+	h.workerMu.Lock()
+	w := h.worker
+	h.worker = nil
+	h.workerMu.Unlock()
+	if w != nil {
+		w.Stop()
+	}
 }
 
 func (h *Hub) Register(id string, conn *websocket.Conn) (*Client, error) {

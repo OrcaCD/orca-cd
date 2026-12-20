@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/hub/rbac/rbactest"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
@@ -131,7 +132,7 @@ func openTestDB(t *testing.T) *gorm.DB {
 	if err := tx.AutoMigrate(&models.User{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
-	if err := MigrateForTest(tx); err != nil {
+	if err := rbactest.Migrate(tx); err != nil {
 		t.Fatalf("failed to migrate roles: %v", err)
 	}
 	t.Cleanup(func() {

@@ -21,6 +21,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
+	"github.com/OrcaCD/orca-cd/internal/hub/seclog/seclogtest"
 	"github.com/OrcaCD/orca-cd/internal/hub/sse"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/agenttoken"
@@ -157,6 +158,7 @@ func newHandlerTestServer(t *testing.T, h *Hub) *httptest.Server {
 	r.GET("/ws", WsHandler(h, &log))
 	server := httptest.NewServer(r)
 	t.Cleanup(func() {
+		h.Shutdown()
 		server.CloseClientConnections()
 		server.Close()
 		// server.Close does not wait for hijacked WebSocket handlers. Wait until
@@ -279,7 +281,7 @@ func TestWsHandler_MissingAuthHeader(t *testing.T) {
 
 func TestWsHandler_InvalidToken(t *testing.T) {
 	setupHandlerTestEnv(t)
-	events := seclog.CaptureForTest(t)
+	events := seclogtest.CaptureForTest(t)
 	log := testLogger()
 	h := NewHub(&log)
 	server := newHandlerTestServer(t, h)
@@ -301,7 +303,7 @@ func TestWsHandler_InvalidToken(t *testing.T) {
 
 func TestWsHandler_AgentNotFound(t *testing.T) {
 	setupHandlerTestEnv(t)
-	events := seclog.CaptureForTest(t)
+	events := seclogtest.CaptureForTest(t)
 	log := testLogger()
 	h := NewHub(&log)
 	server := newHandlerTestServer(t, h)
@@ -330,7 +332,7 @@ func TestWsHandler_AgentNotFound(t *testing.T) {
 
 func TestWsHandler_KeyIdMismatch(t *testing.T) {
 	setupHandlerTestEnv(t)
-	events := seclog.CaptureForTest(t)
+	events := seclogtest.CaptureForTest(t)
 	log := testLogger()
 	h := NewHub(&log)
 	server := newHandlerTestServer(t, h)
@@ -759,7 +761,10 @@ func TestHandleClientMessage_DropsUnencryptedNonPong(t *testing.T) {
 			KeyExchangeResponse: &messages.KeyExchangeResponse{},
 		},
 	}
-	handleClientMessage(t.Context(), client, msg, &log) // must not panic or block
+	handleClientMessage(t.Context(), client, msg, &log)
+	if len(client.Send) != 0 {
+		t.Errorf("expected unencrypted non-pong message to be dropped, got %d outgoing messages", len(client.Send))
+	}
 }
 
 func newAgentTestSession(t *testing.T) *wscrypto.Session {
