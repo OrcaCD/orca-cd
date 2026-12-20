@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -49,6 +50,9 @@ func ClientKey(ip string) string {
 	}
 	addr = addr.Unmap()
 	if !addr.Is6() {
+		if !strings.ContainsRune(ip, ':') {
+			return ip
+		}
 		return addr.String()
 	}
 	prefix, err := addr.Prefix(64)
@@ -58,20 +62,20 @@ func ClientKey(ip string) string {
 	return prefix.String()
 }
 
-func (rl *rateLimiter) get(ip string) *rate.Limiter {
-	ip = ClientKey(ip)
+func (rl *rateLimiter) get(key string) *rate.Limiter {
+	now := time.Now()
 
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	rl.cleanupStaleLocked(time.Now())
+	rl.cleanupStaleLocked(now)
 
-	entry, ok := rl.limiters[ip]
+	entry, ok := rl.limiters[key]
 	if !ok {
 		entry = &ipLimiter{limiter: rate.NewLimiter(rl.r, rl.burst)}
-		rl.limiters[ip] = entry
+		rl.limiters[key] = entry
 	}
-	entry.lastSeen = time.Now()
+	entry.lastSeen = now
 	return entry.limiter
 }
 
@@ -93,7 +97,7 @@ func (rl *rateLimiter) cleanupStaleLocked(now time.Time) {
 // interval is the time between token refills; burst is the maximum burst size.
 func RateLimit(interval time.Duration, burst int) gin.HandlerFunc {
 	return rateLimitBy(interval, burst, func(c *gin.Context) string {
-		return c.ClientIP()
+		return ClientKey(c.ClientIP())
 	})
 }
 

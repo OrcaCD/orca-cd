@@ -81,13 +81,13 @@ func TestLimiterKey(t *testing.T) {
 func TestRateLimit_SharesIPv6Prefix(t *testing.T) {
 	rl := newRateLimiter(rate.Every(time.Hour), 1)
 
-	if !rl.get("2001:db8:1:2::1").Allow() {
+	if !rl.get(ClientKey("2001:db8:1:2::1")).Allow() {
 		t.Fatal("first request should be allowed")
 	}
-	if rl.get("2001:db8:1:2::2").Allow() {
+	if rl.get(ClientKey("2001:db8:1:2::2")).Allow() {
 		t.Error("address in the same /64 should share the bucket")
 	}
-	if !rl.get("2001:db8:1:3::1").Allow() {
+	if !rl.get(ClientKey("2001:db8:1:3::1")).Allow() {
 		t.Error("address in a different /64 should have its own bucket")
 	}
 }
@@ -215,5 +215,33 @@ func TestRateLimit_InvalidBurstFallsBackToDefault(t *testing.T) {
 	router.ServeHTTP(second, secondReq)
 	if second.Code != http.StatusTooManyRequests {
 		t.Errorf("second request: expected 429, got %d", second.Code)
+	}
+}
+
+func TestRateLimitPerUser_DoesNotNormalizeIPKeys(t *testing.T) {
+	router := gin.New()
+	router.GET("/logs", func(c *gin.Context) {
+		auth.SetUser(c, &models.User{Id: c.GetHeader("X-Test-User")})
+	}, RateLimitPerUser(time.Hour, 1), func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{})
+	})
+
+	get := func(user string) int {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/logs", nil)
+		req.Header.Set("X-Test-User", user)
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	// Two keys in the same IPv6 /64 must stay separate because RateLimitPerUser skips ClientKey.
+	if code := get("2001:db8:1:2::1"); code != http.StatusOK {
+		t.Fatalf("first key: expected 200, got %d", code)
+	}
+	if code := get("2001:db8:1:2::2"); code != http.StatusOK {
+		t.Errorf("second key in same /64: expected 200, got %d", code)
+	}
+	if code := get("2001:db8:1:2::1"); code != http.StatusTooManyRequests {
+		t.Errorf("repeated first key: expected 429, got %d", code)
 	}
 }

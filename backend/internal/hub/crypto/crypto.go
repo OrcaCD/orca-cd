@@ -9,6 +9,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"hash"
+	"math"
+	"sync"
 
 	"github.com/aegis-aead/go-libaegis/aegis256"
 )
@@ -16,9 +19,16 @@ import (
 var defaultCipher *Cipher
 var errCipherNotInitialized = errors.New("crypto cipher is not initialized")
 
+const blindIndexEncodedLen = 44 // base64.StdEncoding.EncodedLen(sha256.Size)
+
+type blindIndexHasher struct {
+	mac hash.Hash
+	sum [sha256.Size]byte
+}
+
 type Cipher struct {
-	aead          cipher.AEAD
-	blindIndexKey []byte
+	aead    cipher.AEAD
+	macPool sync.Pool
 }
 
 func New(appSecret string) (*Cipher, error) {
@@ -34,7 +44,11 @@ func New(appSecret string) (*Cipher, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Cipher{aead: aead, blindIndexKey: blindIndexKey}, nil
+	c := &Cipher{aead: aead}
+	c.macPool.New = func() any {
+		return &blindIndexHasher{mac: hmac.New(sha256.New, blindIndexKey)}
+	}
+	return c, nil
 }
 
 func Init(appSecret string) error {
@@ -67,14 +81,19 @@ func (c *Cipher) encryptBytes(plaintext []byte) ([]byte, error) {
 		return nil, errCipherNotInitialized
 	}
 
-	nonce := make([]byte, aegis256.NonceSize)
+	// Guard against allocation-size overflow before adding nonce and tag overhead.
+	overhead := aegis256.NonceSize + c.aead.Overhead()
+	if len(plaintext) > math.MaxInt-overhead {
+		return nil, errors.New("plaintext too large to encrypt")
+	}
 
-	if _, err := rand.Read(nonce); err != nil {
+	out := make([]byte, aegis256.NonceSize, len(plaintext)+overhead)
+	if _, err := rand.Read(out); err != nil {
 		return nil, err
 	}
 
-	// Seal appends ciphertext to nonce, producing nonce || ciphertext.
-	return c.aead.Seal(nonce, nonce, plaintext, nil), nil
+	// Seal appends ciphertext to the nonce prefix without reallocating.
+	return c.aead.Seal(out, out, plaintext, nil), nil
 }
 
 func Decrypt(encoded string) (string, error) {
@@ -118,9 +137,15 @@ func BlindIndex(plaintext string) string {
 }
 
 func (c *Cipher) BlindIndex(plaintext string) string {
-	mac := hmac.New(sha256.New, c.blindIndexKey)
-	mac.Write([]byte(plaintext))
-	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+	h := c.macPool.Get().(*blindIndexHasher)
+	h.mac.Reset()
+	h.mac.Write([]byte(plaintext))
+	sum := h.mac.Sum(h.sum[:0])
+
+	var encoded [blindIndexEncodedLen]byte
+	base64.StdEncoding.Encode(encoded[:], sum)
+	c.macPool.Put(h)
+	return string(encoded[:])
 }
 
 func deriveKey(secret, info string) ([]byte, error) {

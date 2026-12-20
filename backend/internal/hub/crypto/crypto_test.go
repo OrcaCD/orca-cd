@@ -275,6 +275,39 @@ func TestBlindIndex_DiffersAcrossSecrets(t *testing.T) {
 	}
 }
 
+func TestBlindIndex_LongInputAndConcurrent(t *testing.T) {
+	c, err := New(validKey)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	short := "billing-service"
+	long := strings.Repeat("long-application-name-", 10) // > 128 bytes
+	wantShort := c.BlindIndex(short)
+	wantLong := c.BlindIndex(long)
+	if wantShort == wantLong {
+		t.Fatal("expected distinct blind indexes for short and long inputs")
+	}
+
+	done := make(chan struct{})
+	for range 8 {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			for range 100 {
+				if got := c.BlindIndex(short); got != wantShort {
+					t.Errorf("concurrent short mismatch: got %q, want %q", got, wantShort)
+				}
+				if got := c.BlindIndex(long); got != wantLong {
+					t.Errorf("concurrent long mismatch: got %q, want %q", got, wantLong)
+				}
+			}
+		}()
+	}
+	for range 8 {
+		<-done
+	}
+}
+
 func TestDeriveKey_Deterministic(t *testing.T) {
 	k1, err := deriveKey("mysecret", "info")
 	if err != nil {

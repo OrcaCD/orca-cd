@@ -2,7 +2,10 @@ package dotenv
 
 import (
 	"maps"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -150,6 +153,11 @@ func TestParse_Values(t *testing.T) {
 		{`K='a\\b'`, `a\\b`},
 		{`K="tab\there"`, "tab\there"},
 		{`K="\0101"`, "A"},
+		{`K="\0"`, `\`},
+		{`K="\012"`, `\12`},
+		{`K="\0189"`, `\189`},
+		{`K="\a\b\f\n\r\t\v"`, "\a\b\f\n\r\t\v"},
+		{`K="\c"`, `\c`},
 		{`K="\x41 é"`, `\x41 é`},
 		{`K="ünï ✓"`, "ünï ✓"},
 	}
@@ -413,4 +421,35 @@ func TestParse_RoundTripWithoutChangesIsIdentical(t *testing.T) {
 			t.Fatalf("expected %q to round-trip, got %q", text, got)
 		}
 	}
+}
+
+func FuzzUnescape(f *testing.F) {
+	escapePattern := regexp.MustCompile(`\\(?:[abcfnrtv$"\\]|0\d{0,3})`)
+	refUnescape := func(s string) string {
+		return escapePattern.ReplaceAllStringFunc(s, func(match string) string {
+			if match == `\$` {
+				return "$"
+			}
+			if strings.HasPrefix(match, `\0`) {
+				match = strings.Replace(match, `\0`, `\`, 1)
+			}
+			decoded, _, _, err := strconv.UnquoteChar(match, '"')
+			if err != nil {
+				return match
+			}
+			return string(decoded)
+		})
+	}
+
+	for _, seed := range []string{
+		"", "plain", `line\nbreak`, `cost \$5`, `back\\slash`,
+		`\a\b\c\f\n\r\t\v\"\\`, `\0`, `\012`, `\0101`, `\0189`, `\x41`, `trailing\`,
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if got, want := unescape(s), refUnescape(s); got != want {
+			t.Fatalf("unescape(%q) = %q, want %q", s, got, want)
+		}
+	})
 }

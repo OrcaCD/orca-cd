@@ -821,3 +821,19 @@ func TestContainerLogsDownload_Errors(t *testing.T) {
 		})
 	}
 }
+
+func TestAppendLogDownloadChunk_MatchesFormatLogDownload(t *testing.T) {
+	chunk := &messages.ContainerLogsChunk{
+		RequestId: "req-1",
+		Lines: []*messages.LogLine{
+			{Timestamp: timestamppb.New(time.Date(2026, 6, 1, 12, 0, 0, 123456789, time.UTC)), Stream: messages.LogStream_LOG_STREAM_STDOUT, Text: "hello world"},
+			{Timestamp: timestamppb.New(time.Date(2026, 6, 1, 12, 0, 1, 0, time.UTC)), Stream: messages.LogStream_LOG_STREAM_STDERR, Text: ""},
+		},
+	}
+
+	got := string(appendLogDownloadChunk(nil, chunk))
+	want := formatLogDownload(toLogLineEvents(chunk))
+	if got != want {
+		t.Fatalf("appendLogDownloadChunk mismatch:\ngot:  %q\nwant: %q", got, want)
+	}
+}

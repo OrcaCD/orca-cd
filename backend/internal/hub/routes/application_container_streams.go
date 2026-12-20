@@ -8,6 +8,7 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -165,7 +166,12 @@ func startLogDownload(c *gin.Context) {
 }
 
 func formatLogDownload(lines []logLineEvent) string {
+	total := 0
+	for _, line := range lines {
+		total += len(line.Timestamp) + len(line.Text) + 2
+	}
 	var out strings.Builder
+	out.Grow(total)
 	for _, line := range lines {
 		out.WriteString(line.Timestamp)
 		out.WriteByte(' ')
@@ -173,6 +179,23 @@ func formatLogDownload(lines []logLineEvent) string {
 		out.WriteByte('\n')
 	}
 	return out.String()
+}
+
+func appendLogDownloadChunk(dst []byte, chunk *messages.ContainerLogsChunk) []byte {
+	lines := chunk.GetLines()
+	needed := 0
+	for _, line := range lines {
+		// RFC3339Nano is at most 30 bytes in UTC plus separator and newline.
+		needed += len(line.GetText()) + 32
+	}
+	dst = slices.Grow(dst, needed)
+	for _, line := range lines {
+		dst = line.GetTimestamp().AsTime().UTC().AppendFormat(dst, time.RFC3339Nano)
+		dst = append(dst, ' ')
+		dst = append(dst, line.GetText()...)
+		dst = append(dst, '\n')
+	}
+	return dst
 }
 
 func attachmentDisposition(filename string) string {
@@ -190,6 +213,7 @@ func writeLogDownload(c *gin.Context, stream *websocket.Stream) {
 		c.Writer.Flush()
 	}
 
+	var buf []byte
 	for {
 		select {
 		case frame, open := <-stream.Frames():
@@ -206,7 +230,8 @@ func writeLogDownload(c *gin.Context, stream *websocket.Stream) {
 			if frame.Logs == nil {
 				continue
 			}
-			if _, err := c.Writer.WriteString(formatLogDownload(toLogLineEvents(frame.Logs))); err != nil {
+			buf = appendLogDownloadChunk(buf[:0], frame.Logs)
+			if _, err := c.Writer.Write(buf); err != nil {
 				return
 			}
 			c.Writer.Flush()

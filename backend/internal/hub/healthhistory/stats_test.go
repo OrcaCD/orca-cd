@@ -331,3 +331,84 @@ func TestGetStats_BoundsLoadedChanges(t *testing.T) {
 		t.Errorf("expected the time before the loaded changes to be untracked, got %q", *got)
 	}
 }
+
+func TestBuildIncidents_MergesAndDeduplicatesServicesInPlace(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	at := func(mins int) time.Time { return now.Add(-time.Duration(mins) * time.Minute) }
+
+	segments := []segment{
+		// First incident: starts with no services, then merges unsorted & overlapping services.
+		{status: models.Degraded, start: at(60), end: at(55), recorded: true},
+		{
+			status: models.Unhealthy,
+			services: []models.ServiceHealth{
+				{Name: "worker", Status: models.Degraded},
+				{Name: "api", Status: models.Unhealthy},
+			},
+			start: at(55), end: at(50), recorded: true,
+		},
+		{
+			status: models.Stopped,
+			services: []models.ServiceHealth{
+				{Name: "worker", Status: models.Stopped},
+				{Name: "api", Status: models.Degraded},
+				{Name: "db", Status: models.Unhealthy},
+			},
+			start: at(50), end: at(45), recorded: true,
+		},
+		{status: models.Healthy, start: at(45), end: at(20), recorded: true},
+		// Second incident: verifies service index map is cleared between incidents.
+		{
+			status: models.Degraded,
+			services: []models.ServiceHealth{
+				{Name: "cache", Status: models.Degraded},
+				{Name: "api", Status: models.Degraded},
+			},
+			start: at(20), end: at(10), recorded: true,
+		},
+		{
+			status: models.Unhealthy,
+			services: []models.ServiceHealth{
+				{Name: "api", Status: models.Unhealthy},
+			},
+			start: at(10), end: now, recorded: true,
+		},
+	}
+
+	incidents := buildIncidents(segments, now)
+	if len(incidents) != 2 {
+		t.Fatalf("expected 2 merged incidents, got %d", len(incidents))
+	}
+
+	first := incidents[0]
+	if first.Status != models.Stopped || first.DurationSeconds != 15*60 {
+		t.Fatalf("unexpected first incident: %+v", first)
+	}
+	wantFirst := []models.ServiceHealth{
+		{Name: "api", Status: models.Unhealthy},
+		{Name: "db", Status: models.Unhealthy},
+		{Name: "worker", Status: models.Stopped},
+	}
+	if len(first.Services) != len(wantFirst) {
+		t.Fatalf("first services = %+v, want %+v", first.Services, wantFirst)
+	}
+	for i := range wantFirst {
+		if first.Services[i] != wantFirst[i] {
+			t.Errorf("first.Services[%d] = %+v, want %+v", i, first.Services[i], wantFirst[i])
+		}
+	}
+
+	second := incidents[1]
+	wantSecond := []models.ServiceHealth{
+		{Name: "api", Status: models.Unhealthy},
+		{Name: "cache", Status: models.Degraded},
+	}
+	if len(second.Services) != len(wantSecond) {
+		t.Fatalf("second services = %+v, want %+v", second.Services, wantSecond)
+	}
+	for i := range wantSecond {
+		if second.Services[i] != wantSecond[i] {
+			t.Errorf("second.Services[%d] = %+v, want %+v", i, second.Services[i], wantSecond[i])
+		}
+	}
+}

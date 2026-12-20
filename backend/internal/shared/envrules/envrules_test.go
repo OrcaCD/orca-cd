@@ -1,9 +1,12 @@
 package envrules
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
+
+var keyPattern = regexp.MustCompile(`^[\p{L}\p{N}_.\-\[\]]+$`)
 
 func TestValidateKey(t *testing.T) {
 	valid := []string{"A", "LOG_LEVEL", "spring.profile", "my-key", "list[0]", "1ABC", ".A", "-A", "ключ", "klíč"}
@@ -19,6 +22,31 @@ func TestValidateKey(t *testing.T) {
 			t.Errorf("expected %q to be invalid", key)
 		}
 	}
+}
+
+func TestIsValidKey_MatchesKeyPattern(t *testing.T) {
+	cases := []string{
+		"", "A", "LOG_LEVEL", "spring.profile", "my-key", "list[0]", "1ABC", ".A", "-A",
+		"ключ", "klíč", "日本語_1", "key_with_✓", "key_with_\xff", "A B", "A=B", "A\tB", "a\u00a0b", "ключ-1[0].a", "ключ$1",
+	}
+	for _, key := range cases {
+		got := IsValidKey(key)
+		want := keyPattern.MatchString(key)
+		if got != want {
+			t.Errorf("IsValidKey(%q) = %v, keyPattern.MatchString = %v", key, got, want)
+		}
+	}
+}
+
+func FuzzIsValidKey(f *testing.F) {
+	for _, seed := range []string{"", "LOG_LEVEL", "a.b-c[0]", "ключ", "A B", "A\xff"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, key string) {
+		if got, want := IsValidKey(key), keyPattern.MatchString(key); got != want {
+			t.Fatalf("IsValidKey(%q) = %v, want %v", key, got, want)
+		}
+	})
 }
 
 func TestValidateValue(t *testing.T) {
