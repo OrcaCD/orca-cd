@@ -3,7 +3,6 @@ package envrules
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -25,10 +24,8 @@ const (
 	RedeployTimeout = 5 * time.Minute
 )
 
-// KeyPattern matches the keys Compose accepts: letters, digits and _ . - [ ].
-var KeyPattern = regexp.MustCompile(`^[\p{L}\p{N}_.\-\[\]]+$`)
-
-// IsValidKey reports whether key matches KeyPattern without invoking the regexp engine.
+// IsValidKey reports whether key matches the keys Compose accepts: letters,
+// digits and _ . - [ ].
 func IsValidKey(key string) bool {
 	if key == "" {
 		return false

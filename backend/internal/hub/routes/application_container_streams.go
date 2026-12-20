@@ -8,6 +8,7 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -187,11 +188,7 @@ func appendLogDownloadChunk(dst []byte, chunk *messages.ContainerLogsChunk) []by
 		// RFC3339Nano is at most 30 bytes in UTC plus separator and newline.
 		needed += len(line.GetText()) + 32
 	}
-	if cap(dst)-len(dst) < needed {
-		grown := make([]byte, len(dst), len(dst)+needed)
-		copy(grown, dst)
-		dst = grown
-	}
+	dst = slices.Grow(dst, needed)
 	for _, line := range lines {
 		dst = line.GetTimestamp().AsTime().UTC().AppendFormat(dst, time.RFC3339Nano)
 		dst = append(dst, ' ')

@@ -81,13 +81,13 @@ func TestLimiterKey(t *testing.T) {
 func TestRateLimit_SharesIPv6Prefix(t *testing.T) {
 	rl := newRateLimiter(rate.Every(time.Hour), 1)
 
-	if !rl.get("2001:db8:1:2::1").Allow() {
+	if !rl.get(ClientKey("2001:db8:1:2::1")).Allow() {
 		t.Fatal("first request should be allowed")
 	}
-	if rl.get("2001:db8:1:2::2").Allow() {
+	if rl.get(ClientKey("2001:db8:1:2::2")).Allow() {
 		t.Error("address in the same /64 should share the bucket")
 	}
-	if !rl.get("2001:db8:1:3::1").Allow() {
+	if !rl.get(ClientKey("2001:db8:1:3::1")).Allow() {
 		t.Error("address in a different /64 should have its own bucket")
 	}
 }
@@ -234,7 +234,7 @@ func TestRateLimitPerUser_DoesNotNormalizeIPKeys(t *testing.T) {
 		return w.Code
 	}
 
-	// Two keys in the same IPv6 /64 must stay separate because RateLimitPerUser uses getKey without ClientKey.
+	// Two keys in the same IPv6 /64 must stay separate because RateLimitPerUser skips ClientKey.
 	if code := get("2001:db8:1:2::1"); code != http.StatusOK {
 		t.Fatalf("first key: expected 200, got %d", code)
 	}

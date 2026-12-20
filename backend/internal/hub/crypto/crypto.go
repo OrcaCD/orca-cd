@@ -19,6 +19,8 @@ import (
 var defaultCipher *Cipher
 var errCipherNotInitialized = errors.New("crypto cipher is not initialized")
 
+const blindIndexEncodedLen = 44 // base64.StdEncoding.EncodedLen(sha256.Size)
+
 type blindIndexHasher struct {
 	mac hash.Hash
 	sum [sha256.Size]byte
@@ -108,8 +110,7 @@ func (c *Cipher) Decrypt(encoded string) (string, error) {
 		return "", err
 	}
 
-	// data is freshly allocated by DecodeString, so decrypting in place avoids a second buffer.
-	plaintext, err := c.decryptBytesInto(data, true)
+	plaintext, err := c.decryptBytes(data)
 	if err != nil {
 		return "", err
 	}
@@ -117,22 +118,13 @@ func (c *Cipher) Decrypt(encoded string) (string, error) {
 }
 
 func (c *Cipher) decryptBytes(data []byte) ([]byte, error) {
-	return c.decryptBytesInto(data, false)
-}
-
-func (c *Cipher) decryptBytesInto(data []byte, inPlace bool) ([]byte, error) {
 	if c == nil || c.aead == nil {
 		return nil, errCipherNotInitialized
 	}
 	if len(data) < aegis256.NonceSize {
 		return nil, fmt.Errorf("ciphertext must be at least %d bytes long", aegis256.NonceSize)
 	}
-	ct := data[aegis256.NonceSize:]
-	var dst []byte
-	if inPlace {
-		dst = ct[:0]
-	}
-	return c.aead.Open(dst, data[:aegis256.NonceSize], ct, nil)
+	return c.aead.Open(nil, data[:aegis256.NonceSize], data[aegis256.NonceSize:], nil)
 }
 
 // BlindIndex returns a deterministic, keyed hash of plaintext suitable for
@@ -150,7 +142,7 @@ func (c *Cipher) BlindIndex(plaintext string) string {
 	h.mac.Write([]byte(plaintext))
 	sum := h.mac.Sum(h.sum[:0])
 
-	var encoded [44]byte // base64.StdEncoding.EncodedLen(sha256.Size)
+	var encoded [blindIndexEncodedLen]byte
 	base64.StdEncoding.Encode(encoded[:], sum)
 	c.macPool.Put(h)
 	return string(encoded[:])

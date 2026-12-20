@@ -308,37 +308,6 @@ func TestBlindIndex_LongInputAndConcurrent(t *testing.T) {
 	}
 }
 
-func TestDecryptBytesInto_InPlace(t *testing.T) {
-	c, err := New(validKey)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-
-	for _, plaintext := range []string{"", "short", strings.Repeat("aegis-in-place-", 500)} {
-		raw, err := c.encryptBytes([]byte(plaintext))
-		if err != nil {
-			t.Fatalf("encryptBytes(%d): %v", len(plaintext), err)
-		}
-		buf := append([]byte(nil), raw...)
-		got, err := c.decryptBytesInto(buf, true)
-		if err != nil {
-			t.Fatalf("decryptBytesInto in-place (%d): %v", len(plaintext), err)
-		}
-		if string(got) != plaintext {
-			t.Fatalf("round-trip mismatch (%d): got %q, want %q", len(plaintext), got, plaintext)
-		}
-		if len(got) > 0 && &got[0] != &buf[aegis256.NonceSize] {
-			t.Fatalf("expected in-place decryption to reuse ciphertext buffer")
-		}
-
-		tampered := append([]byte(nil), raw...)
-		tampered[len(tampered)-1] ^= 0xff
-		if _, err := c.decryptBytesInto(tampered, true); err == nil {
-			t.Fatalf("expected tampered ciphertext to fail authentication")
-		}
-	}
-}
-
 func TestDeriveKey_Deterministic(t *testing.T) {
 	k1, err := deriveKey("mysecret", "info")
 	if err != nil {

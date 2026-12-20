@@ -145,6 +145,8 @@ func (s *Session) Decrypt(env *messages.EncryptedPayload, dst proto.Message) err
 	s.recvMu.Unlock()
 	*bufPtr = plaintext
 
+	// Standard proto.Unmarshal copies string/bytes fields, so plaintext can be
+	// cleared and returned to bufPool safely; do not switch to an aliasing decoder.
 	if err := proto.Unmarshal(plaintext, dst); err != nil {
 		return fmt.Errorf("unmarshal decrypted message: %w", err)
 	}

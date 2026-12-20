@@ -599,13 +599,13 @@ func TestSyncOIDCRoles_KeepsOneAdminWhenAllLeave(t *testing.T) {
 }
 
 func TestResourceIndexAndActionBits_CoverAllModels(t *testing.T) {
-	if len(models.PermissionResources) != numResources {
-		t.Fatalf("expected %d resources, got %d", numResources, len(models.PermissionResources))
+	if len(validActions) != len(models.PermissionResources) {
+		t.Fatalf("expected %d resources, got %d", len(models.PermissionResources), len(validActions))
 	}
-	seenResources := make(map[int]models.PermissionResource, numResources)
+	seenResources := make(map[int]models.PermissionResource, len(models.PermissionResources))
 	for _, r := range models.PermissionResources {
-		idx, ok := resourceIndex(r)
-		if !ok || idx < 0 || idx >= numResources {
+		idx, ok := resourceIdx[r]
+		if !ok || idx < 0 || idx >= len(validActions) {
 			t.Fatalf("resource %q has invalid index (%d, %v)", r, idx, ok)
 		}
 		if prev, dup := seenResources[idx]; dup {
@@ -616,7 +616,7 @@ func TestResourceIndexAndActionBits_CoverAllModels(t *testing.T) {
 	seenBits := make(map[actionMask]models.PermissionAction)
 	for _, actions := range models.PermissionActions {
 		for _, a := range actions {
-			bit := actionBit(a)
+			bit := actionBits[a]
 			if bit == 0 {
 				t.Fatalf("action %q has zero bit", a)
 			}

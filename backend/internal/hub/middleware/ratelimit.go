@@ -62,11 +62,7 @@ func ClientKey(ip string) string {
 	return prefix.String()
 }
 
-func (rl *rateLimiter) get(ip string) *rate.Limiter {
-	return rl.getKey(ClientKey(ip))
-}
-
-func (rl *rateLimiter) getKey(key string) *rate.Limiter {
+func (rl *rateLimiter) get(key string) *rate.Limiter {
 	now := time.Now()
 
 	rl.mu.Lock()
@@ -132,7 +128,7 @@ func rateLimitBy(interval time.Duration, burst int, key func(*gin.Context) strin
 	rl := newRateLimiter(rate.Every(interval), burst)
 
 	return func(c *gin.Context) {
-		if !rl.getKey(key(c)).Allow() {
+		if !rl.get(key(c)).Allow() {
 			c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many requests, please try again later"})
 			c.Abort()
 			return

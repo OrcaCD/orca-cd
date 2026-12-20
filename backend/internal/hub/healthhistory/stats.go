@@ -313,23 +313,6 @@ func buildBuckets(segments []segment, from, now time.Time, size time.Duration) [
 func buildIncidents(segments []segment, now time.Time) []Incident {
 	// Non-nil so a range without incidents serializes as an empty list.
 	incidents := []Incident{}
-	var serviceIdx map[string]int
-	sortServices := func(incident *Incident) {
-		if len(incident.Services) > 1 {
-			slices.SortFunc(incident.Services, func(a, b models.ServiceHealth) int { return cmp.Compare(a.Name, b.Name) })
-		}
-	}
-	appendServices := func(incident *Incident, services []models.ServiceHealth) {
-		for _, service := range services {
-			if idx, ok := serviceIdx[service.Name]; ok {
-				incident.Services[idx].Status = moreSevere(incident.Services[idx].Status, service.Status)
-				continue
-			}
-			serviceIdx[service.Name] = len(incident.Services)
-			incident.Services = append(incident.Services, service)
-		}
-	}
-
 	for _, s := range segments {
 		if !s.recorded || s.status == models.Healthy || !s.end.After(s.start) {
 			continue
@@ -345,48 +328,42 @@ func buildIncidents(segments []segment, now time.Time) []Incident {
 		if last := len(incidents) - 1; failing && last >= 0 && isFailing(incidents[last].Status) && incidents[last].EndedAt != nil && incidents[last].EndedAt.Equal(s.start) {
 			incident := &incidents[last]
 			incident.Status = moreSevere(incident.Status, s.status)
-			if len(s.services) > 0 {
-				if serviceIdx == nil {
-					serviceIdx = make(map[string]int, len(incident.Services)+len(s.services))
-					for i, svc := range incident.Services {
-						serviceIdx[svc.Name] = i
-					}
-				}
-				appendServices(incident, s.services)
-			}
+			incident.Services = mergeServicesInPlace(incident.Services, s.services)
 			incident.EndedAt = endedAt
 			incident.DurationSeconds = seconds(s.end.Sub(incident.StartedAt))
 			continue
 		}
-
-		if last := len(incidents) - 1; last >= 0 {
-			sortServices(&incidents[last])
-		}
-		clear(serviceIdx)
 
 		incident := Incident{
 			Status:          s.status,
 			StartedAt:       s.start,
 			EndedAt:         endedAt,
 			DurationSeconds: seconds(s.end.Sub(s.start)),
-			Services:        []models.ServiceHealth{},
-		}
-		if len(s.services) > 0 {
-			incident.Services = make([]models.ServiceHealth, 0, len(s.services))
-			if serviceIdx == nil {
-				serviceIdx = make(map[string]int, len(s.services))
-			}
-			appendServices(&incident, s.services)
+			Services:        mergeServicesInPlace(make([]models.ServiceHealth, 0, len(s.services)), s.services),
 		}
 		if !failing {
 			incident.Reason = s.reason
 		}
 		incidents = append(incidents, incident)
 	}
-	if last := len(incidents) - 1; last >= 0 {
-		sortServices(&incidents[last])
+	for i := range incidents {
+		if len(incidents[i].Services) > 1 {
+			slices.SortFunc(incidents[i].Services, func(a, b models.ServiceHealth) int { return cmp.Compare(a.Name, b.Name) })
+		}
 	}
 	return incidents
+}
+
+func mergeServicesInPlace(dst, services []models.ServiceHealth) []models.ServiceHealth {
+	for _, service := range services {
+		i := slices.IndexFunc(dst, func(s models.ServiceHealth) bool { return s.Name == service.Name })
+		if i < 0 {
+			dst = append(dst, service)
+			continue
+		}
+		dst[i].Status = moreSevere(dst[i].Status, service.Status)
+	}
+	return dst
 }
 
 // attachTriggers links failing incidents to the deployment, image update or
