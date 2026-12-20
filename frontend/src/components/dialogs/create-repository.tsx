@@ -8,9 +8,7 @@ import {
 } from "@/components/responsive-dialog";
 import {
 	createRepository,
-	type RepositoryProvider,
 	testRepositoryConnection,
-	type RepositorySyncType,
 	getGitProviderIconPath,
 	getGitProviderIconClass,
 } from "@/lib/repositories";
@@ -91,18 +89,20 @@ const repositorySchema = z.object({
 	syncType: z.enum(["webhook", "polling", "manual"]),
 });
 
-// Only used for ReturnType inference — never called at runtime
-function useRepoForm() {
+type RepoFormValues = z.infer<typeof repositorySchema>;
+
+function useRepoForm(onSubmit: (args: { value: RepoFormValues }) => Promise<void>) {
+	const defaultValues: RepoFormValues = {
+		url: "",
+		provider: "github",
+		authToken: "",
+		syncType: "webhook",
+	};
+
 	return useForm({
-		defaultValues: {
-			url: "",
-			provider: "github" as RepositoryProvider,
-			authToken: "",
-			syncType: "webhook" as RepositorySyncType,
-		},
+		defaultValues,
 		validators: { onSubmit: repositorySchema },
-		// oxlint-disable-next-line no-empty-function
-		onSubmit: async () => {},
+		onSubmit,
 	});
 }
 type RepoFormApi = ReturnType<typeof useRepoForm>;
@@ -164,7 +164,7 @@ function ProviderStepContent({ form }: { form: RepoFormApi }) {
 					<p className="text-muted-foreground text-sm mb-4">{m.selectProviderDescription()}</p>
 					<RadioGroup
 						value={field.state.value}
-						onValueChange={(v) => field.handleChange(v as RepositoryProvider)}
+						onValueChange={(v) => field.handleChange(v as RepoFormValues["provider"])}
 						className="grid grid-cols-3 gap-3"
 					>
 						{PROVIDERS.map((p) => {
@@ -380,39 +380,28 @@ export default function CreateRepositoryDialog({
 	const [webhookSecret, setWebhookSecret] = useState<string | undefined>();
 	const [webhookUrl, setWebhookUrl] = useState<string | undefined>();
 
-	const form = useForm({
-		defaultValues: {
-			url: "",
-			provider: "github" as RepositoryProvider,
-			authToken: "",
-			syncType: "webhook" as RepositorySyncType,
-		},
-		validators: {
-			onSubmit: repositorySchema,
-		},
-		onSubmit: async ({ value }) => {
-			setIsLoading(true);
-			try {
-				const authToken = value.authToken?.trim() ? value.authToken.trim() : undefined;
-				const authMethod = authToken ? "token" : "none";
+	const form = useRepoForm(async ({ value }) => {
+		setIsLoading(true);
+		try {
+			const authToken = value.authToken?.trim() ? value.authToken.trim() : undefined;
+			const authMethod = authToken ? "token" : "none";
 
-				const repo = await createRepository({
-					url: value.url,
-					provider: value.provider,
-					authMethod,
-					authToken,
-					syncType: value.syncType,
-				});
-				setWebhookSecret(repo.webhookSecret);
-				setWebhookUrl(repo.webhookUrl);
+			const repo = await createRepository({
+				url: value.url,
+				provider: value.provider,
+				authMethod,
+				authToken,
+				syncType: value.syncType,
+			});
+			setWebhookSecret(repo.webhookSecret);
+			setWebhookUrl(repo.webhookUrl);
 
-				void stepperRef.current?.next();
-			} catch (err: any) {
-				toast.add({ type: "error", title: err?.message || m.unexpectedError() });
-			} finally {
-				setIsLoading(false);
-			}
-		},
+			void stepperRef.current?.next();
+		} catch (err: any) {
+			toast.add({ type: "error", title: err?.message || m.unexpectedError() });
+		} finally {
+			setIsLoading(false);
+		}
 	});
 
 	const handleClose = () => {

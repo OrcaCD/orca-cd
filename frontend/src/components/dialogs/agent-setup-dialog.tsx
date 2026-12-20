@@ -34,7 +34,7 @@ import { m } from "@/lib/paraglide/messages";
 
 const agentEnvDocsUrl = "https://orcacd.dev/docs/configuration/env-variables#agent";
 
-export function buildAgentComposeFile({
+function buildAgentComposeFile({
 	image,
 	hubUrl,
 	authToken,

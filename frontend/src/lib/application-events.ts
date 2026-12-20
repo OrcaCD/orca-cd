@@ -79,7 +79,7 @@ const sourceLabels: Record<ApplicationEventSource, () => string> = {
 	[ApplicationEventSource.HealthCheck]: () => m.eventSourceHealthCheck(),
 };
 
-export function eventTypeLabel(type: ApplicationEventType): string {
+function eventTypeLabel(type: ApplicationEventType): string {
 	return typeLabels[type]?.() ?? type;
 }
 
@@ -89,7 +89,7 @@ export function eventSourceLabel(source: ApplicationEventSource): string {
 
 // isAutomaticRollback reports whether OrcaCD rolled back on its own after a
 // failed deployment.
-export function isAutomaticRollback(event: ApplicationEvent): boolean {
+function isAutomaticRollback(event: ApplicationEvent): boolean {
 	return (
 		event.type === ApplicationEventType.Rollback &&
 		(event.source === ApplicationEventSource.DeploymentFailure ||

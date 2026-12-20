@@ -20,7 +20,7 @@ export interface OIDCProviderDetail {
 	updatedAt: string;
 }
 
-export interface CreateOIDCProviderRequest {
+interface CreateOIDCProviderRequest {
 	name: string;
 	issuerUrl: string;
 	clientId: string;
@@ -32,7 +32,7 @@ export interface CreateOIDCProviderRequest {
 	groupsClaim?: string;
 }
 
-export interface UpdateOIDCProviderRequest {
+interface UpdateOIDCProviderRequest {
 	name: string;
 	issuerUrl: string;
 	clientId: string;

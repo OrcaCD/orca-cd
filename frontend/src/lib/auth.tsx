@@ -19,7 +19,7 @@ interface AuthContextValue {
 	refreshAuth: () => Promise<void>;
 }
 
-export interface ResourceGrant {
+interface ResourceGrant {
 	// Actions allowed on every resource of the type
 	all: PermissionAction[];
 	// Actions allowed on single resources, by resource ID

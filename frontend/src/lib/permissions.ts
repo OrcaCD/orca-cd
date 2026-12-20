@@ -14,7 +14,7 @@ export interface Permissions {
 
 // Mirrors rbac.Permissions in the hub, which enforces them. The UI only uses them
 // to hide what the user is not allowed to do.
-export function permissionsOf(profile: Profile | null): Permissions {
+function permissionsOf(profile: Profile | null): Permissions {
 	const grantOf = (resource: PermissionResource) => profile?.permissions?.[resource];
 
 	const can: Permissions["can"] = (resource, action, id) => {

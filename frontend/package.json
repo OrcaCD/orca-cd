@@ -44,7 +44,6 @@
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@inlang/cli": "^3.7.1",
 		"@inlang/paraglide-js": "^3.2.2",
 		"@inlang/plugin-m-function-matcher": "^2.4.4",
 		"@inlang/plugin-message-format": "^4.6.2",

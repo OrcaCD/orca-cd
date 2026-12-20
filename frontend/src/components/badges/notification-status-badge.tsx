@@ -2,7 +2,7 @@ import type { NotificationStatus } from "@/lib/notifications";
 import { m } from "@/lib/paraglide/messages";
 import { Badge } from "../ui/badge";
 
-export function getNotificationStatusLabel(status: NotificationStatus): string {
+function getNotificationStatusLabel(status: NotificationStatus): string {
 	switch (status) {
 		case "success":
 			return m.successAlertTitle();

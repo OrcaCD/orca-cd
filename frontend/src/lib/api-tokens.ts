@@ -28,18 +28,18 @@ export interface ApiToken {
 	owner?: ApiTokenOwner;
 }
 
-export interface ApiTokenOwner {
+interface ApiTokenOwner {
 	id: string;
 	name: string;
 	email: string;
 }
 
-export interface CreatedApiToken extends ApiToken {
+interface CreatedApiToken extends ApiToken {
 	// The plain token, which is only returned once
 	token: string;
 }
 
-export interface CreateApiTokenRequest {
+interface CreateApiTokenRequest {
 	name: string;
 	scopes: ApiTokenScope[];
 	expiresAt: string;
@@ -77,7 +77,7 @@ export function apiTokenScopeLabel(scope: ApiTokenScope): string {
 	return `${resourceLabels[permission.resource]()}: ${actionLabels[permission.action]()}`;
 }
 
-export function parseApiTokenScope(
+function parseApiTokenScope(
 	scope: ApiTokenScope,
 ): { resource: PermissionResource; action: PermissionAction } | null {
 	if (scope === "admin") {

@@ -1,7 +1,7 @@
 import { ApiError, fetcher } from "./api";
 import { m } from "./paraglide/messages";
 
-export const MAX_ENV_VALUE_BYTES = 16 * 1024;
+const MAX_ENV_VALUE_BYTES = 16 * 1024;
 export const MAX_ENV_KEYS_PER_FILE = 1000;
 export const MAX_ENV_FILE_BYTES = 1024 * 1024;
 
@@ -29,14 +29,14 @@ export interface EnvListResponse {
 	files: EnvFile[];
 }
 
-export interface EnvChange {
+interface EnvChange {
 	key: string;
 	delete: boolean;
 	value: string;
 	isSecret: boolean;
 }
 
-export interface EnvFileChanges {
+interface EnvFileChanges {
 	path: string;
 	expectedRevision: string;
 	changes: EnvChange[];
@@ -157,7 +157,7 @@ export function buildEnvUpdate(files: EnvFile[], drafts: EnvDrafts): EnvFileChan
 	return result;
 }
 
-export interface EnvFileExample {
+interface EnvFileExample {
 	lines: string[];
 	addedIndex: number;
 }
@@ -225,7 +225,7 @@ export interface ParsedEnvEntry {
 	isSecret: boolean;
 }
 
-export interface ParsedEnvFile {
+interface ParsedEnvFile {
 	entries: ParsedEnvEntry[];
 	ignoredLines: number;
 }
@@ -235,7 +235,7 @@ export function parseEnvFile(content: string): Promise<ParsedEnvFile> {
 }
 
 export type EnvImportStatus = "new" | "changed" | "unchanged" | "replacesSecret";
-export type EnvImportError = EnvKeyError | EnvValueError | "emptyValue";
+type EnvImportError = EnvKeyError | EnvValueError | "emptyValue";
 
 export interface EnvImportRow {
 	key: string;
@@ -306,8 +306,8 @@ export function isEnvSavedButRedeployFailed(err: unknown): boolean {
 	return err instanceof ApiError && err.body.savedButRedeployFailed === true;
 }
 
-export type EnvKeyError = "empty" | "invalid";
-export type EnvValueError = "tooLong" | "invalidCharacters";
+type EnvKeyError = "empty" | "invalid";
+type EnvValueError = "tooLong" | "invalidCharacters";
 
 export function validateEnvKey(key: string): EnvKeyError | null {
 	if (key === "") {

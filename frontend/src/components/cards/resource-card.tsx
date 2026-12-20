@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 export type FlowState = "ok" | "progress" | "warning" | "error" | "unknown" | "info" | "off";
 
-export interface FlowStage {
+interface FlowStage {
 	label: string;
 	value: ReactNode;
 	state: FlowState;
