@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"math"
 	"sync"
 
 	"github.com/aegis-aead/go-libaegis/aegis256"
@@ -73,7 +74,12 @@ func (c *Cipher) encryptBytes(plaintext []byte) ([]byte, error) {
 		return nil, errCipherNotInitialized
 	}
 
-	out := make([]byte, aegis256.NonceSize, aegis256.NonceSize+len(plaintext)+c.aead.Overhead())
+	overhead := aegis256.NonceSize + c.aead.Overhead()
+	if overhead < aegis256.NonceSize || len(plaintext) > math.MaxInt-overhead {
+		return nil, errors.New("plaintext too large to encrypt")
+	}
+
+	out := make([]byte, aegis256.NonceSize, len(plaintext)+overhead)
 	if _, err := rand.Read(out); err != nil {
 		return nil, err
 	}
