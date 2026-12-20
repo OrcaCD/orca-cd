@@ -20,9 +20,9 @@ var ErrMissingUser = errors.New("rbac: no authenticated user in context")
 
 type actionMask uint16
 
-const (
-	numResources = 5
+const numResources = 5
 
+const (
 	actionBitRead actionMask = 1 << iota
 	actionBitCreate
 	actionBitUpdate
@@ -38,6 +38,11 @@ const (
 var validActions [numResources]actionMask
 
 func init() {
+	for _, resource := range models.PermissionResources {
+		if _, ok := resourceIndex(resource); !ok {
+			panic("rbac: unmapped permission resource: " + string(resource))
+		}
+	}
 	for resource, actions := range models.PermissionActions {
 		ri, ok := resourceIndex(resource)
 		if !ok {
@@ -291,11 +296,15 @@ type ResourceGrant struct {
 func (p *Permissions) Grants() map[models.PermissionResource]ResourceGrant {
 	grants := make(map[models.PermissionResource]ResourceGrant, len(models.PermissionResources))
 	for _, resource := range models.PermissionResources {
-		ri, _ := resourceIndex(resource)
 		validList := models.PermissionActions[resource]
 		grant := ResourceGrant{
 			All:       []models.PermissionAction{},
 			Resources: map[string][]models.PermissionAction{},
+		}
+		ri, ok := resourceIndex(resource)
+		if !ok {
+			grants[resource] = grant
+			continue
 		}
 		var allMask actionMask
 		if p != nil {

@@ -19,6 +19,11 @@ import (
 var defaultCipher *Cipher
 var errCipherNotInitialized = errors.New("crypto cipher is not initialized")
 
+type blindIndexHasher struct {
+	mac hash.Hash
+	sum [sha256.Size]byte
+}
+
 type Cipher struct {
 	aead    cipher.AEAD
 	macPool sync.Pool
@@ -39,7 +44,7 @@ func New(appSecret string) (*Cipher, error) {
 	}
 	c := &Cipher{aead: aead}
 	c.macPool.New = func() any {
-		return hmac.New(sha256.New, blindIndexKey)
+		return &blindIndexHasher{mac: hmac.New(sha256.New, blindIndexKey)}
 	}
 	return c, nil
 }
@@ -74,8 +79,9 @@ func (c *Cipher) encryptBytes(plaintext []byte) ([]byte, error) {
 		return nil, errCipherNotInitialized
 	}
 
+	// Guard against allocation-size overflow before adding nonce and tag overhead.
 	overhead := aegis256.NonceSize + c.aead.Overhead()
-	if overhead < aegis256.NonceSize || len(plaintext) > math.MaxInt-overhead {
+	if len(plaintext) > math.MaxInt-overhead {
 		return nil, errors.New("plaintext too large to encrypt")
 	}
 
@@ -101,13 +107,9 @@ func (c *Cipher) Decrypt(encoded string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(data) < aegis256.NonceSize {
-		return "", fmt.Errorf("ciphertext must be at least %d bytes long", aegis256.NonceSize)
-	}
 
 	// data is freshly allocated by DecodeString, so decrypting in place avoids a second buffer.
-	ct := data[aegis256.NonceSize:]
-	plaintext, err := c.aead.Open(ct[:0], data[:aegis256.NonceSize], ct, nil)
+	plaintext, err := c.decryptBytesInto(data, true)
 	if err != nil {
 		return "", err
 	}
@@ -115,13 +117,22 @@ func (c *Cipher) Decrypt(encoded string) (string, error) {
 }
 
 func (c *Cipher) decryptBytes(data []byte) ([]byte, error) {
+	return c.decryptBytesInto(data, false)
+}
+
+func (c *Cipher) decryptBytesInto(data []byte, inPlace bool) ([]byte, error) {
 	if c == nil || c.aead == nil {
 		return nil, errCipherNotInitialized
 	}
 	if len(data) < aegis256.NonceSize {
 		return nil, fmt.Errorf("ciphertext must be at least %d bytes long", aegis256.NonceSize)
 	}
-	return c.aead.Open(nil, data[:aegis256.NonceSize], data[aegis256.NonceSize:], nil)
+	ct := data[aegis256.NonceSize:]
+	var dst []byte
+	if inPlace {
+		dst = ct[:0]
+	}
+	return c.aead.Open(dst, data[:aegis256.NonceSize], ct, nil)
 }
 
 // BlindIndex returns a deterministic, keyed hash of plaintext suitable for
@@ -134,21 +145,14 @@ func BlindIndex(plaintext string) string {
 }
 
 func (c *Cipher) BlindIndex(plaintext string) string {
-	mac := c.macPool.Get().(hash.Hash)
-	mac.Reset()
-	if len(plaintext) <= 128 {
-		var buf [128]byte
-		n := copy(buf[:], plaintext)
-		mac.Write(buf[:n])
-	} else {
-		mac.Write([]byte(plaintext))
-	}
-	var sum [sha256.Size]byte
-	mac.Sum(sum[:0])
-	c.macPool.Put(mac)
+	h := c.macPool.Get().(*blindIndexHasher)
+	h.mac.Reset()
+	h.mac.Write([]byte(plaintext))
+	sum := h.mac.Sum(h.sum[:0])
 
 	var encoded [44]byte // base64.StdEncoding.EncodedLen(sha256.Size)
-	base64.StdEncoding.Encode(encoded[:], sum[:])
+	base64.StdEncoding.Encode(encoded[:], sum)
+	c.macPool.Put(h)
 	return string(encoded[:])
 }
 

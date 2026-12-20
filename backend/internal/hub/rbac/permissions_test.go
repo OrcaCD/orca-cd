@@ -596,3 +596,75 @@ func TestSyncOIDCRoles_KeepsOneAdminWhenAllLeave(t *testing.T) {
 		t.Fatalf("expected one admin to remain, got %d, %v", admins, err)
 	}
 }
+
+func TestResourceIndexAndActionBits_CoverAllModels(t *testing.T) {
+	if len(models.PermissionResources) != numResources {
+		t.Fatalf("expected %d resources, got %d", numResources, len(models.PermissionResources))
+	}
+	seenResources := make(map[int]models.PermissionResource, numResources)
+	for _, r := range models.PermissionResources {
+		idx, ok := resourceIndex(r)
+		if !ok || idx < 0 || idx >= numResources {
+			t.Fatalf("resource %q has invalid index (%d, %v)", r, idx, ok)
+		}
+		if prev, dup := seenResources[idx]; dup {
+			t.Fatalf("resources %q and %q share index %d", prev, r, idx)
+		}
+		seenResources[idx] = r
+	}
+	seenBits := make(map[actionMask]models.PermissionAction)
+	for _, actions := range models.PermissionActions {
+		for _, a := range actions {
+			bit := actionBit(a)
+			if bit == 0 {
+				t.Fatalf("action %q has zero bit", a)
+			}
+			if prev, dup := seenBits[bit]; dup && prev != a {
+				t.Fatalf("actions %q and %q share bit %b", prev, a, bit)
+			}
+			seenBits[bit] = a
+		}
+	}
+}
+
+func TestPermissions_UnknownResourceAndAction(t *testing.T) {
+	const (
+		unknownResource models.PermissionResource = "unknown_resource"
+		unknownAction   models.PermissionAction   = "unknown_action"
+	)
+
+	p := New([]models.RolePermission{
+		grant(unknownResource, models.ActionRead, nil),
+		grant(models.ResourceApplication, unknownAction, nil),
+		grant(models.ResourceApplication, models.ActionDeploy, new("app-1")),
+	})
+
+	if p.CanAll(unknownResource, models.ActionRead) || p.CanAll(models.ResourceApplication, unknownAction) {
+		t.Fatal("expected unknown resource/action to be denied by CanAll")
+	}
+	if p.Can(unknownResource, models.ActionRead, "app-1") || p.Can(models.ResourceApplication, unknownAction, "app-1") {
+		t.Fatal("expected unknown resource/action to be denied by Can")
+	}
+	if p.CanAny(unknownResource, models.ActionRead) || p.CanAny(models.ResourceApplication, unknownAction) {
+		t.Fatal("expected unknown resource/action to be denied by CanAny")
+	}
+	if ids, all := p.IDs(unknownResource, models.ActionRead); all || len(ids) != 0 {
+		t.Fatalf("expected empty IDs for unknown resource, got %v, %v", ids, all)
+	}
+	if ids, all := p.IDs(models.ResourceApplication, unknownAction); all || len(ids) != 0 {
+		t.Fatalf("expected empty IDs for unknown action, got %v, %v", ids, all)
+	}
+
+	restricted := p.Restrict([]models.APITokenScope{
+		models.NewAPITokenScope(unknownResource, models.ActionRead),
+		models.NewAPITokenScope(models.ResourceApplication, unknownAction),
+		models.NewAPITokenScope(models.ResourceApplication, models.ActionCreate),
+		models.NewAPITokenScope(models.ResourceApplication, models.ActionDeploy),
+	})
+	if restricted.Can(models.ResourceApplication, models.ActionCreate, "app-1") {
+		t.Fatal("expected scoped create not to be granted")
+	}
+	if !restricted.Can(models.ResourceApplication, models.ActionDeploy, "app-1") {
+		t.Fatal("expected valid scoped deploy scope to be preserved")
+	}
+}

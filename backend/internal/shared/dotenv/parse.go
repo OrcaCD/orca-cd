@@ -266,7 +266,8 @@ func unescape(s string) string {
 			}
 			decoded, _, _, err := strconv.UnquoteChar(`\`+s[i+2:end], '"')
 			if err != nil {
-				b.WriteString(s[i:end])
+				b.WriteByte('\\')
+				b.WriteString(s[i+2 : end])
 			} else {
 				b.WriteRune(decoded)
 			}

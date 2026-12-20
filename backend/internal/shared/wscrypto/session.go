@@ -127,9 +127,7 @@ func (s *Session) Decrypt(env *messages.EncryptedPayload, dst proto.Message) err
 	counter := binary.BigEndian.Uint64(env.Nonce[1:])
 
 	bufPtr := bufPool.Get().(*[]byte)
-	defer func() {
-		putBuf(bufPtr)
-	}()
+	defer putBuf(bufPtr)
 
 	s.recvMu.Lock()
 	if counter <= s.recvCounter {
