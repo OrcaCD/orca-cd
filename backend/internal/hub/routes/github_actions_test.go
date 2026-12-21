@@ -201,29 +201,11 @@ func seedGHActionsApp(t *testing.T, repoID string) {
 // ghActionsTagProvider is a repositories.Provider that also implements
 // CommitBranchResolver, used to test the tag ref path without real network calls.
 type ghActionsTagProvider struct {
+	ghActionsNoTagProvider
 	branches []string
 	err      error
 }
 
-func (ghActionsTagProvider) ParseURL(_ string) (string, string, error) {
-	return "owner", "testrepo", nil
-}
-func (ghActionsTagProvider) SupportedAuthMethods() []models.RepositoryAuthMethod { return nil }
-func (ghActionsTagProvider) TestConnection(_ context.Context, _ *models.Repository) error {
-	return nil
-}
-func (ghActionsTagProvider) ListBranches(_ context.Context, _ *models.Repository) ([]string, error) {
-	return nil, nil
-}
-func (ghActionsTagProvider) ListTree(_ context.Context, _ *models.Repository, _ string) ([]repositories.TreeEntry, error) {
-	return nil, nil
-}
-func (ghActionsTagProvider) GetFileContent(_ context.Context, _ *models.Repository, _, _ string) (string, error) {
-	return "", nil
-}
-func (ghActionsTagProvider) GetLatestCommit(_ context.Context, _ *models.Repository, _ string) (repositories.CommitInfo, error) {
-	return repositories.CommitInfo{}, nil
-}
 func (p ghActionsTagProvider) GetBranchesForCommit(_ context.Context, _ *models.Repository, _ string) ([]string, error) {
 	return p.branches, p.err
 }

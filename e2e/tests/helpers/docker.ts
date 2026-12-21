@@ -8,7 +8,7 @@ export function docker(args: string[]) {
 	return { ok: result.status === 0, stdout: result.stdout.trim(), stderr: result.stderr.trim() };
 }
 
-export interface ProjectContainer {
+interface ProjectContainer {
 	id: string;
 	state: string;
 	status: string;

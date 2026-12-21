@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import Provider from "oidc-provider";
-import { OIDC_MOCK_API_PORT } from "../../tests/const.ts";
+import { OIDC_MOCK_ISSUER } from "../../tests/const.ts";
 import {
 	findTamper,
 	getClient,
@@ -9,10 +9,6 @@ import {
 	MockAdapter,
 	recordAuthRequest,
 } from "./store.ts";
-
-// The hub reaches the mock through the Docker host gateway and the browser resolves the same
-// host name to loopback (see launchOptions in playwright.config.ts), so the issuer works for both
-export const OIDC_MOCK_ISSUER = `http://host.docker.internal:${OIDC_MOCK_API_PORT}`;
 
 const provider = new Provider(OIDC_MOCK_ISSUER, {
 	adapter: MockAdapter,

@@ -21,7 +21,7 @@ export interface ApiOidcProvider {
 	callbackUrl: string;
 }
 
-export interface ApiUserRole {
+interface ApiUserRole {
 	id: string;
 	name: string;
 	builtIn: "admin" | "user" | null;
@@ -36,7 +36,7 @@ export interface ApiAdminUser {
 	providers: string[];
 }
 
-export interface ApiProfile {
+interface ApiProfile {
 	id: string;
 	name: string;
 	email: string;
@@ -46,7 +46,7 @@ export interface ApiProfile {
 	picture?: string;
 }
 
-export interface TestProvider extends ApiOidcProvider {
+interface TestProvider extends ApiOidcProvider {
 	clientSecret: string;
 }
 
