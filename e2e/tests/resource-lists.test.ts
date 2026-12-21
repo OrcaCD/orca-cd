@@ -27,6 +27,17 @@ const resources = {
 		versionStatus: "upToDate",
 		dockerVersion: "29.0.0",
 		allowedIps: [],
+		update: {
+			imageRef: null,
+			availableVersion: null,
+			manualReason: null,
+			state: null,
+			targetVersion: null,
+			error: null,
+			log: null,
+			startedAt: null,
+			finishedAt: null,
+		},
 	},
 	repositories: {
 		id: "repo",

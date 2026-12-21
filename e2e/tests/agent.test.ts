@@ -423,6 +423,17 @@ test.describe("Agent details and logs", () => {
 			capabilities: ["container-monitoring", "agent-logs"],
 			allowedIps: [],
 			lastIp: "127.0.0.1",
+			update: {
+				imageRef: null,
+				availableVersion: null,
+				manualReason: null,
+				state: null,
+				targetVersion: null,
+				error: null,
+				log: null,
+				startedAt: null,
+				finishedAt: null,
+			},
 			createdAt: new Date().toISOString(),
 			updatedAt: new Date().toISOString(),
 		};
