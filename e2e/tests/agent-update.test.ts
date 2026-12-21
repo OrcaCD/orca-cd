@@ -21,6 +21,7 @@ import {
 	ensureImages,
 	imageRef,
 	pushAgent,
+	printComposeDrift,
 	printDiagnostics,
 	pushBrokenAgent,
 	registerAdmin,
@@ -288,6 +289,7 @@ test("updates the agent and keeps its configuration", async () => {
 	expect(agentConfig(containerAfter)).toEqual(configBefore);
 	await expect.poll(updaterExists, { timeout: 60_000 }).toBe(false);
 
+	printComposeDrift(containerAfter);
 	composeUp();
 	expect(agentContainerId()).toBe(containerAfter);
 
