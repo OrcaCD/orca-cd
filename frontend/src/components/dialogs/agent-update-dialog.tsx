@@ -202,7 +202,8 @@ export default function AgentUpdateDialog({
 	async function start() {
 		setIsStarting(true);
 		try {
-			await mutate(await upgradeAgent(agent.id), { revalidate: false });
+			// Revalidate, because a fast failure can reach us over SSE before this response
+			await mutate(await upgradeAgent(agent.id));
 		} catch (err) {
 			toast.add({
 				type: "error",

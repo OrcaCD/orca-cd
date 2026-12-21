@@ -39,3 +39,16 @@ export const OIDC_MOCK_API_PORT = 3447;
 export const OIDC_MOCK_CONTROL_PORT = 3448;
 export const OIDC_MOCK_CONTROL_URL = `http://127.0.0.1:${OIDC_MOCK_CONTROL_PORT}`;
 export const OIDC_MOCK_ISSUER = `http://host.docker.internal:${OIDC_MOCK_API_PORT}`;
+
+export const UPDATE_HUB_VERSION = "0.9.0";
+export const UPDATE_OLD_AGENT_VERSION = "0.8.0";
+export const UPDATE_PORT = 8093;
+export const UPDATE_URL = `http://localhost:${UPDATE_PORT}`;
+export const UPDATE_HUB_IMAGE = "orca-hub-e2e-update";
+export const UPDATE_HUB_CONTAINER = "orca-hub-e2e-update";
+export const UPDATE_AGENT_IMAGE = "orca-agent-e2e-update";
+export const UPDATE_NETWORK = "orca-e2e-update";
+export const UPDATE_COMPOSE_PROJECT = "orca-e2e-update-agent";
+export const UPDATE_REGISTRY_CONTAINER = "orca-registry-e2e-update";
+export const UPDATE_REGISTRY_PORT = 5056;
+export const UPDATE_REGISTRY_HOST = `127.0.0.1:${UPDATE_REGISTRY_PORT}`;

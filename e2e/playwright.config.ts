@@ -5,6 +5,7 @@ import {
 	GITEA_MOCK_CONTROL_URL,
 	OIDC_MOCK_CONTROL_URL,
 	RECEIVER_MOCK_CONTROL_URL,
+	UPDATE_URL,
 } from "./tests/const.ts";
 
 const skipBuild = ["1", "true"].includes(process.env.E2E_SKIP_BUILD ?? "");
@@ -21,6 +22,7 @@ const sharedInfrastructure = /(agent|applications|images|env|users|roles)\.test\
 const demoTests = /demo\.test\.ts$/;
 // Starts its own hub with a persistent data volume to test CLI commands
 const cliTests = /cli\.test\.ts$/;
+const agentUpdateTests = /agent-update\.test\.ts$/;
 // CI runs them in a separate job with its own hub, so they don't have to wait for the other tests
 const separateSharedInfrastructure = ["1", "true"].includes(
 	process.env.E2E_SEPARATE_SHARED_INFRASTRUCTURE ?? "",
@@ -48,7 +50,7 @@ export default defineConfig({
 		{ name: "setup", testMatch: /.*\.setup\.ts/ },
 		{
 			name: "chromium",
-			testIgnore: [sharedInfrastructure, demoTests, cliTests],
+			testIgnore: [sharedInfrastructure, demoTests, cliTests, agentUpdateTests],
 			use: authenticated,
 			dependencies: ["setup"],
 		},
@@ -61,6 +63,11 @@ export default defineConfig({
 			name: "cli",
 			testMatch: cliTests,
 			use: { ...devices["Desktop Chrome"], baseURL: CLI_URL },
+		},
+		{
+			name: "agent-update",
+			testMatch: agentUpdateTests,
+			use: { ...devices["Desktop Chrome"], baseURL: UPDATE_URL },
 		},
 		{
 			name: "agent",
