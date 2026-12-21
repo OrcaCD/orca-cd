@@ -35,3 +35,58 @@ func TestAgentImage(t *testing.T) {
 		t.Errorf("AgentImage() = %q, want %q", got, want)
 	}
 }
+
+func TestImageTagTracksRelease(t *testing.T) {
+	tests := []struct {
+		name    string
+		tag     string
+		release string
+		want    bool
+	}{
+		{"latest", "latest", "v1.4.0", true},
+		{"major covers release", "1", "1.4.0", true},
+		{"minor covers release", "1.4", "v1.4.2", true},
+		{"major excludes release", "1", "2.0.0", false},
+		{"minor excludes release", "1.4", "1.5.0", false},
+		{"pinned tag", "1.4.0", "1.4.0", false},
+		{"pre-release tag", "1.4.0-rc.1", "1.4.0-rc.1", false},
+		{"main", "main", "1.4.0", false},
+		{"empty tag", "", "1.4.0", false},
+		{"v prefixed tag", "v1", "1.4.0", false},
+		{"pre-release release", "1", "1.4.0-rc.1", true},
+		{"invalid release", "1", "dev", false},
+		{"latest with invalid release", "latest", "dev", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ImageTagTracksRelease(tt.tag, tt.release); got != tt.want {
+				t.Errorf("ImageTagTracksRelease(%q, %q) = %v, want %v", tt.tag, tt.release, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestReleaseImageTag(t *testing.T) {
+	tests := []struct {
+		release string
+		want    string
+		ok      bool
+	}{
+		{"v1.4.0", "1.4.0", true},
+		{"1.4.0", "1.4.0", true},
+		{"1.4.0-rc.1", "1.4.0-rc.1", true},
+		{"dev", "", false},
+		{"main", "", false},
+		{"", "", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.release, func(t *testing.T) {
+			got, ok := ReleaseImageTag(tt.release)
+			if got != tt.want || ok != tt.ok {
+				t.Errorf("ReleaseImageTag(%q) = %q, %v, want %q, %v", tt.release, got, ok, tt.want, tt.ok)
+			}
+		})
+	}
+}

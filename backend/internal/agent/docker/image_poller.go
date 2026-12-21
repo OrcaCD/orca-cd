@@ -77,6 +77,15 @@ type ImagePoller struct {
 	// intervalOverride replaces every application's interval when set, so the
 	// E2E tests don't have to wait for the 60 second minimum.
 	intervalOverride time.Duration
+	// gate is held during an image check, so none runs while the agent updates.
+	gate sync.Locker
+}
+
+// SetMaintenanceGate makes every image check hold gate.
+func (p *ImagePoller) SetMaintenanceGate(gate sync.Locker) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.gate = gate
 }
 
 // NewImagePoller reports results through sender, whose SendMessage is a no-op
@@ -213,6 +222,14 @@ func (p *ImagePoller) runOnce(appID, appName, requestID string, deleteOld bool, 
 	runLock := p.lockForRun(appID)
 	runLock.Lock()
 	defer runLock.Unlock()
+
+	p.mu.Lock()
+	gate := p.gate
+	p.mu.Unlock()
+	if gate != nil {
+		gate.Lock()
+		defer gate.Unlock()
+	}
 
 	baseCtx := p.baseContext()
 	if baseCtx.Err() != nil {

@@ -54,6 +54,18 @@ func CheckAgentCompatibility(hubVersion, agentVersion string) AgentCompatibility
 	return AgentUpToDate
 }
 
+func IsNewerRelease(current, candidate string) bool {
+	cur, ok := normalize(current)
+	if !ok {
+		return false
+	}
+	cand, ok := normalize(candidate)
+	if !ok {
+		return false
+	}
+	return semver.Compare(cand, cur) > 0
+}
+
 // gitDescribeSuffix matches what `git describe --tags --dirty` appends to the
 // tag for local builds, e.g. "-3-gabc1234" or "-3-gabc1234-dirty".
 var gitDescribeSuffix = regexp.MustCompile(`(?:-\d+-g[0-9a-f]+)?(?:-dirty)?$`)

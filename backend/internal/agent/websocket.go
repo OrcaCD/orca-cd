@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/agent/docker"
+	"github.com/OrcaCD/orca-cd/internal/agent/selfupdate"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/composewarnings"
 	"github.com/OrcaCD/orca-cd/internal/shared/deployfiles"
@@ -297,6 +298,8 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 		streams.Cancel(p.StreamCancel.RequestId)
 	case *messages.ServerMessage_StreamKeepAlive:
 		streams.KeepAlive(p.StreamKeepAlive.RequestId)
+	case *messages.ServerMessage_AgentUpdateRequest:
+		handleAgentUpdateRequest(ctx, p.AgentUpdateRequest)
 	default:
 		Log.Warn().Str("type", fmt.Sprintf("%T", msg.Payload)).Msg("unknown message type received")
 	}
@@ -310,8 +313,9 @@ func sendAgentInfo(sender outboundSender, dockerState dockerStateProvider) {
 		Version:      version.Version,
 		Capabilities: []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck, capabilitySelectiveImageUpdates},
 	}
-	if reporter := installationReporter.Load(); reporter != nil {
-		info.Installation = reporter.Installation(context.Background())
+	if updater := selfUpdater.Load(); updater != nil {
+		info.Capabilities = append(info.Capabilities, selfupdate.CapabilitySelfUpdate)
+		info.Installation = updater.Installation(context.Background())
 	}
 	if dockerState != nil {
 		info.DockerVersion = dockerState.ServerVersion()
@@ -429,6 +433,8 @@ func executeDeployment(ctx context.Context, sender outboundSender, deployer depl
 		return
 	}
 
+	maintenanceGate.RLock()
+	defer maintenanceGate.RUnlock()
 	lock := lockForApplication(req.ApplicationId)
 	lock.Lock()
 	defer lock.Unlock()
@@ -530,6 +536,8 @@ func executeDelete(ctx context.Context, sender outboundSender, deployer deployEx
 		return
 	}
 
+	maintenanceGate.RLock()
+	defer maintenanceGate.RUnlock()
 	lock := lockForApplication(req.ApplicationId)
 	lock.Lock()
 	defer lock.Unlock()
