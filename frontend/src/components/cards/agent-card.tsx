@@ -3,6 +3,7 @@ import { Container } from "lucide-react";
 import { AgentVersionBadge } from "@/components/badges/agent-version-badge";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { AgentIdentity, AgentActions } from "@/components/resources/agent";
+import { AgentUpdateButton } from "@/components/resources/agent-update";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Agent } from "@/lib/agents";
 import type { ApplicationListItem } from "@/lib/applications";
@@ -103,7 +104,8 @@ export function AgentCard({
 							<span className="font-mono">{agent.dockerVersion ?? m.notAvailableShort()}</span>
 						</span>
 					</span>
-					<span className="relative">
+					<span className="relative flex shrink-0 items-center gap-2">
+						<AgentUpdateButton agent={agent} />
 						<AgentVersionBadge version={agent.version} status={agent.versionStatus} />
 					</span>
 				</>

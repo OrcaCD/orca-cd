@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { KeyRound, Settings } from "lucide-react";
+import AgentUpdateDialog from "@/components/dialogs/agent-update-dialog";
 import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { RelativeTime } from "@/components/relative-time";
@@ -9,6 +11,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
+import { AgentUpdateMenuItem } from "./agent-update";
 import { DeleteResourceItem, ResourceIdentity, ResourceMenu } from "./resource";
 
 function ConnectionStatus({ agent }: { agent: Agent }) {
@@ -72,6 +75,7 @@ export function AgentIdentity({ agent, card = false }: { agent: Agent; card?: bo
 
 export function AgentActions({ agent }: { agent: Agent }) {
 	const { can } = usePermissions();
+	const [updateOpen, setUpdateOpen] = useState(false);
 	const canOnApplicationsOf = useCanOnApplicationsOf("agentId");
 	const canUpdate = can("agent", "update", agent.id);
 	// Its applications are deleted with it
@@ -93,32 +97,36 @@ export function AgentActions({ agent }: { agent: Agent }) {
 
 	const params = { id: agent.id };
 	return (
-		<ResourceMenu name={agent.name} details={{ to: "/agents/$id", id: agent.id }}>
-			<DropdownMenuItem
-				render={
-					<Link to="/agents/$id/settings/general" params={params}>
-						<Settings />
-						{m.settings()}
-					</Link>
-				}
-			/>
-			{canUpdate && (
+		<>
+			<ResourceMenu name={agent.name} details={{ to: "/agents/$id", id: agent.id }}>
+				<AgentUpdateMenuItem agent={agent} onSelect={() => setUpdateOpen(true)} />
 				<DropdownMenuItem
 					render={
-						<Link to="/agents/$id/settings/token" params={params}>
-							<KeyRound />
-							{m.rotateToken()}
+						<Link to="/agents/$id/settings/general" params={params}>
+							<Settings />
+							{m.settings()}
 						</Link>
 					}
 				/>
-			)}
-			{canDelete && (
-				<DeleteResourceItem
-					onConfirm={handleDelete}
-					title={m.deleteAgentCardTitle()}
-					description={m.deleteAgentCardDescription({ name: agent.name })}
-				/>
-			)}
-		</ResourceMenu>
+				{canUpdate && (
+					<DropdownMenuItem
+						render={
+							<Link to="/agents/$id/settings/token" params={params}>
+								<KeyRound />
+								{m.rotateToken()}
+							</Link>
+						}
+					/>
+				)}
+				{canDelete && (
+					<DeleteResourceItem
+						onConfirm={handleDelete}
+						title={m.deleteAgentCardTitle()}
+						description={m.deleteAgentCardDescription({ name: agent.name })}
+					/>
+				)}
+			</ResourceMenu>
+			{updateOpen ? <AgentUpdateDialog agent={agent} open onOpenChange={setUpdateOpen} /> : null}
+		</>
 	);
 }
