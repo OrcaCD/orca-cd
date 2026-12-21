@@ -36,7 +36,7 @@ export async function setLocale(locale: Locale, options: { reload?: boolean } = 
 	}
 }
 
-export async function setLocaleForLibraries(locale: Locale = getLocale() || baseLocale) {
+async function setLocaleForLibraries(locale: Locale = getLocale() || baseLocale) {
 	const loadLocale = zodLocaleLoaders[locale] || zodLocaleLoaders[baseLocale];
 
 	try {

@@ -71,7 +71,7 @@ export function isManaged(application: Application | undefined, setting: Managed
 	return application?.managedSettings.includes(setting) ?? false;
 }
 
-export interface ReleaseAgeSettings {
+interface ReleaseAgeSettings {
 	// minimumSeconds is how long ago an image has to be pushed before it is updated to.
 	// 0 disables it, null uses the global default, which is also the least one.
 	minimumSeconds: number | null;
@@ -89,7 +89,7 @@ export interface AutoUpdateSettings {
 	disabledServices: string[];
 }
 
-export interface RollbackSettings {
+interface RollbackSettings {
 	enabled: boolean;
 	onDeployFailure: boolean;
 	onUnhealthy: boolean;
@@ -131,7 +131,7 @@ export interface ApplicationListItem {
 	rolledBackCommit: string | null;
 }
 
-export interface ApplicationActivityDay {
+interface ApplicationActivityDay {
 	date: string;
 	succeeded: number;
 	failed: number;
@@ -182,13 +182,6 @@ export enum HealthStatus {
 	Stopped = "stopped",
 	Degraded = "degraded",
 	Unknown = "unknown",
-}
-
-export enum Type {
-	Success = "success",
-	Info = "info",
-	Warning = "warning",
-	Error = "error",
 }
 
 interface CreateApplicationRequest {
@@ -268,7 +261,7 @@ export function pullApplicationImages(id: string): Promise<DeployApplicationResp
 	return fetcher<DeployApplicationResponse>(`/applications/${id}/pull-images`, "POST");
 }
 
-export interface GenerateImageWebhookResponse {
+interface GenerateImageWebhookResponse {
 	secret: string;
 	webhookUrl: string;
 }

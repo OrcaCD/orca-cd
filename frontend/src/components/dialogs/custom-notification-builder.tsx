@@ -3,26 +3,11 @@ import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { m } from "@/lib/paraglide/messages";
+import type { NotificationFieldBinding, FieldErrorList } from "./notification-input";
 
 const shoutrrrDocsUrl = "https://shoutrrr.nickfedor.com/services/overview/";
 
-type CustomBuilderFieldBinding = {
-	name: string;
-	state: {
-		value: string;
-		meta: {
-			isTouched: boolean;
-			isValid: boolean;
-			errors: unknown[];
-		};
-	};
-	handleBlur: () => void;
-	handleChange: (value: string) => void;
-};
-
-type FieldErrorList = Array<{ message?: string } | undefined>;
-
-export function CustomShoutrrrUrlField({ field }: { field: CustomBuilderFieldBinding }) {
+export function CustomShoutrrrUrlField({ field }: { field: NotificationFieldBinding }) {
 	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
 
 	return (
@@ -51,7 +36,7 @@ export function CustomShoutrrrUrlField({ field }: { field: CustomBuilderFieldBin
 	);
 }
 
-export type CustomNotificationBuilderValues = {
+type CustomNotificationBuilderValues = {
 	customShoutrrrUrl: string;
 };
 

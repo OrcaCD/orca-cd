@@ -8,7 +8,7 @@ export type RepositoryProvider =
 	| "azure_devops"
 	| "gitea";
 
-export type RepositoryAuthMethod = "none" | "token" | "basic" | "ssh";
+type RepositoryAuthMethod = "none" | "token" | "basic" | "ssh";
 export type RepositorySyncType = "polling" | "webhook" | "manual";
 export type RepositorySyncStatus = "unknown" | "syncing" | "failed" | "success";
 
@@ -47,7 +47,7 @@ export interface Repository {
 	commitSigningKeys?: CommitSigningKey[];
 }
 
-export interface CreateRepositoryRequest {
+interface CreateRepositoryRequest {
 	url: string;
 	provider: RepositoryProvider;
 	authMethod: RepositoryAuthMethod;
@@ -58,7 +58,7 @@ export interface CreateRepositoryRequest {
 	webhookSecret?: string;
 }
 
-export interface UpdateRepositoryRequest {
+interface UpdateRepositoryRequest {
 	authMethod?: RepositoryAuthMethod;
 	authUser?: string;
 	authToken?: string;
@@ -74,7 +74,7 @@ export interface UpdateRepositoryRequest {
 	commitSigningKeys?: string[];
 }
 
-export interface TestConnectionRequest {
+interface TestConnectionRequest {
 	url: string;
 	provider: RepositoryProvider;
 	authMethod: RepositoryAuthMethod;

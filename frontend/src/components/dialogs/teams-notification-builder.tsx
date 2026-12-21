@@ -1,69 +1,9 @@
-import { Field, FieldError } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { m } from "@/lib/paraglide/messages";
-
-type TeamsBuilderFieldBinding = {
-	name: string;
-	state: {
-		value: string;
-		meta: {
-			isTouched: boolean;
-			isValid: boolean;
-			errors: unknown[];
-		};
-	};
-	handleBlur: () => void;
-	handleChange: (value: string) => void;
-};
-
-type FieldErrorList = Array<{ message?: string } | undefined>;
-
-export function TeamsHostField({ field }: { field: TeamsBuilderFieldBinding }) {
-	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-	return (
-		<Field data-invalid={isInvalid}>
-			<Label htmlFor={field.name}>{m.webhookUrl()}</Label>
-			<Input
-				id={field.name}
-				type="url"
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={(event) => field.handleChange(event.target.value)}
-				placeholder={m.notificationTeamsHostPlaceholder()}
-			/>
-			{isInvalid && <FieldError errors={field.state.meta.errors as FieldErrorList} />}
-		</Field>
-	);
-}
-
-export function TeamsTitleField({ field }: { field: TeamsBuilderFieldBinding }) {
-	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-	return (
-		<Field data-invalid={isInvalid}>
-			<Label htmlFor={field.name}>
-				{m.title()} {m.optional()}
-			</Label>
-			<Input
-				id={field.name}
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={(event) => field.handleChange(event.target.value)}
-				placeholder={m.notificationTeamsTitlePlaceholder()}
-			/>
-			{isInvalid && <FieldError errors={field.state.meta.errors as FieldErrorList} />}
-		</Field>
-	);
-}
-
-export type TeamsNotificationConfig = {
+type TeamsNotificationConfig = {
 	host: string;
 	title?: string;
 };
 
-export type TeamsNotificationBuilderValues = {
+type TeamsNotificationBuilderValues = {
 	teamsHost: string;
 	teamsTitle: string;
 };

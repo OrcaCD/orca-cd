@@ -3,8 +3,8 @@ import type { Application } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
 
-export const hourInSeconds = 60 * 60;
-export const dayInSeconds = 24 * hourInSeconds;
+const hourInSeconds = 60 * 60;
+const dayInSeconds = 24 * hourInSeconds;
 export const maxReleaseAgeSeconds = 365 * dayInSeconds;
 
 export type ReleaseAgeUnit = "hours" | "days";
@@ -37,7 +37,7 @@ export enum ImageUpdateStatus {
 }
 
 // Where the minimum age of a service comes from, from strongest to weakest.
-export type ReleaseAgeSource = "service" | "application" | "global";
+type ReleaseAgeSource = "service" | "application" | "global";
 
 export interface ImageUpdate {
 	service: string;
@@ -117,7 +117,7 @@ function shortDigest(digest: string): string {
 
 // imageTag returns the tag of an image reference like "ghcr.io/org/app:1.2", which
 // docker defaults to "latest". A reference pinned by digest alone has none.
-export function imageTag(image: string): string {
+function imageTag(image: string): string {
 	const [name, digest] = image.split("@");
 	const lastPart = name.slice(name.lastIndexOf("/") + 1);
 	const colon = lastPart.indexOf(":");

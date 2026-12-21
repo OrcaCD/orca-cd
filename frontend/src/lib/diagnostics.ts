@@ -43,7 +43,7 @@ export interface DiagnosticsConnections {
 	droppedSseEvents: number;
 }
 
-export interface DiagnosticsPool {
+interface DiagnosticsPool {
 	maxOpen: number;
 	open: number;
 	inUse: number;
@@ -52,7 +52,7 @@ export interface DiagnosticsPool {
 	waitDurationMs: number;
 }
 
-export interface DiagnosticsTables {
+interface DiagnosticsTables {
 	applicationEvents: number;
 	auditLogs: number;
 	applicationHealthChanges: number;
@@ -71,7 +71,7 @@ export interface DiagnosticsDatabase {
 	tables: DiagnosticsTables;
 }
 
-export interface DiagnosticsPoller {
+interface DiagnosticsPoller {
 	pollingRepos: number;
 	activeSyncs: number;
 	intervalSeconds: number;
@@ -79,12 +79,12 @@ export interface DiagnosticsPoller {
 	rejectedManualSyncs: number;
 }
 
-export interface DiagnosticsImagePullDebouncer {
+interface DiagnosticsImagePullDebouncer {
 	pending: number;
 	coalesced: number;
 }
 
-export interface DiagnosticsHealthGate {
+interface DiagnosticsHealthGate {
 	verifying: number;
 	waitingForOfflineAgent: number;
 }
@@ -95,7 +95,7 @@ export interface DiagnosticsWorkers {
 	healthGate: DiagnosticsHealthGate;
 }
 
-export interface DiagnosticsVacuum {
+interface DiagnosticsVacuum {
 	intervalSeconds: number;
 	startedAt: string | null;
 	lastRunAt: string | null;
@@ -103,7 +103,7 @@ export interface DiagnosticsVacuum {
 	lastError: string | null;
 }
 
-export interface DiagnosticsPruner {
+interface DiagnosticsPruner {
 	intervalSeconds: number;
 	retentionSeconds: number;
 	startedAt: string | null;
@@ -118,7 +118,7 @@ export interface DiagnosticsMaintenance {
 	githubTriggersPruner: DiagnosticsPruner;
 }
 
-export interface DiagnosticsConfig {
+interface DiagnosticsConfig {
 	trustedProxiesCount: number;
 	allowedIpsCount: number;
 	skipAgentVersionCheck: boolean;
@@ -126,17 +126,17 @@ export interface DiagnosticsConfig {
 	proxyHeaderDetected: boolean;
 }
 
-export interface DiagnosticsAgentIssue {
+interface DiagnosticsAgentIssue {
 	name: string;
 	version: string;
 }
 
-export interface DiagnosticsAgentCapabilityIssue {
+interface DiagnosticsAgentCapabilityIssue {
 	name: string;
 	missing: string[];
 }
 
-export interface DiagnosticsAgentIssues {
+interface DiagnosticsAgentIssues {
 	incompatibleAgents: DiagnosticsAgentIssue[];
 	outdatedAgents: DiagnosticsAgentIssue[];
 	missingCapabilities: DiagnosticsAgentCapabilityIssue[];
@@ -157,7 +157,7 @@ export interface AdminDiagnostics {
 	agentIssues: DiagnosticsAgentIssues;
 }
 
-export type DiagnosticsAutoRefresh = "off" | "5s";
+type DiagnosticsAutoRefresh = "off" | "5s";
 
 const AUTO_REFRESH_STORAGE_KEY = "orca-diagnostics-auto-refresh";
 const DEFAULT_AUTO_REFRESH: DiagnosticsAutoRefresh = "off";

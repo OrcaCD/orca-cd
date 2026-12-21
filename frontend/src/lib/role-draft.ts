@@ -24,7 +24,7 @@ export interface RoleDraft {
 	oidcGroups: RoleOIDCGroup[];
 }
 
-export function emptyGrants(): Grants {
+function emptyGrants(): Grants {
 	return { application: {}, repository: {}, agent: {}, notification: {}, api_token: {} };
 }
 
@@ -84,7 +84,7 @@ export function draftKey(draft: RoleDraft): string {
 	});
 }
 
-export function sortActions(
+function sortActions(
 	resource: PermissionResource,
 	actions: PermissionAction[],
 ): PermissionAction[] {

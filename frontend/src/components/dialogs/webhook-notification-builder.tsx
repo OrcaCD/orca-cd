@@ -1,45 +1,10 @@
 import { Field, FieldError } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { m } from "@/lib/paraglide/messages";
+import type { NotificationFieldBinding, FieldErrorList } from "./notification-input";
 
-type WebhookBuilderFieldBinding = {
-	name: string;
-	state: {
-		value: string;
-		meta: {
-			isTouched: boolean;
-			isValid: boolean;
-			errors: unknown[];
-		};
-	};
-	handleBlur: () => void;
-	handleChange: (value: string) => void;
-};
-
-type FieldErrorList = Array<{ message?: string } | undefined>;
-
-export function WebhookUrlField({ field }: { field: WebhookBuilderFieldBinding }) {
-	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-	return (
-		<Field data-invalid={isInvalid}>
-			<Label htmlFor={field.name}>{m.webhookUrl()}</Label>
-			<Input
-				id={field.name}
-				type="url"
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={(event) => field.handleChange(event.target.value)}
-				placeholder={m.notificationGenericWebhookUrlPlaceholder()}
-			/>
-			{isInvalid && <FieldError errors={field.state.meta.errors as FieldErrorList} />}
-		</Field>
-	);
-}
-
-export function WebhookHeadersField({ field }: { field: WebhookBuilderFieldBinding }) {
+export function WebhookHeadersField({ field }: { field: NotificationFieldBinding }) {
 	const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
 
 	return (
@@ -60,12 +25,12 @@ export function WebhookHeadersField({ field }: { field: WebhookBuilderFieldBindi
 	);
 }
 
-export type WebhookNotificationConfig = {
+type WebhookNotificationConfig = {
 	webhookUrl: string;
 	headers?: Record<string, string>;
 };
 
-export type WebhookNotificationBuilderValues = {
+type WebhookNotificationBuilderValues = {
 	webhookUrl: string;
 	webhookHeaders: string;
 };

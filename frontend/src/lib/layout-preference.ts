@@ -13,7 +13,7 @@ export function toPreferredLayout(value: string | null | undefined): PreferredLa
 	return null;
 }
 
-export function getPreferredLayout(): PreferredLayout {
+function getPreferredLayout(): PreferredLayout {
 	if (typeof window === "undefined") {
 		return DEFAULT_LAYOUT;
 	}
@@ -25,7 +25,7 @@ export function getPreferredLayout(): PreferredLayout {
 	}
 }
 
-export function setPreferredLayout(layout: PreferredLayout): void {
+function setPreferredLayout(layout: PreferredLayout): void {
 	if (typeof window === "undefined") {
 		return;
 	}

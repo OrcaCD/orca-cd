@@ -4,7 +4,7 @@ import { roleName, type UserRole } from "@/lib/roles";
 import { m } from "@/lib/paraglide/messages";
 import { ShieldCheck, Users } from "lucide-react";
 
-export function RoleBadge({ role }: { role: UserRole }) {
+function RoleBadge({ role }: { role: UserRole }) {
 	const fromOIDC = role.sources.includes("oidc");
 	const badge = (
 		<Badge variant={role.builtIn === "admin" ? "default" : "secondary"}>

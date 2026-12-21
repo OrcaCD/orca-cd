@@ -4,17 +4,8 @@ import {
 	BreadcrumbSeparator,
 	BreadcrumbPage,
 } from "@/components/ui/breadcrumb";
-import {
-	SidebarGroup,
-	SidebarGroupLabel,
-	SidebarGroupContent,
-	SidebarMenu,
-	useSidebar,
-	SidebarMenuItem,
-	SidebarMenuButton,
-} from "@/components/ui/sidebar";
 import { ComposeWarningsBanner } from "@/components/applications/compose-warnings-banner";
-import { SidebarLayout, sidebarMenuButtonClass } from "@/components/sidebar-layout";
+import { SidebarLayout, ResourceSidebar, type ResourceGroup } from "@/components/sidebar-layout";
 import { useFetch } from "@/lib/api";
 import type { Application } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
@@ -34,18 +25,7 @@ export const Route = createFileRoute("/_authenticated/applications/$id")({
 	component: ApplicationsLayout,
 });
 
-type SidebarChild = {
-	title: () => string;
-	icon?: any;
-	to: string;
-};
-
-type SidebarGroup = {
-	title: () => string;
-	children: SidebarChild[];
-};
-
-const sidebarGroups: SidebarGroup[] = [
+const sidebarGroups: ResourceGroup[] = [
 	{
 		title: () => m.management(),
 		children: [
@@ -105,18 +85,7 @@ function ApplicationsLayout() {
 
 	return (
 		<SidebarLayout
-			sidebar={sidebarGroups.map((group) => (
-				<SidebarGroup key={group.title()}>
-					<SidebarGroupLabel>{group.title()}</SidebarGroupLabel>
-					<SidebarGroupContent>
-						<SidebarMenu>
-							{group.children.map((child) => (
-								<SidebarItem key={child.to} item={child} pathname={pathname} id={id} />
-							))}
-						</SidebarMenu>
-					</SidebarGroupContent>
-				</SidebarGroup>
-			))}
+			sidebar={<ResourceSidebar groups={sidebarGroups} pathname={pathname} id={id} />}
 			breadcrumb={
 				<>
 					<BreadcrumbItem>
@@ -163,41 +132,5 @@ function ApplicationsLayout() {
 			<ComposeWarningsBanner warnings={application?.warnings} />
 			<Outlet />
 		</SidebarLayout>
-	);
-}
-
-function SidebarItem({
-	item,
-	pathname,
-	id,
-}: {
-	item: SidebarChild;
-	pathname: string;
-	id?: string;
-}) {
-	const { isMobile, setOpenMobile } = useSidebar();
-
-	const targetPath = item.to.replace("$id", id ?? "");
-	const isActive = pathname === targetPath || pathname.startsWith(`${targetPath}/`);
-
-	const Icon = item.icon;
-
-	return (
-		<SidebarMenuItem className="mb-0.5">
-			<SidebarMenuButton
-				isActive={isActive}
-				className={sidebarMenuButtonClass}
-				render={
-					<Link
-						to={item.to}
-						params={{ id: id ?? "" }}
-						onClick={() => isMobile && setOpenMobile(false)}
-					>
-						{Icon && <Icon className="h-4 w-4" />}
-						<span>{item.title()}</span>
-					</Link>
-				}
-			></SidebarMenuButton>
-		</SidebarMenuItem>
 	);
 }

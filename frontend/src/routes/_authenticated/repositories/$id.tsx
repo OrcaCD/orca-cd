@@ -1,8 +1,13 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { FileKey, GitBranch, Info, KeyRound, RefreshCw, type LucideIcon } from "lucide-react";
+import { FileKey, GitBranch, Info, KeyRound, RefreshCw } from "lucide-react";
 import ErrorAlert from "@/components/alerts/error-alert";
 import { EmptyState } from "@/components/empty-state";
-import { SidebarLayout, sidebarMenuButtonClass } from "@/components/sidebar-layout";
+import {
+	SidebarLayout,
+	ResourceSidebar,
+	type ResourceGroup,
+	isActivePath,
+} from "@/components/sidebar-layout";
 import {
 	BreadcrumbItem,
 	BreadcrumbLink,
@@ -10,15 +15,6 @@ import {
 	BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { buttonVariants } from "@/components/ui/button";
-import {
-	SidebarGroup,
-	SidebarGroupContent,
-	SidebarGroupLabel,
-	SidebarMenu,
-	SidebarMenuButton,
-	SidebarMenuItem,
-	useSidebar,
-} from "@/components/ui/sidebar";
 import { ApiError, useFetch } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import type { Repository } from "@/lib/repositories";
@@ -27,17 +23,7 @@ export const Route = createFileRoute("/_authenticated/repositories/$id")({
 	component: RepositoryLayout,
 });
 
-type SidebarChild = {
-	title: () => string;
-	icon: LucideIcon;
-	to:
-		| "/repositories/$id/details"
-		| "/repositories/$id/settings/auth"
-		| "/repositories/$id/settings/sync"
-		| "/repositories/$id/settings/signing";
-};
-
-const sidebarGroups: { title: () => string; children: SidebarChild[] }[] = [
+const sidebarGroups: ResourceGroup[] = [
 	{
 		title: () => m.management(),
 		children: [{ title: () => m.details(), icon: Info, to: "/repositories/$id/details" }],
@@ -64,11 +50,6 @@ const sidebarGroups: { title: () => string; children: SidebarChild[] }[] = [
 	},
 ];
 
-function isActivePath(pathname: string, to: string, id: string) {
-	const path = to.replace("$id", id);
-	return pathname === path || pathname.startsWith(`${path}/`);
-}
-
 function RepositoryLayout() {
 	const { id } = Route.useParams();
 	const { data: repository, error } = useFetch<Repository>(`/repositories/${id}`);
@@ -82,18 +63,7 @@ function RepositoryLayout() {
 
 	return (
 		<SidebarLayout
-			sidebar={sidebarGroups.map((group) => (
-				<SidebarGroup key={group.title()}>
-					<SidebarGroupLabel>{group.title()}</SidebarGroupLabel>
-					<SidebarGroupContent>
-						<SidebarMenu>
-							{group.children.map((item) => (
-								<SidebarItem key={item.to} item={item} pathname={pathname} id={id} />
-							))}
-						</SidebarMenu>
-					</SidebarGroupContent>
-				</SidebarGroup>
-			))}
+			sidebar={<ResourceSidebar groups={sidebarGroups} pathname={pathname} id={id} />}
 			breadcrumb={
 				<>
 					<BreadcrumbItem>
@@ -146,25 +116,5 @@ function RepositoryLayout() {
 				<Outlet />
 			)}
 		</SidebarLayout>
-	);
-}
-
-function SidebarItem({ item, pathname, id }: { item: SidebarChild; pathname: string; id: string }) {
-	const { isMobile, setOpenMobile } = useSidebar();
-	const Icon = item.icon;
-
-	return (
-		<SidebarMenuItem className="mb-0.5">
-			<SidebarMenuButton
-				isActive={isActivePath(pathname, item.to, id)}
-				className={sidebarMenuButtonClass}
-				render={
-					<Link to={item.to} params={{ id }} onClick={() => isMobile && setOpenMobile(false)}>
-						<Icon className="h-4 w-4" />
-						<span>{item.title()}</span>
-					</Link>
-				}
-			/>
-		</SidebarMenuItem>
 	);
 }

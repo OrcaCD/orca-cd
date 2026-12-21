@@ -6,10 +6,6 @@ export const API_BASE = "/api/v1";
 // Plain text body returned by the hub for blocked requests in demo mode
 const DEMO_BLOCKED_MESSAGE = "This action is not allowed in demo mode.";
 
-export interface ErrorResponse {
-	error: string;
-}
-
 function fallbackErrorMessage(res: Response): string {
 	if (res.statusText) {
 		return res.statusText;
@@ -46,7 +42,7 @@ function parseErrorMessage(body: string): string | null {
 	return trimmed;
 }
 
-export async function getErrorMessage(res: Response): Promise<string> {
+async function getErrorMessage(res: Response): Promise<string> {
 	const body = await res.text().catch(() => "");
 	if (res.status === 403 && body.trim() === DEMO_BLOCKED_MESSAGE) {
 		return m.demoActionNotAllowed();
