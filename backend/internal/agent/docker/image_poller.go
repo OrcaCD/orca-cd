@@ -146,17 +146,6 @@ func (p *ImagePoller) ApplySettings(apps []AppPollConfig) {
 	}
 }
 
-// SettingsFor returns a copy of the current settings for appID, or nil if not configured.
-func (p *ImagePoller) SettingsFor(appID string) *PollSettings {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if state, ok := p.apps[appID]; ok {
-		copy := state.settings
-		return &copy
-	}
-	return nil
-}
-
 // TriggerNow performs an immediate image check for appID outside the normal tick cycle.
 // deleteOld and policy come from the request rather than the poll settings, so they
 // also apply to applications that don't have periodic polling enabled.

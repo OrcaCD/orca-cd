@@ -207,12 +207,6 @@ func (m *streamManager) expireLeases() {
 	}
 }
 
-func (m *streamManager) count() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.streams)
-}
-
 func (m *streamManager) downloadsLocked() int {
 	n := 0
 	for _, s := range m.streams {

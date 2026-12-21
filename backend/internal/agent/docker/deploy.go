@@ -369,7 +369,7 @@ func (c *Client) Remove(ctx context.Context, req DeleteRequest) error {
 		Str("application_name", req.ApplicationName).
 		Msg("removal completed")
 
-	c.healthWatcher.forget(req.ApplicationID)
+	c.healthWatcher.reset(req.ApplicationID)
 
 	return nil
 }

@@ -175,7 +175,7 @@ func TestHealthWatcher_InvalidateForcesReport(t *testing.T) {
 	w.schedule("app-1")
 	awaitReports(t, sender, 1)
 
-	w.invalidate("app-1")
+	w.reset("app-1")
 	w.schedule("app-1")
 
 	awaitReports(t, sender, 2)
@@ -187,7 +187,7 @@ func TestHealthWatcher_ForgetCancelsPendingEvaluation(t *testing.T) {
 	w.debounce = 50 * time.Millisecond
 
 	w.schedule("app-1")
-	w.forget("app-1")
+	w.reset("app-1")
 	time.Sleep(150 * time.Millisecond)
 
 	if msgs := sender.received(); len(msgs) != 0 {
@@ -449,7 +449,7 @@ func TestHealthWatcher_ForgetInvalidatesRunningEvaluation(t *testing.T) {
 
 	forgetDone := make(chan struct{})
 	go func() {
-		w.forget("app-1")
+		w.reset("app-1")
 		close(forgetDone)
 	}()
 	awaitSignal(t, canceled, "running evaluation to be canceled")
