@@ -23,6 +23,7 @@ const (
 	AgentUpdateBlockerOrchestrated   AgentUpdateBlocker = "orchestrated"
 	AgentUpdateBlockerAutoRemove     AgentUpdateBlocker = "auto_remove"
 	AgentUpdateBlockerDisabled       AgentUpdateBlocker = "disabled"
+	AgentUpdateBlockerNotCompose     AgentUpdateBlocker = "not_compose"
 )
 
 type Agent struct {

@@ -74,10 +74,14 @@ func (r *presenceRecorder) get() []presenceEvent {
 	return slices.Clone(r.events)
 }
 
+func fixedDelay(d time.Duration) func(string) time.Duration {
+	return func(string) time.Duration { return d }
+}
+
 func newTestPresenceNotifier() (*agentPresenceNotifier, *fakePresenceClock, *presenceRecorder) {
 	recorder := &presenceRecorder{}
 	clock := &fakePresenceClock{}
-	notifier := newAgentPresenceNotifier(agentOfflineGracePeriod, recorder.notify)
+	notifier := newAgentPresenceNotifier(fixedDelay(agentOfflineGracePeriod), recorder.notify)
 	notifier.afterFunc = clock.afterFunc
 	return notifier, clock, recorder
 }
@@ -191,7 +195,7 @@ func TestAgentPresence_StopSuppressesOnlineAfterOffline(t *testing.T) {
 
 func TestAgentPresence_RealTimerFires(t *testing.T) {
 	events := make(chan presenceEvent, 1)
-	notifier := newAgentPresenceNotifier(time.Millisecond, func(agentId string, event models.NotificationEvent) {
+	notifier := newAgentPresenceNotifier(fixedDelay(time.Millisecond), func(agentId string, event models.NotificationEvent) {
 		events <- presenceEvent{agentId, event}
 	})
 	t.Cleanup(notifier.Stop)
@@ -209,7 +213,7 @@ func TestAgentPresence_RealTimerFires(t *testing.T) {
 }
 
 func TestAgentPresence_ConcurrentUse(t *testing.T) {
-	notifier := newAgentPresenceNotifier(time.Microsecond, func(string, models.NotificationEvent) {})
+	notifier := newAgentPresenceNotifier(fixedDelay(time.Microsecond), func(string, models.NotificationEvent) {})
 
 	var wg sync.WaitGroup
 	for i := range 8 {

@@ -70,6 +70,7 @@ type agentResponse struct {
 	Capabilities  []string                   `json:"capabilities" required:"true" doc:"Features reported by the connected agent, empty while offline"`
 	AllowedIPs    []string                   `json:"allowedIps" required:"true" doc:"IP addresses and CIDR ranges the agent may connect from. Empty allows any."`
 	LastIP        *string                    `json:"lastIp" required:"true" nullable:"true"`
+	Update        agentUpdateResponse        `json:"update" required:"true"`
 	CreatedAt     string                     `json:"createdAt" required:"true" format:"date-time"`
 	UpdatedAt     string                     `json:"updatedAt" required:"true" format:"date-time"`
 }
@@ -113,7 +114,7 @@ func toAgentStatus(status models.AgentStatus) string {
 	}
 }
 
-func toAgentResponse(agent *models.Agent, appsCount int64) agentResponse {
+func toAgentResponse(agent *models.Agent, appsCount int64, latestUpdate *models.AgentUpdate) agentResponse {
 	capabilities := []string{}
 	if websocket.DefaultHub != nil {
 		capabilities = websocket.DefaultHub.Capabilities(agent.Id)
@@ -127,6 +128,7 @@ func toAgentResponse(agent *models.Agent, appsCount int64) agentResponse {
 		VersionStatus: version.CheckAgentCompatibility(version.Version, agent.Version),
 		Capabilities:  capabilities,
 		AllowedIPs:    append([]string{}, agent.AllowedIPs...),
+		Update:        toAgentUpdateResponse(agent, latestUpdate),
 		CreatedAt:     agent.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:     agent.UpdatedAt.Format(time.RFC3339),
 	}
@@ -212,9 +214,14 @@ var ListAgentsHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
+	latestUpdates, err := latestAgentUpdates(ctx, agentIds)
+	if err != nil {
+		return nil, internalError()
+	}
+
 	response := make([]agentResponse, 0, len(agents))
 	for i := range agents {
-		response = append(response, toAgentResponse(&agents[i], appsCountByAgentId[agents[i].Id]))
+		response = append(response, toAgentResponse(&agents[i], appsCountByAgentId[agents[i].Id], latestUpdates[agents[i].Id]))
 	}
 
 	return &struct{ Body []agentResponse }{Body: response}, nil
@@ -243,7 +250,12 @@ var GetAgentHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	return &agentOutput{Body: toAgentResponse(&agent, appsCount)}, nil
+	latestUpdate, err := latestAgentUpdate(ctx, agent.Id)
+	if err != nil {
+		return nil, internalError()
+	}
+
+	return &agentOutput{Body: toAgentResponse(&agent, appsCount, latestUpdate)}, nil
 })
 
 var CreateAgentHandler = restapi.Handler(huma.Operation{
@@ -315,7 +327,7 @@ var CreateAgentHandler = restapi.Handler(huma.Operation{
 	sse.PublishUpdate(sse.TopicAgents.For(agent.Id))
 
 	return &agentWithTokenOutput{Body: agentWithTokenResponse{
-		agentResponse: toAgentResponse(&agent, appsCount),
+		agentResponse: toAgentResponse(&agent, appsCount, nil),
 		AuthToken:     authToken,
 		AgentImage:    version.AgentImage(),
 	}}, nil
@@ -378,10 +390,15 @@ var UpdateAgentHandler = restapi.Handler(huma.Operation{
 		}
 	}
 
+	latestUpdate, err := latestAgentUpdate(ctx, id)
+	if err != nil {
+		return nil, internalError()
+	}
+
 	utils.RecordAuditLog(restapi.GinContext(ctx), "updated", "agent", id, agent.Name.String())
 	sse.PublishUpdate(sse.TopicAgents.For(id))
 
-	return &agentOutput{Body: toAgentResponse(&agent, appsCount)}, nil
+	return &agentOutput{Body: toAgentResponse(&agent, appsCount, latestUpdate)}, nil
 })
 
 var RotateAgentTokenHandler = restapi.Handler(huma.Operation{
@@ -431,11 +448,16 @@ var RotateAgentTokenHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
+	latestUpdate, err := latestAgentUpdate(ctx, agent.Id)
+	if err != nil {
+		return nil, internalError()
+	}
+
 	utils.RecordAuditLog(restapi.GinContext(ctx), "rotated-token", "agent", agent.Id, agent.Name.String())
 	sse.PublishUpdate(sse.TopicAgents.For(agent.Id))
 
 	return &agentWithTokenOutput{Body: agentWithTokenResponse{
-		agentResponse: toAgentResponse(&agent, appsCount),
+		agentResponse: toAgentResponse(&agent, appsCount, latestUpdate),
 		AuthToken:     authToken,
 		AgentImage:    version.AgentImage(),
 	}}, nil

@@ -23,7 +23,7 @@ const agentOfflineGracePeriod = 60 * time.Second
 // forgets which agents were reported offline.
 type agentPresenceNotifier struct {
 	mu        sync.Mutex
-	delay     time.Duration
+	delayFor  func(agentId string) time.Duration
 	afterFunc func(time.Duration, func()) (stop func() bool)
 	notify    func(agentId string, event models.NotificationEvent)
 	// pending holds the timer token of agents whose offline notification is
@@ -39,9 +39,9 @@ type offlineTimer struct {
 	stop func() bool
 }
 
-func newAgentPresenceNotifier(delay time.Duration, notify func(agentId string, event models.NotificationEvent)) *agentPresenceNotifier {
+func newAgentPresenceNotifier(delayFor func(agentId string) time.Duration, notify func(agentId string, event models.NotificationEvent)) *agentPresenceNotifier {
 	return &agentPresenceNotifier{
-		delay: delay,
+		delayFor: delayFor,
 		afterFunc: func(d time.Duration, f func()) func() bool {
 			return time.AfterFunc(d, f).Stop
 		},
@@ -53,6 +53,8 @@ func newAgentPresenceNotifier(delay time.Duration, notify func(agentId string, e
 
 // Disconnected starts the grace period after which the agent is reported offline.
 func (n *agentPresenceNotifier) Disconnected(agentId string) {
+	delay := n.delayFor(agentId)
+
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.stopped {
@@ -67,7 +69,7 @@ func (n *agentPresenceNotifier) Disconnected(agentId string) {
 
 	timer := &offlineTimer{}
 	n.pending[agentId] = timer
-	timer.stop = n.afterFunc(n.delay, func() { n.reportOffline(agentId, timer) })
+	timer.stop = n.afterFunc(delay, func() { n.reportOffline(agentId, timer) })
 }
 
 func (n *agentPresenceNotifier) reportOffline(agentId string, timer *offlineTimer) {
