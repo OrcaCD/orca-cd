@@ -52,6 +52,7 @@ enum EventType {
 	PasskeyDeleted = "passkey-deleted",
 	RolledBack = "rolled-back",
 	ResumedAutoSync = "resumed-auto-sync",
+	UpgradeRequested = "upgrade-requested",
 }
 
 export function auditEventLabel(eventType: string, targetType: string): string {
@@ -139,6 +140,8 @@ export function auditEventLabel(eventType: string, targetType: string): string {
 			return m.auditEventRolledBack();
 		case EventType.ResumedAutoSync:
 			return m.auditEventResumedAutoSync();
+		case EventType.UpgradeRequested:
+			return m.auditEventAgentUpgradeRequested();
 		default:
 			return eventType;
 	}

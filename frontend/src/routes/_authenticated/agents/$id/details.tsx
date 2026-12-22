@@ -16,6 +16,7 @@ import { AgentVersionBadge } from "@/components/badges/agent-version-badge";
 import { EmptyState } from "@/components/empty-state";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { RelativeTime } from "@/components/relative-time";
+import { AgentUpdateButton } from "@/components/resources/agent-update";
 import { SearchField } from "@/components/search-field";
 import { SummaryCard } from "@/components/summary-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -158,7 +159,10 @@ function AgentDetailsPage() {
 				</SummaryCard>
 
 				<SummaryCard icon={<Tag className="size-4" />} label={m.columnAgentVersion()}>
-					<AgentVersionBadge version={agent.version} status={agent.versionStatus} />
+					<span className="flex flex-wrap items-center gap-2">
+						<AgentVersionBadge version={agent.version} status={agent.versionStatus} />
+						<AgentUpdateButton agent={agent} />
+					</span>
 				</SummaryCard>
 
 				<SummaryCard icon={<Container className="size-4" />} label={m.columnDockerVersion()}>

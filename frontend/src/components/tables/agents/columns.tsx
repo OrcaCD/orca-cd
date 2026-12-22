@@ -1,6 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { RelativeTime } from "@/components/relative-time";
 import { AgentIdentity, AgentActions } from "@/components/resources/agent";
+import { AgentUpdateButton } from "@/components/resources/agent-update";
 import { AgentStatusBadge } from "@/components/badges/agent-status-badge";
 import { AgentVersionBadge } from "@/components/badges/agent-version-badge";
 import type { Agent } from "@/lib/agents";
@@ -35,7 +36,12 @@ export const columns: ColumnDef<typeof dataTableFeatures, Agent>[] = [
 		header: m.columnAgentVersion(),
 		cell: ({ row }) => {
 			const agent = row.original;
-			return <AgentVersionBadge version={agent.version} status={agent.versionStatus} />;
+			return (
+				<div className="flex items-center gap-2">
+					<AgentVersionBadge version={agent.version} status={agent.versionStatus} />
+					<AgentUpdateButton agent={agent} />
+				</div>
+			);
 		},
 	},
 	{

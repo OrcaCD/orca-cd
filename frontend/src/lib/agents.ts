@@ -15,6 +15,28 @@ export enum AgentVersionStatus {
 	Unknown = "unknown",
 }
 
+export type AgentUpdateState = "pending" | "pulling" | "replacing" | "succeeded" | "failed";
+
+export type AgentUpdateManualReason =
+	| "pinned"
+	| "tag_not_covered"
+	| "unsupported"
+	| "not_compose"
+	| "disabled"
+	| "agent_too_old";
+
+export interface AgentUpdate {
+	imageRef: string | null;
+	availableVersion: string | null;
+	manualReason: AgentUpdateManualReason | null;
+	state: AgentUpdateState | null;
+	targetVersion: string | null;
+	error: string | null;
+	log: string | null;
+	startedAt: string | null;
+	finishedAt: string | null;
+}
+
 export interface Agent {
 	id: string;
 	icon: string;
@@ -28,6 +50,7 @@ export interface Agent {
 	capabilities?: string[];
 	allowedIps: string[];
 	lastIp?: string | null;
+	update: AgentUpdate;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -51,6 +74,27 @@ interface UpdateAgentRequest {
 
 export function hasAgentLogsCapability(agent: Pick<Agent, "capabilities">): boolean {
 	return agent.capabilities?.includes(AGENT_LOGS_CAPABILITY) ?? false;
+}
+
+export function isAgentUpdateRunning({ update }: Pick<Agent, "update">): boolean {
+	return update.state === "pending" || update.state === "pulling" || update.state === "replacing";
+}
+
+export function hasAgentUpdate(agent: Pick<Agent, "update">): boolean {
+	return agent.update.availableVersion !== null || isAgentUpdateRunning(agent);
+}
+
+export function agentImageAtVersion(imageRef: string | null, version: string): string {
+	const withoutDigest = (imageRef ?? "ghcr.io/orcacd/agent").split("@")[0];
+	// A colon before the last slash belongs to a registry port
+	const tagStart = withoutDigest.lastIndexOf(":");
+	const repository =
+		tagStart > withoutDigest.lastIndexOf("/") ? withoutDigest.slice(0, tagStart) : withoutDigest;
+	return `${repository}:${version.replace(/^v/, "")}`;
+}
+
+export function upgradeAgent(id: string): Promise<Agent> {
+	return fetcher<Agent>(`/agents/${id}/upgrade`, "POST");
 }
 
 export function createAgent(data: CreateAgentRequest): Promise<AgentWithTokenResponse> {
