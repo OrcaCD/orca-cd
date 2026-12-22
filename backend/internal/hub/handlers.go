@@ -159,6 +159,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			protected.POST("/applications", app(models.ActionCreate), routes.CreateApplicationHandler)
 			protected.POST("/applications/:id/deploy", app(models.ActionDeploy), routes.DeployApplicationHandler)
 			protected.POST("/applications/:id/pull-images", app(models.ActionPullImages), routes.PullApplicationImagesHandler)
+			protected.POST("/applications/:id/services/:action", app(models.ActionDeploy), routes.RunApplicationServiceActionHandler)
 			protected.POST("/applications/:id/deployments/:deploymentId/rollback", app(models.ActionRollback), routes.RollbackApplicationHandler)
 			protected.POST("/applications/:id/resume-auto-sync", app(models.ActionRollback), routes.ResumeApplicationAutoSyncHandler)
 			protected.PUT("/applications/:id/rollback/settings", app(models.ActionUpdate), routes.UpdateRollbackSettingsHandler)
