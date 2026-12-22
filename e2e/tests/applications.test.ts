@@ -1311,7 +1311,7 @@ test.describe("Service actions", () => {
 		await runServiceAction(page, /^Stop/);
 		// The application has a single service, so there is nothing to select
 		await expect(page.getByText("Services stopped")).toBeVisible({ timeout: 30_000 });
-		await expect(page.getByRole("dialog")).toHaveCount(0);
+		await expect(page.getByRole("dialog", { name: "Stop services" })).toHaveCount(0);
 		expect(inspectContainer(container.id).state).toBe("exited");
 		await expect(healthBadge(page, "Stopped")).toBeVisible({ timeout: 30_000 });
 

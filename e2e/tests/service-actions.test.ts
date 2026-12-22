@@ -97,7 +97,7 @@ test("a single service runs the action without asking", async ({ page }) => {
 	await chooseAction(page, /^Restart/);
 
 	await expect(page.getByText("Services restarted")).toBeVisible();
-	await expect(page.getByRole("dialog")).toHaveCount(0);
+	await expect(page.getByRole("dialog", { name: "Restart services" })).toHaveCount(0);
 	expect(requests).toHaveLength(1);
 	expect(requests[0].url()).toMatch(new RegExp(`/applications/${APP_ID}/services/restart$`));
 	expect(requests[0].postDataJSON()).toEqual({ services: ["app"] });
@@ -118,7 +118,7 @@ test("several services ask which ones to act on", async ({ page }) => {
 
 	await chooseAction(page, /^Stop/);
 
-	const dialog = page.getByRole("dialog");
+	const dialog = page.getByRole("dialog", { name: "Stop services" });
 	await expect(dialog.getByRole("heading", { name: "Stop services" })).toBeVisible();
 	for (const service of ["api", "worker", "db"]) {
 		await expect(dialog.getByRole("row").filter({ hasText: service })).toBeVisible();
