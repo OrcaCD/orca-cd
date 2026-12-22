@@ -1294,6 +1294,53 @@ test.describe("Monitoring page", () => {
 	});
 });
 
+test.describe("Service actions", () => {
+	const healthBadge = (page: Page, label: string) => page.getByText(label, { exact: true });
+
+	async function runServiceAction(page: Page, action: RegExp) {
+		await page.getByRole("button", { name: "Services", exact: true }).click();
+		await page.getByRole("menuitem", { name: action }).click();
+	}
+
+	test("stop, start and restart the only service without recreating it", async ({ page }) => {
+		const [container] = appContainers(appId);
+		await waitForApplication(page, appId, (app) => app.healthStatus === "healthy");
+		const eventCount = (await applicationEvents(page, appId)).length;
+		await gotoApp(page, `/applications/${appId}/details`);
+
+		await runServiceAction(page, /^Stop/);
+		// The application has a single service, so there is nothing to select
+		await expect(page.getByText("Services stopped")).toBeVisible({ timeout: 30_000 });
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		expect(inspectContainer(container.id).state).toBe("exited");
+		await expect(healthBadge(page, "Stopped")).toBeVisible({ timeout: 30_000 });
+
+		await runServiceAction(page, /^Start/);
+		await expect(page.getByText("Services started")).toBeVisible({ timeout: 30_000 });
+		expect(inspectContainer(container.id).state).toBe("running");
+		await expect(healthBadge(page, "Healthy")).toBeVisible({ timeout: 30_000 });
+
+		const startedAt = inspectContainer(container.id).startedAt;
+		await runServiceAction(page, /^Restart/);
+		await expect(page.getByText("Services restarted")).toBeVisible({ timeout: 30_000 });
+		expect(inspectContainer(container.id).startedAt).not.toBe(startedAt);
+
+		expect(appContainers(appId).map((item) => item.id)).toEqual([container.id]);
+		// Neither a Git sync nor an image pull ran
+		expect(await applicationEvents(page, appId)).toHaveLength(eventCount);
+		await waitForApplication(page, appId, (app) => app.healthStatus === "healthy");
+	});
+
+	test("rejects a service that is not part of the application", async ({ page }) => {
+		const { status, body } = await api(page, "POST", `/applications/${appId}/services/stop`, {
+			services: ["db"],
+		});
+		expect(status).toBe(422);
+		expect(JSON.stringify(body)).toContain("unknown compose services: db");
+		expect(appContainers(appId)[0].state).toBe("running");
+	});
+});
+
 test.describe("Rollback", () => {
 	const shortSha = (sha: string) => sha.slice(0, 7);
 	let goodSha = "";

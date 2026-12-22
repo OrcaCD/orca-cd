@@ -31,8 +31,9 @@ import {
 } from "lucide-react";
 import { ApplicationStatusBadge } from "@/components/badges/application-status-badge";
 import { RolledBackBanner } from "@/components/applications/rolled-back-banner";
+import { ServiceActionsButton } from "@/components/applications/service-actions-button";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
+import { ButtonGroup, ButtonGroupSeparator } from "@/components/ui/button-group";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -424,77 +425,76 @@ function ApplicationDetailsPage() {
 					</div>
 				</div>
 				{canDeploy || canPullImages || canSyncRepository ? (
-					<ButtonGroup>
-						{canDeploy && (
-							<Tooltip>
-								<TooltipTrigger
-									render={
-										<Button
-											variant="outline"
-											onClick={handleDeploy}
-											disabled={deploymentInProgress}
-										>
-											<span className="mr-2 inline-flex overflow-hidden">
-												<Rocket
-													className={`h-4 w-4 ${deploymentInProgress ? "motion-safe:animate-rocket-launch" : ""}`}
-												/>
-											</span>
-											{deploymentInProgress ? m.deploying() : m.deploy()}
-										</Button>
-									}
-								/>
-								<TooltipContent>{m.deployCurrentVersionDescription()}</TooltipContent>
-							</Tooltip>
-						)}
-						{(canPullImages || canSyncRepository) && (
-							<DropdownMenu>
-								<DropdownMenuTrigger
-									render={
-										<Button
-											variant="outline"
-											size={canDeploy ? "icon" : "default"}
-											aria-label={canDeploy ? m.deployOptions() : undefined}
-											disabled={deploymentInProgress || !data}
-										/>
-									}
-								>
-									{!canDeploy && m.actions()}
-									<ChevronDown className="h-4 w-4" />
-								</DropdownMenuTrigger>
-								<DropdownMenuContent align="end" className="w-72">
-									{canSyncRepository && (
-										<DropdownMenuItem
-											onClick={handleSyncRepository}
-											className="items-start cursor-pointer"
-										>
-											<GitPullRequestArrow className="mt-0.5 h-4 w-4" />
-											<div className="flex flex-col gap-0.5">
-												<span>{m.syncRepository()}</span>
-												<span className="text-xs text-muted-foreground">
-													{m.syncRepositoryDescription()}
+					<div className="flex flex-wrap items-center gap-2">
+						{canDeploy && data && <ServiceActionsButton application={data} />}
+						<ButtonGroup>
+							{canDeploy && (
+								<Tooltip>
+									<TooltipTrigger
+										render={
+											<Button onClick={handleDeploy} disabled={deploymentInProgress}>
+												<span className="mr-2 inline-flex overflow-hidden">
+													<Rocket
+														className={`h-4 w-4 ${deploymentInProgress ? "motion-safe:animate-rocket-launch" : ""}`}
+													/>
 												</span>
-											</div>
-										</DropdownMenuItem>
-									)}
-									{canPullImages && (
-										<DropdownMenuItem
-											onClick={handlePullImages}
-											disabled={rolledBack}
-											className="items-start cursor-pointer"
-										>
-											<ImageDown className="mt-0.5 h-4 w-4" />
-											<div className="flex flex-col gap-0.5">
-												<span>{m.pullImages()}</span>
-												<span className="text-xs text-muted-foreground">
-													{rolledBack ? m.pullImagesRolledBack() : m.pullImagesDescription()}
-												</span>
-											</div>
-										</DropdownMenuItem>
-									)}
-								</DropdownMenuContent>
-							</DropdownMenu>
-						)}
-					</ButtonGroup>
+												{deploymentInProgress ? m.deploying() : m.deploy()}
+											</Button>
+										}
+									/>
+									<TooltipContent>{m.deployCurrentVersionDescription()}</TooltipContent>
+								</Tooltip>
+							)}
+							{canDeploy && (canPullImages || canSyncRepository) && <ButtonGroupSeparator />}
+							{(canPullImages || canSyncRepository) && (
+								<DropdownMenu>
+									<DropdownMenuTrigger
+										render={
+											<Button
+												size={canDeploy ? "icon" : "default"}
+												aria-label={canDeploy ? m.deployOptions() : undefined}
+												disabled={deploymentInProgress || !data}
+											/>
+										}
+									>
+										{!canDeploy && m.actions()}
+										<ChevronDown className="h-4 w-4" />
+									</DropdownMenuTrigger>
+									<DropdownMenuContent align="end" className="w-72">
+										{canSyncRepository && (
+											<DropdownMenuItem
+												onClick={handleSyncRepository}
+												className="items-start cursor-pointer"
+											>
+												<GitPullRequestArrow className="mt-0.5 h-4 w-4" />
+												<div className="flex flex-col gap-0.5">
+													<span>{m.syncRepository()}</span>
+													<span className="text-xs text-muted-foreground">
+														{m.syncRepositoryDescription()}
+													</span>
+												</div>
+											</DropdownMenuItem>
+										)}
+										{canPullImages && (
+											<DropdownMenuItem
+												onClick={handlePullImages}
+												disabled={rolledBack}
+												className="items-start cursor-pointer"
+											>
+												<ImageDown className="mt-0.5 h-4 w-4" />
+												<div className="flex flex-col gap-0.5">
+													<span>{m.pullImages()}</span>
+													<span className="text-xs text-muted-foreground">
+														{rolledBack ? m.pullImagesRolledBack() : m.pullImagesDescription()}
+													</span>
+												</div>
+											</DropdownMenuItem>
+										)}
+									</DropdownMenuContent>
+								</DropdownMenu>
+							)}
+						</ButtonGroup>
+					</div>
 				) : null}
 			</div>
 

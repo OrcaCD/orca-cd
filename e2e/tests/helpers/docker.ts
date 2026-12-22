@@ -145,7 +145,7 @@ export function inspectContainer(id: string) {
 	}
 	const [info] = JSON.parse(stdout) as {
 		Config: { Env: string[]; Image: string; Labels: Record<string, string> };
-		State: { Status: string; Health?: { Status: string } };
+		State: { Status: string; StartedAt: string; Health?: { Status: string } };
 	}[];
 	return {
 		image: info.Config.Image,
@@ -157,6 +157,7 @@ export function inspectContainer(id: string) {
 			}),
 		),
 		state: info.State.Status,
+		startedAt: info.State.StartedAt,
 		health: info.State.Health?.Status,
 	};
 }
