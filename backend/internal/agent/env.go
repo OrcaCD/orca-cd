@@ -64,6 +64,8 @@ func executeEnvUpdate(ctx context.Context, sender outboundSender, deployer deplo
 		return
 	}
 
+	maintenanceGate.RLock()
+	defer maintenanceGate.RUnlock()
 	lock := lockForApplication(req.ApplicationId)
 	if !utils.LockWithTimeout(ctx, lock, envLockWaitTimeout) {
 		result.ErrorMessage = errEnvBusy

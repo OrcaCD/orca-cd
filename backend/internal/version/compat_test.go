@@ -66,3 +66,30 @@ func TestCheckAgentCompatibility(t *testing.T) {
 		})
 	}
 }
+
+func TestIsNewerRelease(t *testing.T) {
+	tests := []struct {
+		name      string
+		current   string
+		candidate string
+		want      bool
+	}{
+		{"newer", "v0.9.0", "v0.10.0", true},
+		{"same", "v0.9.0", "0.9.0", false},
+		{"older", "v0.10.0", "v0.9.0", false},
+		{"release after its pre-release", "v0.10.0-rc.1", "v0.10.0", true},
+		{"pre-release after release", "v0.10.0", "v0.10.0-rc.1", false},
+		{"git describe build is newer than its tag", "v0.9.0-3-gabc123", "v0.9.0", false},
+		{"dev agent", "dev", "v0.9.0", false},
+		{"dev target", "v0.9.0", "dev", false},
+		{"empty", "", "v0.9.0", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsNewerRelease(tt.current, tt.candidate); got != tt.want {
+				t.Errorf("IsNewerRelease(%q, %q) = %v, want %v", tt.current, tt.candidate, got, tt.want)
+			}
+		})
+	}
+}

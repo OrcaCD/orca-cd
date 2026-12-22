@@ -1,11 +1,9 @@
 package agent
 
 import (
-	"os"
 	"slices"
 	"testing"
 
-	"github.com/OrcaCD/orca-cd/internal/agent/selfupdate"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/deployfiles"
 	"github.com/OrcaCD/orca-cd/internal/version"
@@ -65,34 +63,6 @@ func TestSendAgentInfo_AdvertisesCapabilities(t *testing.T) {
 	want := []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck, capabilitySelectiveImageUpdates}
 	if !slices.Equal(info.Capabilities, want) {
 		t.Errorf("capabilities = %v, want %v", info.Capabilities, want)
-	}
-}
-
-func TestSendAgentInfo_ReportsTheInstallation(t *testing.T) {
-	installationReporter.Store(selfupdate.NewReporter(selfupdate.ReporterConfig{
-		ReadFile: func(string) ([]byte, error) { return nil, os.ErrNotExist },
-	}))
-	t.Cleanup(func() { installationReporter.Store(nil) })
-	sender := &stubSender{sent: make(chan *messages.ClientMessage, 1)}
-
-	sendAgentInfo(sender, stubDockerState{ready: true})
-
-	info := receiveAgentInfo(t, sender)
-	if info.Installation == nil || info.Installation.Blocker != messages.AgentUpdateBlocker_AGENT_UPDATE_BLOCKER_NOT_IN_CONTAINER {
-		t.Errorf("installation = %+v", info.Installation)
-	}
-	if slices.Contains(info.Capabilities, "self-update") {
-		t.Errorf("capabilities = %v, the agent can't update itself yet", info.Capabilities)
-	}
-}
-
-func TestSendAgentInfo_WithoutReporterHasNoInstallation(t *testing.T) {
-	sender := &stubSender{sent: make(chan *messages.ClientMessage, 1)}
-
-	sendAgentInfo(sender, stubDockerState{ready: true})
-
-	if info := receiveAgentInfo(t, sender); info.Installation != nil {
-		t.Errorf("installation = %+v", info.Installation)
 	}
 }
 

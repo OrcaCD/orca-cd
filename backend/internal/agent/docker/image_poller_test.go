@@ -818,3 +818,41 @@ func TestImagePoller_StopAll_CancelsInFlightRuns(t *testing.T) {
 		t.Errorf("expected no reports after shutdown cancellation, got %d", len(msgs))
 	}
 }
+
+func TestImagePoller_RunOnce_WaitsForMaintenanceGate(t *testing.T) {
+	origCheck := checkAndPullImages
+	t.Cleanup(func() { checkAndPullImages = origCheck })
+
+	checked := make(chan struct{}, 1)
+	checkAndPullImages = func(_ context.Context, _ *Client, _, _ string, _ bool, _ ReleaseAgePolicy) (bool, []*messages.ImageUpdate, error) {
+		checked <- struct{}{}
+		return false, nil, nil
+	}
+
+	var gate sync.RWMutex
+	p := newTestPoller(t, &stubMessageSender{})
+	p.SetMaintenanceGate(gate.RLocker())
+
+	gate.Lock()
+	done := make(chan struct{})
+	go func() {
+		p.runOnce("app-1", "myapp", "", false, ReleaseAgePolicy{})
+		close(done)
+	}()
+
+	select {
+	case <-checked:
+		t.Fatal("image check ran while the gate was locked")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	gate.Unlock()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("image check did not run after the gate was released")
+	}
+	if len(checked) != 1 {
+		t.Errorf("expected one image check, got %d", len(checked))
+	}
+}

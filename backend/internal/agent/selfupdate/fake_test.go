@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
 	cerrdefs "github.com/containerd/errdefs"
@@ -96,14 +97,16 @@ func newFakeDocker() *fakeDocker {
 	}
 }
 
-func (f *fakeDocker) addContainer(c container.InspectResponse, running bool) {
+func (f *fakeDocker) addContainer(c container.InspectResponse, running bool) *fakeContainer {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if c.State == nil {
 		c.State = &container.State{}
 	}
 	c.State.Running = running
-	f.containers[c.ID] = &fakeContainer{inspect: c, running: running, files: map[string][]byte{}}
+	fc := &fakeContainer{inspect: c, running: running, files: map[string][]byte{}}
+	f.containers[c.ID] = fc
+	return fc
 }
 
 func (f *fakeDocker) newID() string {
@@ -437,11 +440,15 @@ func (f *fakeDocker) names() []string {
 	return names
 }
 
-func (f *fakeDocker) oldAgent() *fakeContainer {
+func (f *fakeDocker) get(name string) *fakeContainer {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	c, _ := f.lookup(testOldID)
+	c, _ := f.lookup(name)
 	return c
+}
+
+func (f *fakeDocker) oldAgent() *fakeContainer {
+	return f.get(testOldID)
 }
 
 // replaceService does what Compose does to a service container it recreates:
@@ -519,3 +526,18 @@ func (c *fakeCompose) Up(_ context.Context, project *types.Project, options api.
 }
 
 var _ Compose = (*fakeCompose)(nil)
+
+func waitUntil(t interface {
+	Helper()
+	Fatalf(string, ...any)
+}, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}

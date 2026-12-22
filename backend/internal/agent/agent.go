@@ -326,8 +326,11 @@ func Run(cfg Config) error {
 
 	var wsConnected atomic.Bool
 
-	installationReporter.Store(newInstallationReporter(cfg, dockerClient))
-	defer installationReporter.Store(nil)
+	poller.SetMaintenanceGate(maintenanceGate.RLocker())
+	updater := newSelfUpdater(cfg, dockerClient, sRef, wsConnected.Load)
+	selfUpdater.Store(updater)
+	defer selfUpdater.Store(nil)
+	updater.Resume(ctx)
 
 	go startHealthServer(ctx, cfg.HealthPort, dockerClient.Ready, wsConnected.Load)
 
