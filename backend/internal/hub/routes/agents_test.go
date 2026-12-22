@@ -29,8 +29,12 @@ const testUpdatedName = "Updated Name"
 func setupTestDBWithAgents(t *testing.T) {
 	t.Helper()
 	setupTestDB(t)
-	if err := db.DB.AutoMigrate(&models.Repository{}, &models.Agent{}, &models.Application{}, &models.AuditLog{}); err != nil {
-		t.Fatalf("failed to migrate Agent/Repository/Application/AuditLog: %v", err)
+	if err := db.DB.AutoMigrate(&models.Repository{}, &models.Agent{}, &models.Application{}, &models.AuditLog{}, &models.AgentUpdate{}); err != nil {
+		t.Fatalf("failed to migrate Agent/Repository/Application/AuditLog/AgentUpdate: %v", err)
+	}
+	// Mirrors the partial unique index of migration 000066.
+	if err := db.DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_updates_running ON agent_updates(agent_id) WHERE state IN ('pending', 'pulling', 'replacing')`).Error; err != nil {
+		t.Fatalf("failed to create the running update index: %v", err)
 	}
 
 	log := zerolog.Nop()
@@ -485,11 +489,11 @@ func TestUpdateAgentHandler_SetsNormalizedAllowedIPs(t *testing.T) {
 }
 
 func TestToAgentResponse_LastIP(t *testing.T) {
-	if got := toAgentResponse(&models.Agent{}, 0).LastIP; got != nil {
+	if got := toAgentResponse(&models.Agent{}, 0, nil).LastIP; got != nil {
 		t.Fatalf("expected nil lastIp for an agent that never connected, got %q", *got)
 	}
 
-	got := toAgentResponse(&models.Agent{LastIP: "203.0.113.5"}, 0).LastIP
+	got := toAgentResponse(&models.Agent{LastIP: "203.0.113.5"}, 0, nil).LastIP
 	if got == nil || *got != "203.0.113.5" {
 		t.Fatalf("expected lastIp 203.0.113.5, got %v", got)
 	}

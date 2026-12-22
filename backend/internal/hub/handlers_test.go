@@ -127,6 +127,17 @@ func TestRegisterRoutes_ContainerEndpointsRequireAuth(t *testing.T) {
 	}
 }
 
+func TestRegisterRoutes_AgentUpgradeRequiresAuth(t *testing.T) {
+	router := gin.New()
+	registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true})
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/agents/agent-1/upgrade", nil))
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 without authentication, got %d", w.Code)
+	}
+}
+
 func TestRegisterRoutes_StreamingRoutesAreExemptFromTimeout(t *testing.T) {
 	router := gin.New()
 	registerTestRoutes(t, router, Config{AppURL: "http://localhost:8080", DisableUI: true})

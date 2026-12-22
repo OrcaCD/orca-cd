@@ -360,6 +360,8 @@ func handleClientMessage(ctx context.Context, client *Client, msg *messages.Clie
 		handleApplicationStatusReport(ctx, client, p.ApplicationStatusReport, log)
 	case *messages.ClientMessage_AgentInfo:
 		handleAgentInfo(ctx, client, p.AgentInfo, log)
+	case *messages.ClientMessage_AgentUpdateStatus:
+		handleAgentUpdateStatus(ctx, client, p.AgentUpdateStatus, log)
 	default:
 		log.Warn().Str("client", client.Id).Msg("Unknown message type received")
 	}
@@ -440,10 +442,17 @@ func handleAgentInfo(parent context.Context, client *Client, info *messages.Agen
 		status = models.AgentStatusError
 	}
 
+	imageRef, blocker := reportedInstallation(info.Installation)
 	if _, err := gorm.G[models.Agent](db.DB).
 		Where("id = ?", client.Id).
-		Select("Version", "DockerVersion", "Status").
-		Updates(ctx, models.Agent{Version: agentVersion, DockerVersion: dockerVersion, Status: status}); err != nil {
+		Select("Version", "DockerVersion", "Status", "ImageRef", "UpdateBlocker").
+		Updates(ctx, models.Agent{
+			Version:       agentVersion,
+			DockerVersion: dockerVersion,
+			Status:        status,
+			ImageRef:      imageRef,
+			UpdateBlocker: blocker,
+		}); err != nil {
 		log.Error().Err(err).Str("agent_id", client.Id).Msg("Failed to store agent info")
 		if !info.DockerUnreachable {
 			if hub := client.effectiveHub(); hub != nil {
@@ -452,6 +461,8 @@ func handleAgentInfo(parent context.Context, client *Client, info *messages.Agen
 		}
 		return
 	}
+
+	completeAgentUpdate(ctx, client.Id, agentVersion, log)
 
 	agentLog := log.With().
 		Str("agent_id", client.Id).

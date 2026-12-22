@@ -69,7 +69,7 @@ func setupHandlerTestEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to open test db: %v", err)
 	}
-	if err := testDB.AutoMigrate(&models.Agent{}); err != nil {
+	if err := testDB.AutoMigrate(&models.Agent{}, &models.AgentUpdate{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 

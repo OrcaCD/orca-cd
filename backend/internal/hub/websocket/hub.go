@@ -213,7 +213,7 @@ func NewHub(log *zerolog.Logger) *Hub {
 		pendingContainerInspects: make(map[string]pendingRequest[*messages.ContainerInspectResult]),
 
 		streams: make(map[string]*streamEntry),
-		presence: newAgentPresenceNotifier(agentOfflineGracePeriod, func(agentId string, event models.NotificationEvent) {
+		presence: newAgentPresenceNotifier(agentOfflineDelay, func(agentId string, event models.NotificationEvent) {
 			notifyAgentPresence(agentId, event, log)
 		}),
 	}

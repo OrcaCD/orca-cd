@@ -196,6 +196,7 @@ func RegisterRoutes(router *gin.Engine, cfg Config) error {
 			session.GET("/agents/:id/logs/stream", agent(models.ActionInspect), containerRateLimit, routes.AgentLogsStreamHandler)
 			protected.PUT("/agents/:id", agent(models.ActionUpdate), routes.UpdateAgentHandler)
 			protected.POST("/agents/:id/rotate-token", agent(models.ActionUpdate), routes.RotateAgentTokenHandler)
+			protected.POST("/agents/:id/upgrade", agent(models.ActionUpgrade), routes.UpgradeAgentHandler)
 			protected.DELETE("/agents/:id", agent(models.ActionDelete), routes.DeleteAgentHandler)
 
 			notification := func(action models.PermissionAction) gin.HandlerFunc {
