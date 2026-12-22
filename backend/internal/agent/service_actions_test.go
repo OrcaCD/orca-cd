@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/serviceactions"
 	"github.com/OrcaCD/orca-cd/internal/shared/wscrypto"
+	"github.com/rs/zerolog"
 )
 
 var _ serviceController = (*agentdocker.Client)(nil)
@@ -70,6 +72,20 @@ func TestExecuteServiceAction_Error(t *testing.T) {
 	result := receiveMessage(t, sender).GetServiceActionResult()
 	if result.Success || result.ErrorMessage != `the application has no service "db"` {
 		t.Errorf("unexpected result: %+v", result)
+	}
+}
+
+func TestExecuteServiceAction_LogsWhenTheResultCannotBeSent(t *testing.T) {
+	origLog := Log
+	t.Cleanup(func() { Log = origLog })
+	var logs bytes.Buffer
+	Log = zerolog.New(&logs)
+	sender := &stubSender{err: errors.New("connection closed")}
+
+	executeServiceAction(t.Context(), sender, &stubServiceController{}, &messages.ServiceActionRequest{RequestId: "req-1", ApplicationId: "app-1"})
+
+	if !strings.Contains(logs.String(), "failed to send service action result") || !strings.Contains(logs.String(), "connection closed") {
+		t.Errorf("expected the send failure to be logged, got %s", logs.String())
 	}
 }
 

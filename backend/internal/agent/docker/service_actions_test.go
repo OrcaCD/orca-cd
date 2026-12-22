@@ -166,3 +166,28 @@ func TestRunServiceAction_DaemonNotReady(t *testing.T) {
 		t.Errorf("compose was called: %+v", *calls)
 	}
 }
+
+func TestRunServiceAction_ComposeNotInitialized(t *testing.T) {
+	c := &Client{}
+	err := c.RunServiceAction(t.Context(), "app-1", messages.ServiceAction_SERVICE_ACTION_START, nil)
+	requireErrorContains(t, err, "docker compose service is not initialized")
+}
+
+func TestRunServiceAction_ListContainersFails(t *testing.T) {
+	c := readyTestClient(t)
+	listErr := errors.New("connection reset")
+	orig := listApplicationContainers
+	t.Cleanup(func() { listApplicationContainers = orig })
+	listApplicationContainers = func(context.Context, client.APIClient, string) ([]container.Summary, error) {
+		return nil, listErr
+	}
+	calls := stubServiceActions(t)
+
+	err := c.RunServiceAction(t.Context(), "app-1", messages.ServiceAction_SERVICE_ACTION_STOP, nil)
+	if !errors.Is(err, listErr) {
+		t.Fatalf("err = %v, want %v", err, listErr)
+	}
+	if len(*calls) != 0 {
+		t.Errorf("compose was called: %+v", *calls)
+	}
+}
