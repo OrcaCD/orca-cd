@@ -310,28 +310,6 @@ export function printDiagnostics(title: string) {
 	console.log(`::group::Diagnostics after "${title}"\n${sections.join("\n")}\n::endgroup::`);
 }
 
-export function printComposeDrift(containerId: string) {
-	const env = { ...process.env, DOCKER_CONFIG: clientConfigDir };
-	const base = ["compose", "-f", composeFile, "--project-directory", projectDir, "--env-file", envFile];
-	const capture = (args: string[]) => {
-		const result = spawnSync("docker", [...base, ...args], { encoding: "utf8", env });
-		return `$ docker compose ${args.join(" ")}\n${result.stdout}${result.stderr}`.trim();
-	};
-	const hash = docker([
-		"inspect",
-		"-f",
-		'{{index .Config.Labels "com.docker.compose.config-hash"}}',
-		containerId,
-	]).stdout;
-	const report = [
-		`container hash: ${hash}`,
-		capture(["version"]),
-		capture(["config", "--hash", "agent"]),
-		capture(["--verbose", "up", "-d", "--dry-run", "agent"]),
-	];
-	console.log(`::group::Compose drift\n${report.join("\n")}\n::endgroup::`);
-}
-
 export function updaterExists() {
 	return docker(["inspect", UPDATER_CONTAINER]).ok;
 }
