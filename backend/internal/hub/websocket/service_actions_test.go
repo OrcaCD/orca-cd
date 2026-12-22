@@ -8,6 +8,7 @@ import (
 	"time"
 
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
+	"github.com/OrcaCD/orca-cd/internal/shared/wscrypto"
 )
 
 func TestRunServiceAction_RoundTrip(t *testing.T) {
@@ -90,5 +91,52 @@ func TestRunServiceAction_AgentOffline(t *testing.T) {
 
 	if _, err := h.RunServiceAction(context.Background(), "missing", "app-1", messages.ServiceAction_SERVICE_ACTION_START, nil); !errors.Is(err, ErrAgentOffline) {
 		t.Fatalf("error = %v, want ErrAgentOffline", err)
+	}
+}
+
+func TestHandleClientMessage_ResolvesServiceAction(t *testing.T) {
+	log := testLogger()
+	h := NewHub(&log)
+	previous := DefaultHub
+	DefaultHub = h
+	t.Cleanup(func() { DefaultHub = previous })
+	client := registerEnvTestClient(t, h)
+	session, err := wscrypto.NewSession(make([]byte, 32), wscrypto.RoleHub)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	client.session = session
+
+	done := make(chan *messages.ServiceActionResult, 1)
+	go func() {
+		result, err := h.RunServiceAction(t.Context(), "agent-1", "app-1", messages.ServiceAction_SERVICE_ACTION_STOP, nil)
+		if err != nil {
+			t.Errorf("RunServiceAction: %v", err)
+		}
+		done <- result
+	}()
+	req := receiveServerMessage(t, client).GetServiceActionRequest()
+
+	agentSession := newAgentTestSession(t)
+	// The unknown request must be dropped without affecting the waiting one.
+	for _, requestID := range []string{"unknown", req.RequestId} {
+		env, err := agentSession.Encrypt(&messages.ClientMessage{Payload: &messages.ClientMessage_ServiceActionResult{
+			ServiceActionResult: &messages.ServiceActionResult{RequestId: requestID, ApplicationId: "app-1", Success: true},
+		}})
+		if err != nil {
+			t.Fatalf("Encrypt: %v", err)
+		}
+		handleClientMessage(t.Context(), client, &messages.ClientMessage{
+			Payload: &messages.ClientMessage_EncryptedPayload{EncryptedPayload: env},
+		}, &log)
+	}
+
+	select {
+	case result := <-done:
+		if result == nil || result.RequestId != req.RequestId || !result.Success {
+			t.Fatalf("unexpected result: %+v", result)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("RunServiceAction did not return")
 	}
 }

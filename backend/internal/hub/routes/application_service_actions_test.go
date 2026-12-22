@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/websocket"
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/serviceactions"
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog"
 	"gorm.io/gorm"
@@ -193,5 +195,62 @@ func TestRunApplicationServiceActionHandler_AgentFailure(t *testing.T) {
 	}
 	if got := countServiceActionAuditLogs(t, "started-services", app.Id); got != 0 {
 		t.Fatalf("expected no audit entry, got %d", got)
+	}
+}
+
+func TestRunApplicationServiceActionHandler_ApplicationNotFound(t *testing.T) {
+	app := setupContainerTest(t)
+	withServiceActionAgent(t, app.AgentId, serviceActionCapabilities, &messages.ServiceActionResult{Success: true})
+
+	w := serviceActionRequestTo(t, "missing", "start", nil)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRunApplicationServiceActionHandler_HubNotInitialized(t *testing.T) {
+	app := setupContainerTest(t)
+	websocket.DefaultHub = nil
+
+	w := serviceActionRequestTo(t, app.Id, "start", nil)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRunApplicationServiceActionHandler_InvalidComposeFile(t *testing.T) {
+	app := setupContainerTest(t)
+	app.ComposeFile = "services: ["
+	if err := db.DB.Select("compose_file").Updates(&app).Error; err != nil {
+		t.Fatalf("update compose file: %v", err)
+	}
+	agent := withServiceActionAgent(t, app.AgentId, serviceActionCapabilities, &messages.ServiceActionResult{Success: true})
+
+	w := serviceActionRequestTo(t, app.Id, "stop", map[string]any{"services": []string{"app"}})
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "compose file of the application is invalid") {
+		t.Fatalf("expected 422 for the invalid compose file, got %d: %s", w.Code, w.Body.String())
+	}
+	if reqs := agent.requests(); len(reqs) != 0 {
+		t.Fatalf("expected no agent request, got %+v", reqs)
+	}
+}
+
+func TestServiceActionTransportError(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"agent disconnected", websocket.ErrAgentOffline, http.StatusServiceUnavailable},
+		{"agent did not respond", context.DeadlineExceeded, http.StatusGatewayTimeout},
+		{"other error", errors.New("send failed"), http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var statusErr huma.StatusError
+			if err := serviceActionTransportError(models.Application{}, tt.err); !errors.As(err, &statusErr) || statusErr.GetStatus() != tt.want {
+				t.Fatalf("error = %v, want status %d", err, tt.want)
+			}
+		})
 	}
 }
