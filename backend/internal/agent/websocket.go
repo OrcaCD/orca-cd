@@ -20,6 +20,7 @@ import (
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/composewarnings"
 	"github.com/OrcaCD/orca-cd/internal/shared/deployfiles"
+	"github.com/OrcaCD/orca-cd/internal/shared/serviceactions"
 	"github.com/OrcaCD/orca-cd/internal/shared/wscrypto"
 	"github.com/OrcaCD/orca-cd/internal/shared/wsreject"
 	"github.com/OrcaCD/orca-cd/internal/version"
@@ -50,6 +51,10 @@ type envManager interface {
 type containerManager interface {
 	ListContainers(ctx context.Context, appID string) ([]*messages.ContainerInfo, error)
 	InspectContainer(ctx context.Context, appID, containerID string) (string, error)
+}
+
+type serviceController interface {
+	RunServiceAction(ctx context.Context, appID string, action messages.ServiceAction, services []string) error
 }
 
 type pollerHandler interface {
@@ -300,6 +305,8 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 		streams.KeepAlive(p.StreamKeepAlive.RequestId)
 	case *messages.ServerMessage_AgentUpdateRequest:
 		handleAgentUpdateRequest(ctx, p.AgentUpdateRequest)
+	case *messages.ServerMessage_ServiceActionRequest:
+		go executeServiceAction(ctx, sender, deployer, p.ServiceActionRequest)
 	default:
 		Log.Warn().Str("type", fmt.Sprintf("%T", msg.Payload)).Msg("unknown message type received")
 	}
@@ -311,7 +318,7 @@ func handleServerMessage(ctx context.Context, msg *messages.ServerMessage, sessi
 func sendAgentInfo(sender outboundSender, dockerState dockerStateProvider) {
 	info := &messages.AgentInfo{
 		Version:      version.Version,
-		Capabilities: []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck, capabilitySelectiveImageUpdates},
+		Capabilities: []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck, capabilitySelectiveImageUpdates, serviceactions.Capability},
 	}
 	if updater := selfUpdater.Load(); updater != nil {
 		info.Capabilities = append(info.Capabilities, selfupdate.CapabilitySelfUpdate)

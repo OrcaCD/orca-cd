@@ -43,6 +43,7 @@ type ClientMessage struct {
 	//	*ClientMessage_StreamEnd
 	//	*ClientMessage_StreamStarted
 	//	*ClientMessage_AgentUpdateStatus
+	//	*ClientMessage_ServiceActionResult
 	Payload       isClientMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -247,6 +248,15 @@ func (x *ClientMessage) GetAgentUpdateStatus() *AgentUpdateStatus {
 	return nil
 }
 
+func (x *ClientMessage) GetServiceActionResult() *ServiceActionResult {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientMessage_ServiceActionResult); ok {
+			return x.ServiceActionResult
+		}
+	}
+	return nil
+}
+
 type isClientMessage_Payload interface {
 	isClientMessage_Payload()
 }
@@ -323,6 +333,10 @@ type ClientMessage_AgentUpdateStatus struct {
 	AgentUpdateStatus *AgentUpdateStatus `protobuf:"bytes,18,opt,name=agent_update_status,json=agentUpdateStatus,proto3,oneof"`
 }
 
+type ClientMessage_ServiceActionResult struct {
+	ServiceActionResult *ServiceActionResult `protobuf:"bytes,19,opt,name=service_action_result,json=serviceActionResult,proto3,oneof"`
+}
+
 func (*ClientMessage_Pong) isClientMessage_Payload() {}
 
 func (*ClientMessage_KeyExchangeResponse) isClientMessage_Payload() {}
@@ -359,6 +373,8 @@ func (*ClientMessage_StreamStarted) isClientMessage_Payload() {}
 
 func (*ClientMessage_AgentUpdateStatus) isClientMessage_Payload() {}
 
+func (*ClientMessage_ServiceActionResult) isClientMessage_Payload() {}
+
 type ServerMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Payload:
@@ -381,6 +397,7 @@ type ServerMessage struct {
 	//	*ServerMessage_AgentLogsRequest
 	//	*ServerMessage_ImageCheckRequest
 	//	*ServerMessage_AgentUpdateRequest
+	//	*ServerMessage_ServiceActionRequest
 	Payload       isServerMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -585,6 +602,15 @@ func (x *ServerMessage) GetAgentUpdateRequest() *AgentUpdateRequest {
 	return nil
 }
 
+func (x *ServerMessage) GetServiceActionRequest() *ServiceActionRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerMessage_ServiceActionRequest); ok {
+			return x.ServiceActionRequest
+		}
+	}
+	return nil
+}
+
 type isServerMessage_Payload interface {
 	isServerMessage_Payload()
 }
@@ -661,6 +687,10 @@ type ServerMessage_AgentUpdateRequest struct {
 	AgentUpdateRequest *AgentUpdateRequest `protobuf:"bytes,18,opt,name=agent_update_request,json=agentUpdateRequest,proto3,oneof"`
 }
 
+type ServerMessage_ServiceActionRequest struct {
+	ServiceActionRequest *ServiceActionRequest `protobuf:"bytes,19,opt,name=service_action_request,json=serviceActionRequest,proto3,oneof"`
+}
+
 func (*ServerMessage_Ping) isServerMessage_Payload() {}
 
 func (*ServerMessage_KeyExchangeInit) isServerMessage_Payload() {}
@@ -697,12 +727,13 @@ func (*ServerMessage_ImageCheckRequest) isServerMessage_Payload() {}
 
 func (*ServerMessage_AgentUpdateRequest) isServerMessage_Payload() {}
 
+func (*ServerMessage_ServiceActionRequest) isServerMessage_Payload() {}
+
 var File_orcacd_messages_proto protoreflect.FileDescriptor
 
 const file_orcacd_messages_proto_rawDesc = "" +
 	"\n" +
-	"\x15orcacd_messages.proto\x12\bmessages\x1a\x12orcacd_agent.proto\x1a\x17orcacd_connection.proto\x1a\x17orcacd_containers.proto\x1a\x17orcacd_deployment.proto\x1a\x18orcacd_environment.proto\x1a\x13orcacd_health.proto\x1a\x13orcacd_images.proto\x1a\x14orcacd_streams.proto\"\xcb\n" +
-	"\n" +
+	"\x15orcacd_messages.proto\x12\bmessages\x1a\x12orcacd_agent.proto\x1a\x17orcacd_connection.proto\x1a\x17orcacd_containers.proto\x1a\x17orcacd_deployment.proto\x1a\x18orcacd_environment.proto\x1a\x13orcacd_health.proto\x1a\x13orcacd_images.proto\x1a\x14orcacd_streams.proto\"\xa0\v\n" +
 	"\rClientMessage\x12,\n" +
 	"\x04pong\x18\x01 \x01(\v2\x16.messages.PongResponseH\x00R\x04pong\x12S\n" +
 	"\x15key_exchange_response\x18\x02 \x01(\v2\x1d.messages.KeyExchangeResponseH\x00R\x13keyExchangeResponse\x12I\n" +
@@ -724,9 +755,9 @@ const file_orcacd_messages_proto_rawDesc = "" +
 	"\n" +
 	"stream_end\x18\x10 \x01(\v2\x13.messages.StreamEndH\x00R\tstreamEnd\x12@\n" +
 	"\x0estream_started\x18\x11 \x01(\v2\x17.messages.StreamStartedH\x00R\rstreamStarted\x12M\n" +
-	"\x13agent_update_status\x18\x12 \x01(\v2\x1b.messages.AgentUpdateStatusH\x00R\x11agentUpdateStatusB\t\n" +
-	"\apayload\"\xe3\n" +
-	"\n" +
+	"\x13agent_update_status\x18\x12 \x01(\v2\x1b.messages.AgentUpdateStatusH\x00R\x11agentUpdateStatus\x12S\n" +
+	"\x15service_action_result\x18\x13 \x01(\v2\x1d.messages.ServiceActionResultH\x00R\x13serviceActionResultB\t\n" +
+	"\apayload\"\xbb\v\n" +
 	"\rServerMessage\x12+\n" +
 	"\x04ping\x18\x01 \x01(\v2\x15.messages.PingRequestH\x00R\x04ping\x12G\n" +
 	"\x11key_exchange_init\x18\x02 \x01(\v2\x19.messages.KeyExchangeInitH\x00R\x0fkeyExchangeInit\x12I\n" +
@@ -746,7 +777,8 @@ const file_orcacd_messages_proto_rawDesc = "" +
 	"\x11stream_keep_alive\x18\x0f \x01(\v2\x19.messages.StreamKeepAliveH\x00R\x0fstreamKeepAlive\x12J\n" +
 	"\x12agent_logs_request\x18\x10 \x01(\v2\x1a.messages.AgentLogsRequestH\x00R\x10agentLogsRequest\x12M\n" +
 	"\x13image_check_request\x18\x11 \x01(\v2\x1b.messages.ImageCheckRequestH\x00R\x11imageCheckRequest\x12P\n" +
-	"\x14agent_update_request\x18\x12 \x01(\v2\x1c.messages.AgentUpdateRequestH\x00R\x12agentUpdateRequestB\t\n" +
+	"\x14agent_update_request\x18\x12 \x01(\v2\x1c.messages.AgentUpdateRequestH\x00R\x12agentUpdateRequest\x12V\n" +
+	"\x16service_action_request\x18\x13 \x01(\v2\x1e.messages.ServiceActionRequestH\x00R\x14serviceActionRequestB\t\n" +
 	"\apayloadB\fZ\n" +
 	"./messagesb\x06proto3"
 
@@ -784,23 +816,25 @@ var file_orcacd_messages_proto_goTypes = []any{
 	(*StreamEnd)(nil),               // 17: messages.StreamEnd
 	(*StreamStarted)(nil),           // 18: messages.StreamStarted
 	(*AgentUpdateStatus)(nil),       // 19: messages.AgentUpdateStatus
-	(*PingRequest)(nil),             // 20: messages.PingRequest
-	(*KeyExchangeInit)(nil),         // 21: messages.KeyExchangeInit
-	(*DeployRequest)(nil),           // 22: messages.DeployRequest
-	(*AgentSettings)(nil),           // 23: messages.AgentSettings
-	(*PullImagesRequest)(nil),       // 24: messages.PullImagesRequest
-	(*DeleteRequest)(nil),           // 25: messages.DeleteRequest
-	(*EnvListRequest)(nil),          // 26: messages.EnvListRequest
-	(*EnvUpdateRequest)(nil),        // 27: messages.EnvUpdateRequest
-	(*ContainerListRequest)(nil),    // 28: messages.ContainerListRequest
-	(*ContainerInspectRequest)(nil), // 29: messages.ContainerInspectRequest
-	(*ContainerLogsRequest)(nil),    // 30: messages.ContainerLogsRequest
-	(*ContainerStatsRequest)(nil),   // 31: messages.ContainerStatsRequest
-	(*StreamCancel)(nil),            // 32: messages.StreamCancel
-	(*StreamKeepAlive)(nil),         // 33: messages.StreamKeepAlive
-	(*AgentLogsRequest)(nil),        // 34: messages.AgentLogsRequest
-	(*ImageCheckRequest)(nil),       // 35: messages.ImageCheckRequest
-	(*AgentUpdateRequest)(nil),      // 36: messages.AgentUpdateRequest
+	(*ServiceActionResult)(nil),     // 20: messages.ServiceActionResult
+	(*PingRequest)(nil),             // 21: messages.PingRequest
+	(*KeyExchangeInit)(nil),         // 22: messages.KeyExchangeInit
+	(*DeployRequest)(nil),           // 23: messages.DeployRequest
+	(*AgentSettings)(nil),           // 24: messages.AgentSettings
+	(*PullImagesRequest)(nil),       // 25: messages.PullImagesRequest
+	(*DeleteRequest)(nil),           // 26: messages.DeleteRequest
+	(*EnvListRequest)(nil),          // 27: messages.EnvListRequest
+	(*EnvUpdateRequest)(nil),        // 28: messages.EnvUpdateRequest
+	(*ContainerListRequest)(nil),    // 29: messages.ContainerListRequest
+	(*ContainerInspectRequest)(nil), // 30: messages.ContainerInspectRequest
+	(*ContainerLogsRequest)(nil),    // 31: messages.ContainerLogsRequest
+	(*ContainerStatsRequest)(nil),   // 32: messages.ContainerStatsRequest
+	(*StreamCancel)(nil),            // 33: messages.StreamCancel
+	(*StreamKeepAlive)(nil),         // 34: messages.StreamKeepAlive
+	(*AgentLogsRequest)(nil),        // 35: messages.AgentLogsRequest
+	(*ImageCheckRequest)(nil),       // 36: messages.ImageCheckRequest
+	(*AgentUpdateRequest)(nil),      // 37: messages.AgentUpdateRequest
+	(*ServiceActionRequest)(nil),    // 38: messages.ServiceActionRequest
 }
 var file_orcacd_messages_proto_depIdxs = []int32{
 	2,  // 0: messages.ClientMessage.pong:type_name -> messages.PongResponse
@@ -821,29 +855,31 @@ var file_orcacd_messages_proto_depIdxs = []int32{
 	17, // 15: messages.ClientMessage.stream_end:type_name -> messages.StreamEnd
 	18, // 16: messages.ClientMessage.stream_started:type_name -> messages.StreamStarted
 	19, // 17: messages.ClientMessage.agent_update_status:type_name -> messages.AgentUpdateStatus
-	20, // 18: messages.ServerMessage.ping:type_name -> messages.PingRequest
-	21, // 19: messages.ServerMessage.key_exchange_init:type_name -> messages.KeyExchangeInit
-	4,  // 20: messages.ServerMessage.encrypted_payload:type_name -> messages.EncryptedPayload
-	22, // 21: messages.ServerMessage.deploy_request:type_name -> messages.DeployRequest
-	23, // 22: messages.ServerMessage.agent_settings:type_name -> messages.AgentSettings
-	24, // 23: messages.ServerMessage.pull_images_request:type_name -> messages.PullImagesRequest
-	25, // 24: messages.ServerMessage.delete_request:type_name -> messages.DeleteRequest
-	26, // 25: messages.ServerMessage.env_list_request:type_name -> messages.EnvListRequest
-	27, // 26: messages.ServerMessage.env_update_request:type_name -> messages.EnvUpdateRequest
-	28, // 27: messages.ServerMessage.container_list_request:type_name -> messages.ContainerListRequest
-	29, // 28: messages.ServerMessage.container_inspect_request:type_name -> messages.ContainerInspectRequest
-	30, // 29: messages.ServerMessage.container_logs_request:type_name -> messages.ContainerLogsRequest
-	31, // 30: messages.ServerMessage.container_stats_request:type_name -> messages.ContainerStatsRequest
-	32, // 31: messages.ServerMessage.stream_cancel:type_name -> messages.StreamCancel
-	33, // 32: messages.ServerMessage.stream_keep_alive:type_name -> messages.StreamKeepAlive
-	34, // 33: messages.ServerMessage.agent_logs_request:type_name -> messages.AgentLogsRequest
-	35, // 34: messages.ServerMessage.image_check_request:type_name -> messages.ImageCheckRequest
-	36, // 35: messages.ServerMessage.agent_update_request:type_name -> messages.AgentUpdateRequest
-	36, // [36:36] is the sub-list for method output_type
-	36, // [36:36] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	20, // 18: messages.ClientMessage.service_action_result:type_name -> messages.ServiceActionResult
+	21, // 19: messages.ServerMessage.ping:type_name -> messages.PingRequest
+	22, // 20: messages.ServerMessage.key_exchange_init:type_name -> messages.KeyExchangeInit
+	4,  // 21: messages.ServerMessage.encrypted_payload:type_name -> messages.EncryptedPayload
+	23, // 22: messages.ServerMessage.deploy_request:type_name -> messages.DeployRequest
+	24, // 23: messages.ServerMessage.agent_settings:type_name -> messages.AgentSettings
+	25, // 24: messages.ServerMessage.pull_images_request:type_name -> messages.PullImagesRequest
+	26, // 25: messages.ServerMessage.delete_request:type_name -> messages.DeleteRequest
+	27, // 26: messages.ServerMessage.env_list_request:type_name -> messages.EnvListRequest
+	28, // 27: messages.ServerMessage.env_update_request:type_name -> messages.EnvUpdateRequest
+	29, // 28: messages.ServerMessage.container_list_request:type_name -> messages.ContainerListRequest
+	30, // 29: messages.ServerMessage.container_inspect_request:type_name -> messages.ContainerInspectRequest
+	31, // 30: messages.ServerMessage.container_logs_request:type_name -> messages.ContainerLogsRequest
+	32, // 31: messages.ServerMessage.container_stats_request:type_name -> messages.ContainerStatsRequest
+	33, // 32: messages.ServerMessage.stream_cancel:type_name -> messages.StreamCancel
+	34, // 33: messages.ServerMessage.stream_keep_alive:type_name -> messages.StreamKeepAlive
+	35, // 34: messages.ServerMessage.agent_logs_request:type_name -> messages.AgentLogsRequest
+	36, // 35: messages.ServerMessage.image_check_request:type_name -> messages.ImageCheckRequest
+	37, // 36: messages.ServerMessage.agent_update_request:type_name -> messages.AgentUpdateRequest
+	38, // 37: messages.ServerMessage.service_action_request:type_name -> messages.ServiceActionRequest
+	38, // [38:38] is the sub-list for method output_type
+	38, // [38:38] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_orcacd_messages_proto_init() }
@@ -878,6 +914,7 @@ func file_orcacd_messages_proto_init() {
 		(*ClientMessage_StreamEnd)(nil),
 		(*ClientMessage_StreamStarted)(nil),
 		(*ClientMessage_AgentUpdateStatus)(nil),
+		(*ClientMessage_ServiceActionResult)(nil),
 	}
 	file_orcacd_messages_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerMessage_Ping)(nil),
@@ -898,6 +935,7 @@ func file_orcacd_messages_proto_init() {
 		(*ServerMessage_AgentLogsRequest)(nil),
 		(*ServerMessage_ImageCheckRequest)(nil),
 		(*ServerMessage_AgentUpdateRequest)(nil),
+		(*ServerMessage_ServiceActionRequest)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

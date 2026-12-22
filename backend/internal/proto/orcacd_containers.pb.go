@@ -21,6 +21,58 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ServiceAction int32
+
+const (
+	ServiceAction_SERVICE_ACTION_UNSPECIFIED ServiceAction = 0
+	ServiceAction_SERVICE_ACTION_START       ServiceAction = 1
+	ServiceAction_SERVICE_ACTION_RESTART     ServiceAction = 2
+	ServiceAction_SERVICE_ACTION_STOP        ServiceAction = 3
+)
+
+// Enum value maps for ServiceAction.
+var (
+	ServiceAction_name = map[int32]string{
+		0: "SERVICE_ACTION_UNSPECIFIED",
+		1: "SERVICE_ACTION_START",
+		2: "SERVICE_ACTION_RESTART",
+		3: "SERVICE_ACTION_STOP",
+	}
+	ServiceAction_value = map[string]int32{
+		"SERVICE_ACTION_UNSPECIFIED": 0,
+		"SERVICE_ACTION_START":       1,
+		"SERVICE_ACTION_RESTART":     2,
+		"SERVICE_ACTION_STOP":        3,
+	}
+)
+
+func (x ServiceAction) Enum() *ServiceAction {
+	p := new(ServiceAction)
+	*p = x
+	return p
+}
+
+func (x ServiceAction) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ServiceAction) Descriptor() protoreflect.EnumDescriptor {
+	return file_orcacd_containers_proto_enumTypes[0].Descriptor()
+}
+
+func (ServiceAction) Type() protoreflect.EnumType {
+	return &file_orcacd_containers_proto_enumTypes[0]
+}
+
+func (x ServiceAction) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ServiceAction.Descriptor instead.
+func (ServiceAction) EnumDescriptor() ([]byte, []int) {
+	return file_orcacd_containers_proto_rawDescGZIP(), []int{0}
+}
+
 type ContainerListRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -715,6 +767,145 @@ func (x *ContainerInspectResult) GetInspectJson() string {
 	return ""
 }
 
+// Starts, restarts or stops the existing containers of an application without
+// recreating them.
+type ServiceActionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ApplicationId string                 `protobuf:"bytes,2,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	Action        ServiceAction          `protobuf:"varint,3,opt,name=action,proto3,enum=messages.ServiceAction" json:"action,omitempty"`
+	// Compose service names. Empty targets every service of the application.
+	Services      []string `protobuf:"bytes,4,rep,name=services,proto3" json:"services,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServiceActionRequest) Reset() {
+	*x = ServiceActionRequest{}
+	mi := &file_orcacd_containers_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServiceActionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceActionRequest) ProtoMessage() {}
+
+func (x *ServiceActionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_orcacd_containers_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceActionRequest.ProtoReflect.Descriptor instead.
+func (*ServiceActionRequest) Descriptor() ([]byte, []int) {
+	return file_orcacd_containers_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ServiceActionRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *ServiceActionRequest) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+func (x *ServiceActionRequest) GetAction() ServiceAction {
+	if x != nil {
+		return x.Action
+	}
+	return ServiceAction_SERVICE_ACTION_UNSPECIFIED
+}
+
+func (x *ServiceActionRequest) GetServices() []string {
+	if x != nil {
+		return x.Services
+	}
+	return nil
+}
+
+type ServiceActionResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ApplicationId string                 `protobuf:"bytes,2,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	Success       bool                   `protobuf:"varint,3,opt,name=success,proto3" json:"success,omitempty"`
+	ErrorMessage  string                 `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServiceActionResult) Reset() {
+	*x = ServiceActionResult{}
+	mi := &file_orcacd_containers_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServiceActionResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceActionResult) ProtoMessage() {}
+
+func (x *ServiceActionResult) ProtoReflect() protoreflect.Message {
+	mi := &file_orcacd_containers_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceActionResult.ProtoReflect.Descriptor instead.
+func (*ServiceActionResult) Descriptor() ([]byte, []int) {
+	return file_orcacd_containers_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ServiceActionResult) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *ServiceActionResult) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+func (x *ServiceActionResult) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *ServiceActionResult) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
 var File_orcacd_containers_proto protoreflect.FileDescriptor
 
 const file_orcacd_containers_proto_rawDesc = "" +
@@ -789,7 +980,24 @@ const file_orcacd_containers_proto_rawDesc = "" +
 	"\x0eapplication_id\x18\x02 \x01(\tR\rapplicationId\x12\x18\n" +
 	"\asuccess\x18\x03 \x01(\bR\asuccess\x12#\n" +
 	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage\x12!\n" +
-	"\finspect_json\x18\x05 \x01(\tR\vinspectJsonB\fZ\n" +
+	"\finspect_json\x18\x05 \x01(\tR\vinspectJson\"\xa9\x01\n" +
+	"\x14ServiceActionRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12%\n" +
+	"\x0eapplication_id\x18\x02 \x01(\tR\rapplicationId\x12/\n" +
+	"\x06action\x18\x03 \x01(\x0e2\x17.messages.ServiceActionR\x06action\x12\x1a\n" +
+	"\bservices\x18\x04 \x03(\tR\bservices\"\x9a\x01\n" +
+	"\x13ServiceActionResult\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12%\n" +
+	"\x0eapplication_id\x18\x02 \x01(\tR\rapplicationId\x12\x18\n" +
+	"\asuccess\x18\x03 \x01(\bR\asuccess\x12#\n" +
+	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage*~\n" +
+	"\rServiceAction\x12\x1e\n" +
+	"\x1aSERVICE_ACTION_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14SERVICE_ACTION_START\x10\x01\x12\x1a\n" +
+	"\x16SERVICE_ACTION_RESTART\x10\x02\x12\x17\n" +
+	"\x13SERVICE_ACTION_STOP\x10\x03B\fZ\n" +
 	"./messagesb\x06proto3"
 
 var (
@@ -804,29 +1012,34 @@ func file_orcacd_containers_proto_rawDescGZIP() []byte {
 	return file_orcacd_containers_proto_rawDescData
 }
 
-var file_orcacd_containers_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_orcacd_containers_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_orcacd_containers_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_orcacd_containers_proto_goTypes = []any{
-	(*ContainerListRequest)(nil),    // 0: messages.ContainerListRequest
-	(*PortBinding)(nil),             // 1: messages.PortBinding
-	(*NetworkInfo)(nil),             // 2: messages.NetworkInfo
-	(*MountInfo)(nil),               // 3: messages.MountInfo
-	(*ContainerInfo)(nil),           // 4: messages.ContainerInfo
-	(*ContainerListResult)(nil),     // 5: messages.ContainerListResult
-	(*ContainerInspectRequest)(nil), // 6: messages.ContainerInspectRequest
-	(*ContainerInspectResult)(nil),  // 7: messages.ContainerInspectResult
-	(HealthStatus)(0),               // 8: messages.HealthStatus
+	(ServiceAction)(0),              // 0: messages.ServiceAction
+	(*ContainerListRequest)(nil),    // 1: messages.ContainerListRequest
+	(*PortBinding)(nil),             // 2: messages.PortBinding
+	(*NetworkInfo)(nil),             // 3: messages.NetworkInfo
+	(*MountInfo)(nil),               // 4: messages.MountInfo
+	(*ContainerInfo)(nil),           // 5: messages.ContainerInfo
+	(*ContainerListResult)(nil),     // 6: messages.ContainerListResult
+	(*ContainerInspectRequest)(nil), // 7: messages.ContainerInspectRequest
+	(*ContainerInspectResult)(nil),  // 8: messages.ContainerInspectResult
+	(*ServiceActionRequest)(nil),    // 9: messages.ServiceActionRequest
+	(*ServiceActionResult)(nil),     // 10: messages.ServiceActionResult
+	(HealthStatus)(0),               // 11: messages.HealthStatus
 }
 var file_orcacd_containers_proto_depIdxs = []int32{
-	8, // 0: messages.ContainerInfo.health:type_name -> messages.HealthStatus
-	1, // 1: messages.ContainerInfo.ports:type_name -> messages.PortBinding
-	2, // 2: messages.ContainerInfo.networks:type_name -> messages.NetworkInfo
-	3, // 3: messages.ContainerInfo.mounts:type_name -> messages.MountInfo
-	4, // 4: messages.ContainerListResult.containers:type_name -> messages.ContainerInfo
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	11, // 0: messages.ContainerInfo.health:type_name -> messages.HealthStatus
+	2,  // 1: messages.ContainerInfo.ports:type_name -> messages.PortBinding
+	3,  // 2: messages.ContainerInfo.networks:type_name -> messages.NetworkInfo
+	4,  // 3: messages.ContainerInfo.mounts:type_name -> messages.MountInfo
+	5,  // 4: messages.ContainerListResult.containers:type_name -> messages.ContainerInfo
+	0,  // 5: messages.ServiceActionRequest.action:type_name -> messages.ServiceAction
+	6,  // [6:6] is the sub-list for method output_type
+	6,  // [6:6] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_orcacd_containers_proto_init() }
@@ -840,13 +1053,14 @@ func file_orcacd_containers_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orcacd_containers_proto_rawDesc), len(file_orcacd_containers_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   8,
+			NumEnums:      1,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_orcacd_containers_proto_goTypes,
 		DependencyIndexes: file_orcacd_containers_proto_depIdxs,
+		EnumInfos:         file_orcacd_containers_proto_enumTypes,
 		MessageInfos:      file_orcacd_containers_proto_msgTypes,
 	}.Build()
 	File_orcacd_containers_proto = out.File

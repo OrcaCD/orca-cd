@@ -85,3 +85,27 @@ message ContainerInspectResult {
   // Sanitized by the agent: no environment variables, secrets redacted.
   string inspect_json = 5;
 }
+
+enum ServiceAction {
+  SERVICE_ACTION_UNSPECIFIED = 0;
+  SERVICE_ACTION_START = 1;
+  SERVICE_ACTION_RESTART = 2;
+  SERVICE_ACTION_STOP = 3;
+}
+
+// Starts, restarts or stops the existing containers of an application without
+// recreating them.
+message ServiceActionRequest {
+  string request_id = 1;
+  string application_id = 2;
+  ServiceAction action = 3;
+  // Compose service names. Empty targets every service of the application.
+  repeated string services = 4;
+}
+
+message ServiceActionResult {
+  string request_id = 1;
+  string application_id = 2;
+  bool success = 3;
+  string error_message = 4;
+}
