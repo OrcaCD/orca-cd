@@ -33,6 +33,40 @@ services:
       - APP_SECRET=supersecretkey_minimum_32_characters
       - DEMO=true
 
+  hub-update:
+    image: orca-hub-e2e-update
+    profiles:
+      - update
+    build:
+      context: ..
+      dockerfile: hub.Dockerfile
+      args:
+        VERSION: 0.9.0
+
+  agent-update-old:
+    image: orca-agent-e2e-update:0.8.0
+    profiles:
+      - update
+    build:
+      context: ..
+      dockerfile: agent.Dockerfile
+      args:
+        VERSION: 0.8.0
+      labels:
+        org.opencontainers.image.version: 0.8.0
+
+  agent-update-new:
+    image: orca-agent-e2e-update:0.9.0
+    profiles:
+      - update
+    build:
+      context: ..
+      dockerfile: agent.Dockerfile
+      args:
+        VERSION: 0.9.0
+      labels:
+        org.opencontainers.image.version: 0.9.0
+
   agent:
     image: orca-agent-e2e-test
     build:

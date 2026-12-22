@@ -92,6 +92,9 @@ jobs:
           - name: shared-infrastructure
             targets: hub,agent
             projects: --project=agent --project=applications --project=images --project=env
+          - name: agent-update
+            targets: hub,hub-update,agent-update-old,agent-update-new
+            projects: --project=agent-update
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,6 +149,9 @@ jobs:
           set: |
             hub.cache-from=type=gha,scope=e2e-hub
             agent.cache-from=type=gha,scope=e2e-agent
+            hub-update.cache-from=type=gha,scope=e2e-hub
+            agent-update-old.cache-from=type=gha,scope=e2e-agent
+            agent-update-new.cache-from=type=gha,scope=e2e-agent
 
       - name: Run E2E tests
         run: |
