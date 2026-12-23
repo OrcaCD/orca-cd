@@ -2,12 +2,12 @@ import { test, expect, type Page, type Request } from "@playwright/test";
 
 const APP_ID = "service-actions-app";
 
-function container(service: string, state: string) {
+function container(service: string, state: string, containerNumber = 1) {
 	return {
-		id: `${service.padEnd(12, "0")}${"a".repeat(52)}`,
-		name: `shop-${service}-1`,
+		id: `${service.padEnd(12, "0")}${String(containerNumber).repeat(52)}`,
+		name: `shop-${service}-${containerNumber}`,
 		service,
-		containerNumber: 1,
+		containerNumber,
 		state,
 		health: "healthy",
 		healthRaw: "",
@@ -136,6 +136,24 @@ test("several services ask which ones to act on", async ({ page }) => {
 	expect(requests).toHaveLength(1);
 	expect(requests[0].url()).toMatch(new RegExp(`/applications/${APP_ID}/services/stop$`));
 	expect(requests[0].postDataJSON()).toEqual({ services: ["api", "worker"] });
+});
+
+test("a scaled service shows its stopped replica", async ({ page }) => {
+	await mockApplication(page);
+	await mockContainers(page, [
+		container("api", "running", 1),
+		container("api", "exited", 2),
+		container("api", "running", 3),
+		container("db", "running"),
+	]);
+	await page.goto(`/applications/${APP_ID}/details`);
+
+	await chooseAction(page, /^Start/);
+
+	const rows = page.getByRole("dialog", { name: "Start services" }).getByRole("row");
+	await expect(rows.filter({ hasText: "api" })).toHaveCount(1);
+	await expect(rows.filter({ hasText: "api" })).toContainText("Exited");
+	await expect(rows.filter({ hasText: "db" })).toContainText("Running");
 });
 
 test("select all picks every service and cancel sends nothing", async ({ page }) => {

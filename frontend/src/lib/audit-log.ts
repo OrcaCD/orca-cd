@@ -56,6 +56,9 @@ enum EventType {
 	StartedServices = "started-services",
 	RestartedServices = "restarted-services",
 	StoppedServices = "stopped-services",
+	RequestedServicesStart = "requested-services-start",
+	RequestedServicesRestart = "requested-services-restart",
+	RequestedServicesStop = "requested-services-stop",
 }
 
 export function auditEventLabel(eventType: string, targetType: string): string {
@@ -151,6 +154,12 @@ export function auditEventLabel(eventType: string, targetType: string): string {
 			return m.auditEventServicesRestarted();
 		case EventType.StoppedServices:
 			return m.auditEventServicesStopped();
+		case EventType.RequestedServicesStart:
+			return m.auditEventServicesStartRequested();
+		case EventType.RequestedServicesRestart:
+			return m.auditEventServicesRestartRequested();
+		case EventType.RequestedServicesStop:
+			return m.auditEventServicesStopRequested();
 		default:
 			return eventType;
 	}

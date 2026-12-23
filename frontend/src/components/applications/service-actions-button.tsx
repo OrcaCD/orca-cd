@@ -65,11 +65,15 @@ const serviceActions = {
 
 const actionOrder: ServiceAction[] = ["start", "restart", "stop"];
 
-/** One container per service, whose state stands for the service in the dialog. */
-function firstContainerOfEachService(containers: ContainerInfo[]): ContainerInfo[] {
+/**
+ * One container per service, whose state stands for the service in the dialog. A stopped
+ * replica of a scaled service takes precedence, as it is the reason to start or restart it.
+ */
+function representativeContainers(containers: ContainerInfo[]): ContainerInfo[] {
 	const byService = new Map<string, ContainerInfo>();
 	for (const container of containers) {
-		if (!byService.has(container.service)) {
+		const current = byService.get(container.service);
+		if (!current || (current.state === "running" && container.state !== "running")) {
 			byService.set(container.service, container);
 		}
 	}
@@ -123,7 +127,7 @@ export function ServiceActionsButton({ application }: { application: Application
 		let services: ContainerInfo[];
 		try {
 			const { containers } = await getApplicationContainers(application.id);
-			services = firstContainerOfEachService(containers);
+			services = representativeContainers(containers);
 		} catch (err) {
 			toast.add({
 				type: "error",

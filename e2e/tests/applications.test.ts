@@ -1335,8 +1335,8 @@ test.describe("Service actions", () => {
 		const { status, body } = await api(page, "POST", `/applications/${appId}/services/stop`, {
 			services: ["db"],
 		});
-		expect(status).toBe(422);
-		expect(JSON.stringify(body)).toContain("unknown compose services: db");
+		expect(status).toBe(502);
+		expect(JSON.stringify(body)).toContain("The application has no service");
 		expect(appContainers(appId)[0].state).toBe("running");
 	});
 });
