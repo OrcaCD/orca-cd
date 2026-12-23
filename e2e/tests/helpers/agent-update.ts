@@ -19,6 +19,10 @@ import {
 	UPDATE_HUB_CONTAINER,
 	UPDATE_HUB_IMAGE,
 	UPDATE_HUB_VERSION,
+	UPDATE_MAIN_HUB_IMAGE,
+	UPDATE_MAIN_HUB_VERSION,
+	UPDATE_MAIN_NEWER_VERSION,
+	UPDATE_MAIN_OLD_AGENT_VERSION,
 	UPDATE_NETWORK,
 	UPDATE_OLD_AGENT_VERSION,
 	UPDATE_PORT,
@@ -83,6 +87,9 @@ export function ensureImages() {
 		UPDATE_HUB_IMAGE,
 		`${UPDATE_AGENT_IMAGE}:${UPDATE_OLD_AGENT_VERSION}`,
 		`${UPDATE_AGENT_IMAGE}:${UPDATE_HUB_VERSION}`,
+		UPDATE_MAIN_HUB_IMAGE,
+		`${UPDATE_AGENT_IMAGE}:${UPDATE_MAIN_OLD_AGENT_VERSION}`,
+		`${UPDATE_AGENT_IMAGE}:${UPDATE_MAIN_HUB_VERSION}`,
 	];
 	if (images.every((image) => docker(["image", "inspect", image]).ok)) {
 		return;
@@ -97,6 +104,9 @@ export function ensureImages() {
 		"hub-update",
 		"agent-update-old",
 		"agent-update-new",
+		"hub-update-main",
+		"agent-update-main-old",
+		"agent-update-main-new",
 	]);
 }
 
@@ -138,7 +148,20 @@ export function pushBrokenAgent(tag = UPDATE_HUB_VERSION) {
 	pushTo(source, tag);
 }
 
-export async function startHub() {
+export function pushNewerMainAgent() {
+	const source = `${UPDATE_AGENT_IMAGE}:${UPDATE_MAIN_NEWER_VERSION}`;
+	run(
+		["build", "-t", source, "-"],
+		`FROM ${UPDATE_AGENT_IMAGE}:${UPDATE_MAIN_HUB_VERSION}\nLABEL org.opencontainers.image.version=${UPDATE_MAIN_NEWER_VERSION}\n`,
+	);
+	pushTo(source, "main");
+}
+
+export function localImageId(ref: string) {
+	return run(["image", "inspect", "-f", "{{.Id}}", ref]);
+}
+
+export async function startHub(image = UPDATE_HUB_IMAGE) {
 	docker(["rm", "-f", UPDATE_HUB_CONTAINER]);
 	docker(["network", "create", "--subnet", NETWORK_SUBNET, UPDATE_NETWORK]);
 	run([
@@ -156,7 +179,7 @@ export async function startHub() {
 		`APP_URL=${UPDATE_URL}`,
 		"-e",
 		"APP_SECRET=supersecretkey_minimum_32_characters",
-		UPDATE_HUB_IMAGE,
+		image,
 	]);
 	await expect
 		.poll(async () => (await fetch(`${UPDATE_URL}/api/v1/health`).catch(() => null))?.ok, {
@@ -265,7 +288,7 @@ export function composeUp() {
 }
 
 function pulledImages() {
-	return ["latest", UPDATE_OLD_AGENT_VERSION, UPDATE_HUB_VERSION].map(imageRef);
+	return ["latest", "main", UPDATE_OLD_AGENT_VERSION, UPDATE_HUB_VERSION].map(imageRef);
 }
 
 export function removeProject() {
@@ -374,6 +397,13 @@ export function cleanup() {
 	removeProject();
 	docker(["rm", "-f", UPDATER_CONTAINER, UPDATE_HUB_CONTAINER, UPDATE_REGISTRY_CONTAINER]);
 	docker(["network", "rm", UPDATE_NETWORK]);
-	docker(["image", "rm", "-f", ...pulledImages(), `${UPDATE_AGENT_IMAGE}:${BROKEN_TAG}`]);
+	docker([
+		"image",
+		"rm",
+		"-f",
+		...pulledImages(),
+		`${UPDATE_AGENT_IMAGE}:${BROKEN_TAG}`,
+		`${UPDATE_AGENT_IMAGE}:${UPDATE_MAIN_NEWER_VERSION}`,
+	]);
 	rmSync(projectDir, { recursive: true, force: true });
 }
