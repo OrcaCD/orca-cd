@@ -327,6 +327,7 @@ func Run(cfg Config) error {
 	var wsConnected atomic.Bool
 
 	poller.SetMaintenanceGate(maintenanceGate.RLocker())
+	poller.SetApplicationLock(lockForApplication)
 	updater := newSelfUpdater(cfg, dockerClient, sRef, wsConnected.Load)
 	selfUpdater.Store(updater)
 	defer selfUpdater.Store(nil)

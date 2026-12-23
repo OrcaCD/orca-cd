@@ -6,6 +6,7 @@ import (
 
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/deployfiles"
+	"github.com/OrcaCD/orca-cd/internal/shared/serviceactions"
 	"github.com/OrcaCD/orca-cd/internal/version"
 )
 
@@ -60,7 +61,7 @@ func TestSendAgentInfo_AdvertisesCapabilities(t *testing.T) {
 	sendAgentInfo(sender, stubDockerState{ready: true})
 
 	info := receiveAgentInfo(t, sender)
-	want := []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck, capabilitySelectiveImageUpdates}
+	want := []string{capabilityContainerMonitoring, capabilityAgentLogs, deployfiles.Capability, capabilityImageCheck, capabilitySelectiveImageUpdates, serviceactions.Capability}
 	if !slices.Equal(info.Capabilities, want) {
 		t.Errorf("capabilities = %v, want %v", info.Capabilities, want)
 	}
