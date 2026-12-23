@@ -35,7 +35,7 @@ export function AccordionSection({
 						{hint}
 					</span>
 				</AccordionTrigger>
-				<AccordionContent>{children}</AccordionContent>
+				<AccordionContent className="[&_p:not(:last-child)]:mb-0">{children}</AccordionContent>
 			</AccordionItem>
 		</Accordion>
 	);
