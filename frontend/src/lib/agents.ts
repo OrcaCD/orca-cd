@@ -90,7 +90,9 @@ export function agentImageAtVersion(imageRef: string | null, version: string): s
 	const tagStart = withoutDigest.lastIndexOf(":");
 	const repository =
 		tagStart > withoutDigest.lastIndexOf("/") ? withoutDigest.slice(0, tagStart) : withoutDigest;
-	return `${repository}:${version.replace(/^v/, "")}`;
+	// Main builds are followed through the "main" tag
+	const tag = version.startsWith("main-") ? "main" : version.replace(/^v/, "");
+	return `${repository}:${tag}`;
 }
 
 export function upgradeAgent(id: string): Promise<Agent> {

@@ -1,6 +1,10 @@
-import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import {
 	UPDATE_HUB_VERSION as NEW_VERSION,
+	UPDATE_MAIN_HUB_IMAGE,
+	UPDATE_MAIN_HUB_VERSION,
+	UPDATE_MAIN_NEWER_VERSION,
+	UPDATE_MAIN_OLD_AGENT_VERSION,
 	UPDATE_NETWORK,
 	UPDATE_OLD_AGENT_VERSION as OLD_VERSION,
 	UPDATE_REGISTRY_HOST,
@@ -20,9 +24,11 @@ import {
 	composeUp,
 	ensureImages,
 	imageRef,
+	localImageId,
 	pushAgent,
 	printDiagnostics,
 	pushBrokenAgent,
+	pushNewerMainAgent,
 	registerAdmin,
 	startAgent,
 	startHub,
@@ -77,10 +83,10 @@ async function waitForAgent(version: string) {
 		.toBe(`online ${version}`);
 }
 
-async function waitForOffer() {
+async function waitForOffer(version = NEW_VERSION) {
 	await expect
 		.poll(async () => (await getAgent()).update.availableVersion, { timeout: 30_000 })
-		.toBe(NEW_VERSION);
+		.toBe(version);
 }
 
 async function openUpdateDialog() {
@@ -106,12 +112,14 @@ async function waitForFinishedUpdate(previousStartedAt: string | null, timeout: 
 	return (await getAgent()).update;
 }
 
-test.beforeAll(async ({ browser }) => {
-	test.setTimeout(20 * 60_000);
+async function setUp(
+	browser: Browser,
+	{ hubImage, agentVersion, tag }: { hubImage?: string; agentVersion: string; tag: string },
+) {
 	cleanup();
 	ensureImages();
 	await startRegistry();
-	await startHub();
+	await startHub(hubImage);
 
 	context = await browser.newContext({ baseURL: UPDATE_URL });
 	page = await context.newPage();
@@ -128,10 +136,15 @@ test.beforeAll(async ({ browser }) => {
 	authToken = created.body.authToken;
 	agentId = created.body.id;
 
-	pushAgent(OLD_VERSION, "latest");
-	writeProject({ authToken, tag: "latest" });
+	pushAgent(agentVersion, tag);
+	writeProject({ authToken, tag });
 	startAgent();
-	await waitForAgent(OLD_VERSION);
+	await waitForAgent(agentVersion);
+}
+
+test.beforeAll(async ({ browser }) => {
+	test.setTimeout(20 * 60_000);
+	await setUp(browser, { agentVersion: OLD_VERSION, tag: "latest" });
 });
 
 // Playwright requires the destructuring pattern for its first argument
@@ -298,4 +311,49 @@ test("updates the agent and keeps its configuration", async () => {
 	const card = page.locator("[data-slot='card']", { hasText: AGENT_NAME });
 	await expect(card.getByText(NEW_VERSION)).toBeVisible();
 	await expect(card.getByRole("button", { name: /Update available/ })).toHaveCount(0);
+});
+
+test("a main tag that moved past the hub is rejected", async ({ browser }) => {
+	test.setTimeout(8 * 60_000);
+	await context.close();
+	await setUp(browser, {
+		hubImage: UPDATE_MAIN_HUB_IMAGE,
+		agentVersion: UPDATE_MAIN_OLD_AGENT_VERSION,
+		tag: "main",
+	});
+	await waitForOffer(UPDATE_MAIN_HUB_VERSION);
+	containerBefore = agentContainerId();
+	imageBefore = agentImageId(containerBefore);
+	pushNewerMainAgent();
+
+	const dialog = await openUpdateDialog();
+	await dialog.getByRole("button", { name: `Update to ${UPDATE_MAIN_HUB_VERSION}` }).click();
+
+	const update = await waitForFinishedUpdate(null, 2 * 60_000);
+	expect(update.state).toBe("failed");
+	expect(update.error).toBe(
+		`the image ${imageRef("main")} is version ${UPDATE_MAIN_NEWER_VERSION}, not ${UPDATE_MAIN_HUB_VERSION}`,
+	);
+	await expect(dialog.getByText(`Update to ${UPDATE_MAIN_HUB_VERSION} failed`)).toBeVisible();
+	expect(agentContainerId()).toBe(containerBefore);
+	expect(localImageId(imageRef("main"))).toBe(imageBefore);
+});
+
+test("updates an agent that runs a main build", async () => {
+	test.setTimeout(8 * 60_000);
+	pushAgent(UPDATE_MAIN_HUB_VERSION, "main");
+	const previous = (await getAgent()).update.startedAt;
+
+	const dialog = await openUpdateDialog();
+	await dialog.getByRole("button", { name: "Try again" }).click();
+
+	await expect(dialog.getByText(`${AGENT_NAME} is now on ${UPDATE_MAIN_HUB_VERSION}`)).toBeVisible({
+		timeout: 5 * 60_000,
+	});
+	const update = await waitForFinishedUpdate(previous, 60_000);
+	expect(update.state).toBe("succeeded");
+	await waitForAgent(UPDATE_MAIN_HUB_VERSION);
+	expect((await getAgent()).update.availableVersion).toBeNull();
+	expect(agentImageId(agentContainerId())).not.toBe(imageBefore);
+	await expect.poll(updaterExists, { timeout: 60_000 }).toBe(false);
 });

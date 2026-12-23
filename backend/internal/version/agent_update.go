@@ -23,12 +23,13 @@ type AgentUpdateOffer struct {
 }
 
 func EvaluateAgentUpdate(hubVersion, agentVersion, imageRef, blocker string, selfUpdateCapable bool) AgentUpdateOffer {
-	if !isReleaseBuild(hubVersion) || !IsNewerRelease(agentVersion, hubVersion) {
+	if !isPublishedBuild(hubVersion) || !IsNewerRelease(agentVersion, hubVersion) {
 		return AgentUpdateOffer{}
 	}
+	capable := selfUpdateCapable && agentVersion != untimedMainBuild
 	return AgentUpdateOffer{
 		AvailableVersion: hubVersion,
-		ManualReason:     agentUpdateManualReason(hubVersion, imageRef, blocker, selfUpdateCapable),
+		ManualReason:     agentUpdateManualReason(hubVersion, imageRef, blocker, capable),
 	}
 }
 
@@ -67,6 +68,9 @@ func agentUpdateManualReason(hubVersion, imageRef, blocker string, selfUpdateCap
 }
 
 func SameRelease(a, b string) bool {
+	if _, ok := mainBuildTime(a); ok {
+		return a == b
+	}
 	na, ok := normalize(a)
 	if !ok {
 		return false
@@ -75,7 +79,10 @@ func SameRelease(a, b string) bool {
 	return ok && na == nb
 }
 
-func isReleaseBuild(v string) bool {
+func isPublishedBuild(v string) bool {
+	if _, ok := mainBuildTime(v); ok {
+		return true
+	}
 	if _, ok := normalize(v); !ok {
 		return false
 	}

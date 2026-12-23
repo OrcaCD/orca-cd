@@ -13,6 +13,7 @@ func TestAgentImageTag(t *testing.T) {
 		{"pre-release", "v0.10.0-rc.1", "0.10.0-rc.1"},
 		{"git describe build", "v0.9.2-3-gabc123-dirty", "0.9.2"},
 		{"main build", "main", "main"},
+		{"timestamped main build", "main-100", "main"},
 		{"dev build", "dev", "latest"},
 		{"empty", "", "latest"},
 	}
@@ -56,6 +57,8 @@ func TestImageTagTracksRelease(t *testing.T) {
 		{"pre-release release", "1", "1.4.0-rc.1", true},
 		{"invalid release", "1", "dev", false},
 		{"latest with invalid release", "latest", "dev", true},
+		{"main covers a main build", "main", "main-100", true},
+		{"latest excludes a main build", "latest", "main-100", false},
 	}
 
 	for _, tt := range tests {
@@ -78,6 +81,7 @@ func TestReleaseImageTag(t *testing.T) {
 		{"1.4.0-rc.1", "1.4.0-rc.1", true},
 		{"dev", "", false},
 		{"main", "", false},
+		{"main-100", "main-100", true},
 		{"", "", false},
 	}
 

@@ -12,6 +12,7 @@ import (
 
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 	"github.com/rs/zerolog"
 )
 
@@ -145,6 +146,35 @@ func (m *managerScenario) wantGateFree() {
 		m.t.Fatal("the maintenance gate is still held")
 	}
 	m.gate.Unlock()
+}
+
+func TestHandle_UpdatesAMainBuild(t *testing.T) {
+	const mainRef = "ghcr.io/orcacd/agent:main"
+	tests := []struct {
+		name   string
+		pulled string
+		want   string
+	}{
+		{"main is the hub build", "main-200", testImgNew},
+		{"main moved past the hub", "main-300", testOldImage},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newManagerScenario(t)
+			m.manager.cfg.Version = "main-100"
+			m.docker.get(testOldID).inspect.Config.Image = mainRef
+			m.docker.images[mainRef] = m.docker.images[testOldImage]
+			m.docker.pulled = map[string]client.ImageInspectResult{
+				mainRef: imageResult(testImgNew, map[string]string{VersionLabel: tt.pulled}),
+			}
+
+			m.handle("main-200")
+
+			if got := m.docker.images[mainRef].ID; got != tt.want {
+				t.Errorf("%s points to %s, want %s (statuses = %v)", mainRef, got, tt.want, m.sender.phases())
+			}
+		})
+	}
 }
 
 func TestHandle_ReportsTheResultOfTheUpdater(t *testing.T) {

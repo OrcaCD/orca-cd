@@ -42,6 +42,10 @@ export const OIDC_MOCK_ISSUER = `http://host.docker.internal:${OIDC_MOCK_API_POR
 
 export const UPDATE_HUB_VERSION = "0.9.0";
 export const UPDATE_OLD_AGENT_VERSION = "0.8.0";
+export const UPDATE_MAIN_HUB_IMAGE = "orca-hub-e2e-update-main";
+export const UPDATE_MAIN_HUB_VERSION = "main-200";
+export const UPDATE_MAIN_OLD_AGENT_VERSION = "main-100";
+export const UPDATE_MAIN_NEWER_VERSION = "main-300";
 export const UPDATE_PORT = 8093;
 export const UPDATE_URL = `http://localhost:${UPDATE_PORT}`;
 export const UPDATE_HUB_IMAGE = "orca-hub-e2e-update";

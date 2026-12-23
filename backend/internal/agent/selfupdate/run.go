@@ -124,20 +124,33 @@ func (m *Manager) start(ctx context.Context, req *messages.AgentUpdateRequest) (
 		return "", errors.New("an update is already in progress")
 	}
 
+	self, err := api.ContainerInspect(ctx, installation.ContainerID, client.ContainerInspectOptions{})
+	if err != nil {
+		return "", fmt.Errorf("inspect the agent container: %w", err)
+	}
+
+	// Pulling the configured ref moves the tag before the image is verified.
+	tagMoved, launched := newRef == installation.ImageRef, false
+	defer func() {
+		if !tagMoved || launched {
+			return
+		}
+		retagCtx := context.WithoutCancel(ctx)
+		if _, tagErr := api.ImageTag(retagCtx, client.ImageTagOptions{Source: self.Container.Image, Target: installation.ImageRef}); tagErr != nil {
+			m.cfg.Log.Warn().Err(tagErr).Str("image", installation.ImageRef).Msg("could not point the image tag to the running image again")
+		}
+	}()
+
 	m.progress(req.RequestId, messages.AgentUpdatePhase_AGENT_UPDATE_PHASE_PULLING)
 	newImageID, err := m.pull(ctx, newRef, tag)
 	if err != nil {
 		return "", err
 	}
 
-	self, err := api.ContainerInspect(ctx, installation.ContainerID, client.ContainerInspectOptions{})
-	if err != nil {
-		return "", fmt.Errorf("inspect the agent container: %w", err)
-	}
-
 	if _, err = api.ImageTag(ctx, client.ImageTagOptions{Source: newRef, Target: installation.ImageRef}); err != nil {
 		return "", fmt.Errorf("tag the new image as %s: %w", installation.ImageRef, err)
 	}
+	tagMoved = true
 	updaterID, err := m.launch(ctx, self.Container, Params{
 		RequestID:  req.RequestId,
 		Compose:    installation.Compose,
@@ -146,12 +159,9 @@ func (m *Manager) start(ctx context.Context, req *messages.AgentUpdateRequest) (
 		NewImageID: newImageID,
 	})
 	if err != nil {
-		retagCtx := context.WithoutCancel(ctx)
-		if _, tagErr := api.ImageTag(retagCtx, client.ImageTagOptions{Source: self.Container.Image, Target: installation.ImageRef}); tagErr != nil {
-			m.cfg.Log.Warn().Err(tagErr).Str("image", installation.ImageRef).Msg("could not point the image tag to the running image again")
-		}
 		return "", err
 	}
+	launched = true
 	return updaterID, nil
 }
 
@@ -170,6 +180,10 @@ func (m *Manager) targetRef(imageRef, target string) (ref, tag string, err error
 	}
 	if !version.ImageTagTracksRelease(configuredTag, tag) {
 		return "", "", fmt.Errorf("the image tag %s does not cover version %s, update the agent manually", configuredTag, tag)
+	}
+	// Main builds have no tag per version.
+	if configuredTag == "main" {
+		return imageRef, tag, nil
 	}
 	return repository + ":" + tag, tag, nil
 }

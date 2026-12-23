@@ -2,6 +2,7 @@ package version
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"golang.org/x/mod/semver"
@@ -38,6 +39,14 @@ func CheckAgentCompatibility(hubVersion, agentVersion string) AgentCompatibility
 	if agentVersion == hubVersion {
 		return AgentUpToDate
 	}
+	if _, ok := mainBuildTime(hubVersion); ok {
+		if IsNewerRelease(agentVersion, hubVersion) {
+			return AgentOutdated
+		}
+		if _, ok := mainBuildTime(agentVersion); ok {
+			return AgentUpToDate
+		}
+	}
 
 	agent, ok := normalize(agentVersion)
 	if !ok {
@@ -54,7 +63,29 @@ func CheckAgentCompatibility(hubVersion, agentVersion string) AgentCompatibility
 	return AgentUpToDate
 }
 
+// Builds from main are versioned "main-<commit timestamp>".
+var mainBuildVersion = regexp.MustCompile(`^main-(\d+)$`)
+
+// untimedMainBuild is what main builds reported before they had a timestamp.
+const untimedMainBuild = "main"
+
+func mainBuildTime(version string) (int64, bool) {
+	match := mainBuildVersion.FindStringSubmatch(version)
+	if match == nil {
+		return 0, false
+	}
+	timestamp, err := strconv.ParseInt(match[1], 10, 64)
+	return timestamp, err == nil
+}
+
 func IsNewerRelease(current, candidate string) bool {
+	if candidateTime, ok := mainBuildTime(candidate); ok {
+		if current == untimedMainBuild {
+			return true
+		}
+		currentTime, ok := mainBuildTime(current)
+		return ok && candidateTime > currentTime
+	}
 	cur, ok := normalize(current)
 	if !ok {
 		return false
