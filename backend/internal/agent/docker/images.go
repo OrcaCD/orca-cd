@@ -12,6 +12,7 @@ import (
 
 	messages "github.com/OrcaCD/orca-cd/internal/proto"
 	"github.com/OrcaCD/orca-cd/internal/shared/utils"
+	"github.com/compose-spec/compose-go/v2/cli"
 	composetypes "github.com/compose-spec/compose-go/v2/types"
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/docker/cli/cli/command"
@@ -143,6 +144,42 @@ type imageCheck struct {
 	digestErr error
 }
 
+// loadDeployedProject loads the compose file of the last deployment from disk
+// and returns it with its deployment directory.
+func (c *Client) loadDeployedProject(ctx context.Context, appID, projectName string, extraOptions ...cli.ProjectOptionsFn) (*composetypes.Project, string, error) {
+	deploymentDir := filepath.Join(c.deploymentsDir, projectName)
+	composePath := filepath.Join(deploymentDir, composeFileName)
+	if _, err := os.Stat(composePath); errors.Is(err, os.ErrNotExist) {
+		return nil, "", fmt.Errorf("compose file not found at expected path %s: %w", composePath, err)
+	}
+
+	if err := c.resolveHostDeploymentsDir(ctx); err != nil {
+		return nil, "", fmt.Errorf("resolve host deployments directory: %w", err)
+	}
+
+	composeFile, ok := readDeploymentFile(deploymentDir, composeFileName)
+	if !ok {
+		return nil, "", fmt.Errorf("failed to safely read compose file at expected path %s", composePath)
+	}
+	if err := validateComposeFeatures(string(composeFile)); err != nil {
+		return nil, "", err
+	}
+
+	project, err := loadProject(ctx, c.compose, composeProjectLoadOptions(projectName, composePath, deploymentDir, extraOptions...))
+	if err != nil {
+		return nil, "", fmt.Errorf("load compose project: %w", err)
+	}
+	// The compose file on disk is writable by containers that mount their
+	// deployment directory, so it is checked again before every use.
+	if err := c.enforceDeployPolicy(appID, project, deploymentDir); err != nil {
+		return nil, "", err
+	}
+	if err := translateBindMountSources(project, c.deploymentsDir, c.hostDeploymentsBase()); err != nil {
+		return nil, "", fmt.Errorf("translate bind mount sources: %w", err)
+	}
+	return project, deploymentDir, nil
+}
+
 // checkImages loads the deployed compose project for appName and compares
 // each of its images with its registry, deciding which ones are updated.
 func (c *Client) checkImages(ctx context.Context, appID, appName string, policy ReleaseAgePolicy) (*imageCheck, error) {
@@ -155,34 +192,9 @@ func (c *Client) checkImages(ctx context.Context, appID, appName string, policy 
 		return nil, err
 	}
 
-	composePath := filepath.Join(c.deploymentsDir, projectName, composeFileName)
-	if _, err := os.Stat(composePath); errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("compose file not found at expected path %s: %w", composePath, err)
-	}
-
-	if err := c.resolveHostDeploymentsDir(ctx); err != nil {
-		return nil, fmt.Errorf("resolve host deployments directory: %w", err)
-	}
-
-	composeFile, ok := readDeploymentFile(filepath.Dir(composePath), filepath.Base(composePath))
-	if !ok {
-		return nil, fmt.Errorf("failed to safely read compose file at expected path %s", composePath)
-	}
-	if err := validateComposeFeatures(string(composeFile)); err != nil {
-		return nil, err
-	}
-
-	project, err := loadProject(ctx, c.compose, composeProjectLoadOptions(projectName, composePath, filepath.Dir(composePath)))
+	project, deploymentDir, err := c.loadDeployedProject(ctx, appID, projectName)
 	if err != nil {
-		return nil, fmt.Errorf("load compose project: %w", err)
-	}
-	// The compose file on disk is writable by containers that mount their
-	// deployment directory, so it is checked again before every redeploy.
-	if err := c.enforceDeployPolicy(appID, project, filepath.Dir(composePath)); err != nil {
 		return nil, err
-	}
-	if err := translateBindMountSources(project, c.deploymentsDir, c.hostDeploymentsBase()); err != nil {
-		return nil, fmt.Errorf("translate bind mount sources: %w", err)
 	}
 
 	dockerCLI := c.cli.Client()
@@ -203,7 +215,7 @@ func (c *Client) checkImages(ctx context.Context, appID, appName string, policy 
 	slices.SortFunc(updates, func(a, b *messages.ImageUpdate) int { return strings.Compare(a.Service, b.Service) })
 	return &imageCheck{
 		project:       project,
-		deploymentDir: filepath.Dir(composePath),
+		deploymentDir: deploymentDir,
 		units:         units,
 		updates:       updates,
 		digestErr:     errors.Join(digestErrs...),
