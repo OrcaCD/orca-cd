@@ -58,6 +58,10 @@ export function useApplicationContainers(applicationId: string) {
 	});
 }
 
+export function getApplicationContainers(applicationId: string) {
+	return fetcher<{ containers: ContainerInfo[] }>(`/applications/${applicationId}/containers`);
+}
+
 export function useContainerInspect(applicationId: string, container: ContainerInfo) {
 	return useSWR(
 		["container-inspect", applicationId, container.id, container.startedAt] as const,

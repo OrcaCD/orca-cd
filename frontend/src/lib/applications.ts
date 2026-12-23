@@ -261,6 +261,18 @@ export function pullApplicationImages(id: string): Promise<DeployApplicationResp
 	return fetcher<DeployApplicationResponse>(`/applications/${id}/pull-images`, "POST");
 }
 
+export type ServiceAction = "start" | "restart" | "stop";
+
+export function runServiceAction(
+	id: string,
+	action: ServiceAction,
+	services: string[],
+): Promise<{ message: string }> {
+	return fetcher<{ message: string }>(`/applications/${id}/services/${action}`, "POST", {
+		services,
+	});
+}
+
 interface GenerateImageWebhookResponse {
 	secret: string;
 	webhookUrl: string;
