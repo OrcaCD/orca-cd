@@ -79,6 +79,9 @@ type ImagePoller struct {
 	intervalOverride time.Duration
 	// gate is held during an image check, so none runs while the agent updates.
 	gate sync.Locker
+	// applicationLock is held during an image update, so none overlaps with a
+	// deployment or another operation on the containers of the application.
+	applicationLock func(appID string) *sync.Mutex
 }
 
 // SetMaintenanceGate makes every image check hold gate.
@@ -86,6 +89,13 @@ func (p *ImagePoller) SetMaintenanceGate(gate sync.Locker) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.gate = gate
+}
+
+// SetApplicationLock makes every image update hold the lock of its application.
+func (p *ImagePoller) SetApplicationLock(lockFor func(appID string) *sync.Mutex) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.applicationLock = lockFor
 }
 
 // NewImagePoller reports results through sender, whose SendMessage is a no-op
@@ -224,11 +234,16 @@ func (p *ImagePoller) runOnce(appID, appName, requestID string, deleteOld bool, 
 	defer runLock.Unlock()
 
 	p.mu.Lock()
-	gate := p.gate
+	gate, applicationLock := p.gate, p.applicationLock
 	p.mu.Unlock()
 	if gate != nil {
 		gate.Lock()
 		defer gate.Unlock()
+	}
+	if applicationLock != nil {
+		lock := applicationLock(appID)
+		lock.Lock()
+		defer lock.Unlock()
 	}
 
 	baseCtx := p.baseContext()

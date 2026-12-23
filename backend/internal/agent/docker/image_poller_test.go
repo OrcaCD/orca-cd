@@ -856,3 +856,36 @@ func TestImagePoller_RunOnce_WaitsForMaintenanceGate(t *testing.T) {
 		t.Errorf("expected one image check, got %d", len(checked))
 	}
 }
+
+func TestImagePoller_ImageUpdateWaitsForTheApplicationLock(t *testing.T) {
+	origCheck := checkAndPullImages
+	t.Cleanup(func() { checkAndPullImages = origCheck })
+	checked := make(chan string, 2)
+	checkAndPullImages = func(_ context.Context, _ *Client, appID, _ string, _ bool, _ ReleaseAgePolicy) (bool, []*messages.ImageUpdate, error) {
+		checked <- appID
+		return false, nil, nil
+	}
+
+	locks := map[string]*sync.Mutex{"app-1": {}, "app-2": {}}
+	p := newTestPoller(t, &stubMessageSender{})
+	p.SetApplicationLock(func(appID string) *sync.Mutex { return locks[appID] })
+
+	locks["app-1"].Lock()
+	p.TriggerNow("app-1", "myapp", "", false, ReleaseAgePolicy{})
+	p.runOnce("app-2", "otherapp", "", false, ReleaseAgePolicy{})
+	if appID := <-checked; appID != "app-2" {
+		t.Fatalf("%s was updated while its lock was held", appID)
+	}
+	select {
+	case <-checked:
+		t.Fatal("app-1 was updated while its lock was held")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	locks["app-1"].Unlock()
+	select {
+	case <-checked:
+	case <-time.After(2 * time.Second):
+		t.Fatal("app-1 was not updated after its lock was released")
+	}
+}

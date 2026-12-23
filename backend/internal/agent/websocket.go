@@ -408,8 +408,9 @@ func executeImageCheck(poller pollerHandler, req *messages.ImageCheckRequest) {
 // no cross-request guarantee that only one deploy is ever in flight for a
 // given application (e.g. a duplicated webhook delivery can dispatch two
 // DeployRequests, or a delete can race a deploy), and executeDeployment /
-// executeDelete each run in their own goroutine. Without this lock, two
-// docker compose invocations for the same project could run concurrently.
+// executeDelete each run in their own goroutine. Image updates and service
+// actions take it too. Without this lock, two docker compose invocations for
+// the same project could run concurrently.
 var (
 	appExecMu    sync.Mutex
 	appExecLocks = make(map[string]*sync.Mutex)
