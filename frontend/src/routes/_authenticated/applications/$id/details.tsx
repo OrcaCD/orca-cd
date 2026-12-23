@@ -33,7 +33,7 @@ import { ApplicationStatusBadge } from "@/components/badges/application-status-b
 import { RolledBackBanner } from "@/components/applications/rolled-back-banner";
 import { ServiceActionsButton } from "@/components/applications/service-actions-button";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup, ButtonGroupSeparator } from "@/components/ui/button-group";
+import { ButtonGroup } from "@/components/ui/button-group";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -432,7 +432,14 @@ function ApplicationDetailsPage() {
 								<Tooltip>
 									<TooltipTrigger
 										render={
-											<Button onClick={handleDeploy} disabled={deploymentInProgress}>
+											<Button
+												onClick={handleDeploy}
+												disabled={deploymentInProgress}
+												className={cn(
+													"bg-clip-border",
+													(canPullImages || canSyncRepository) && "border-r-primary-foreground/30",
+												)}
+											>
 												<span className="mr-2 inline-flex overflow-hidden">
 													<Rocket
 														className={`h-4 w-4 ${deploymentInProgress ? "motion-safe:animate-rocket-launch" : ""}`}
@@ -445,7 +452,6 @@ function ApplicationDetailsPage() {
 									<TooltipContent>{m.deployCurrentVersionDescription()}</TooltipContent>
 								</Tooltip>
 							)}
-							{canDeploy && (canPullImages || canSyncRepository) && <ButtonGroupSeparator />}
 							{(canPullImages || canSyncRepository) && (
 								<DropdownMenu>
 									<DropdownMenuTrigger
@@ -454,6 +460,7 @@ function ApplicationDetailsPage() {
 												size={canDeploy ? "icon" : "default"}
 												aria-label={canDeploy ? m.deployOptions() : undefined}
 												disabled={deploymentInProgress || !data}
+												className="bg-clip-border"
 											/>
 										}
 									>
