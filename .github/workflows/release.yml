@@ -88,6 +88,21 @@ jobs:
         id: build_date
         run: echo "value=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
 
+      - name: Set version
+        id: version
+        env:
+          IS_RELEASE: ${{ needs.release-please.outputs.new-release-created }}
+          TAG_NAME: ${{ needs.release-please.outputs.tag-name }}
+        run: |
+          if [ "$IS_RELEASE" = "true" ]; then
+            echo "value=$TAG_NAME" >> "$GITHUB_OUTPUT"
+            echo "label=${TAG_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            VALUE="main-$(git log -1 --format=%ct)"
+            echo "value=$VALUE" >> "$GITHUB_OUTPUT"
+            echo "label=$VALUE" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Extract metadata for ${{ matrix.name }}
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -99,7 +114,9 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-please.outputs.tag-name }},enable=${{ needs.release-please.outputs.new-release-created == 'true' }}
             type=semver,pattern={{major}},value=${{ needs.release-please.outputs.tag-name }},enable=${{ needs.release-please.outputs.new-release-created == 'true' }}
             type=raw,value=latest,enable=${{ needs.release-please.outputs.new-release-created == 'true' }}
-            type=raw,value=main
+            type=raw,value=main,enable=${{ needs.release-please.outputs.new-release-created != 'true' }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.version.outputs.label }}
 
       - name: Build and push ${{ matrix.name }} image
         id: build
@@ -113,7 +130,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
           build-args: |
-            VERSION=${{ needs.release-please.outputs.new-release-created == 'true' && needs.release-please.outputs.tag-name || 'main' }}
+            VERSION=${{ steps.version.outputs.value }}
             COMMIT=${{ github.sha }}
             BUILD_DATE=${{ steps.build_date.outputs.value  }}
           cache-from: type=gha

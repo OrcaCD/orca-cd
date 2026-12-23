@@ -67,6 +67,40 @@ services:
       labels:
         org.opencontainers.image.version: 0.9.0
 
+  hub-update-main:
+    image: orca-hub-e2e-update-main
+    profiles:
+      - update
+    build:
+      context: ..
+      dockerfile: hub.Dockerfile
+      args:
+        VERSION: main-200
+
+  agent-update-main-old:
+    image: orca-agent-e2e-update:main-100
+    profiles:
+      - update
+    build:
+      context: ..
+      dockerfile: agent.Dockerfile
+      args:
+        VERSION: main-100
+      labels:
+        org.opencontainers.image.version: main-100
+
+  agent-update-main-new:
+    image: orca-agent-e2e-update:main-200
+    profiles:
+      - update
+    build:
+      context: ..
+      dockerfile: agent.Dockerfile
+      args:
+        VERSION: main-200
+      labels:
+        org.opencontainers.image.version: main-200
+
   agent:
     image: orca-agent-e2e-test
     build:

@@ -14,6 +14,9 @@ func AgentImage() string {
 }
 
 func ReleaseImageTag(release string) (string, bool) {
+	if _, ok := mainBuildTime(release); ok {
+		return release, true
+	}
 	v, ok := normalize(release)
 	if !ok {
 		return "", false
@@ -22,6 +25,9 @@ func ReleaseImageTag(release string) (string, bool) {
 }
 
 func ImageTagTracksRelease(tag, release string) bool {
+	if _, ok := mainBuildTime(release); ok {
+		return tag == "main"
+	}
 	if tag == "latest" {
 		return true
 	}
@@ -43,7 +49,7 @@ func ImageTagTracksRelease(tag, release string) bool {
 
 func agentImageTag(hubVersion string) string {
 	// Builds from main are published under the "main" tag.
-	if hubVersion == "main" {
+	if _, ok := mainBuildTime(hubVersion); ok || hubVersion == untimedMainBuild {
 		return "main"
 	}
 	// Release images are tagged without the "v" prefix.
