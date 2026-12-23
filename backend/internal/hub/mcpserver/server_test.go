@@ -59,7 +59,7 @@ func setupTestDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to open test db: %v", err)
 	}
-	if err := testDB.AutoMigrate(&models.Agent{}, &models.Repository{}, &models.Application{}, &models.ApplicationEvent{}, &models.ApplicationDeployment{}, &models.ApplicationHealthChange{}); err != nil {
+	if err := testDB.AutoMigrate(&models.Agent{}, &models.Repository{}, &models.Application{}, &models.ApplicationEvent{}, &models.ApplicationDeployment{}, &models.ApplicationHealthChange{}, &models.Notification{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 	sqlDB, err := testDB.DB()
@@ -197,8 +197,11 @@ var (
 	readTools = []string{
 		"get_application", "get_application_health", "get_container_stats", "list_application_events", "list_applications", "list_containers",
 	}
-	inspectTools = []string{"get_container_logs", "inspect_container"}
-	deployTools  = []string{"deploy_application", "preview_deploy"}
+	inspectTools      = []string{"get_container_logs", "inspect_container"}
+	notificationTools = []string{
+		"list_notifications", "preview_notification_template", "test_notification", "update_notification_templates",
+	}
+	deployTools = []string{"deploy_application", "preview_deploy"}
 )
 
 func joinTools(lists ...[]string) []string {
@@ -213,11 +216,13 @@ func TestToolsDependOnPermissions(t *testing.T) {
 		perms *rbac.Permissions
 		want  []string
 	}{
-		{"admin", rbac.Admin(), joinTools(readTools, inspectTools, []string{"get_agent_logs", "list_agents"}, deployTools)},
+		{"admin", rbac.Admin(), joinTools(readTools, inspectTools, []string{"get_agent_logs", "list_agents"}, deployTools, notificationTools)},
 		{"read applications", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionRead, "")}), readTools},
 		{"deploy one application", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionDeploy, "app-1")}), joinTools(readTools, deployTools)},
 		{"inspect applications", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionInspect, "")}), joinTools(readTools, inspectTools)},
 		{"inspect agents", rbac.New([]models.RolePermission{grant(models.ResourceAgent, models.ActionInspect, "")}), []string{"get_agent_logs", "list_agents"}},
+		{"read notifications", rbac.New([]models.RolePermission{grant(models.ResourceNotification, models.ActionRead, "")}), []string{"list_notifications"}},
+		{"update notifications", rbac.New([]models.RolePermission{grant(models.ResourceNotification, models.ActionUpdate, "")}), notificationTools},
 		{"agents only", rbac.New([]models.RolePermission{grant(models.ResourceAgent, models.ActionRead, "")}), []string{"list_agents"}},
 		{"nothing", rbac.New(nil), []string{}},
 	}

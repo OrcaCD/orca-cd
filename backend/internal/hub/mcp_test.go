@@ -29,6 +29,7 @@ var (
 	// mcpOtherTools need another scope a client can ask for.
 	mcpOtherTools = []string{
 		"deploy_application", "get_agent_logs", "get_container_logs", "inspect_container", "list_agents", "preview_deploy",
+		"list_notifications", "preview_notification_template", "test_notification", "update_notification_templates",
 	}
 )
 

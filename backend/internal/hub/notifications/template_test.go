@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,5 +165,23 @@ func TestResourceIsValid(t *testing.T) {
 		if resource.IsValid() {
 			t.Errorf("expected %q to be invalid", resource)
 		}
+	}
+}
+
+func TestPreviewMessageTemplate(t *testing.T) {
+	previews, err := PreviewMessageTemplate("{{if .Error}}{{.Agent}} failed: {{.Error}}{{end}}", ResourceAgents)
+	if err != nil {
+		t.Fatalf("PreviewMessageTemplate() error = %v", err)
+	}
+	want := []MessagePreview{
+		{Event: models.NotificationEventAgentOffline, Message: "example-agent failed: offline"},
+		{Event: models.NotificationEventAgentOnline, Message: DefaultTestNotificationMessage, Default: true},
+	}
+	if !slices.Equal(previews, want) {
+		t.Errorf("previews = %+v, want %+v", previews, want)
+	}
+
+	if _, err := PreviewMessageTemplate("{{.Unknown}}", ResourceAgents); !errors.Is(err, ErrInvalidMessageTemplate) {
+		t.Errorf("error = %v, want an invalid template", err)
 	}
 }
