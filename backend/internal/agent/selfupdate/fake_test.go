@@ -83,6 +83,7 @@ type fakeDocker struct {
 	healthExit  int
 	execs       map[string][]string
 	pullErr     error
+	pulled      map[string]client.ImageInspectResult
 	removedImgs []string
 	// onStart runs when a container starts, to simulate its behaviour.
 	onStart func(f *fakeDocker, c *fakeContainer)
@@ -413,6 +414,10 @@ func (f *fakeDocker) ImagePull(_ context.Context, ref string, _ client.ImagePull
 	}
 	if f.pullErr != nil {
 		return nil, f.pullErr
+	}
+	if image, ok := f.pulled[ref]; ok {
+		f.images[ref] = image
+		f.images[image.ID] = image
 	}
 	return fakePull{}, nil
 }

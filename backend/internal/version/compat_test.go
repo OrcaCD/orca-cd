@@ -56,6 +56,10 @@ func TestCheckAgentCompatibility(t *testing.T) {
 		{"non-release agent", "v0.7.0", "main", AgentUnknown},
 		{"non-release hub", "dev", "v0.7.0", AgentUpToDate},
 		{"non-release hub with old agent", "dev", "v0.3.0", AgentIncompatible},
+		{"older main build", "main-200", "main-100", AgentOutdated},
+		{"main build from before timestamps", "main-200", "main", AgentOutdated},
+		{"newer main build", "main-200", "main-300", AgentUpToDate},
+		{"main agent with release hub", "v0.7.0", "main-100", AgentUnknown},
 	}
 
 	for _, tt := range tests {

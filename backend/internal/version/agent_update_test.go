@@ -49,6 +49,13 @@ func TestEvaluateAgentUpdate(t *testing.T) {
 		{name: "hub is a dirty build", hub: "v0.10.0-dirty", agent: "v0.9.0", imageRef: repo + ":latest", capable: true},
 		{name: "hub without the v prefix", hub: "0.10.0", agent: "0.9.0", imageRef: repo + ":latest", capable: true, available: "0.10.0"},
 		{name: "release candidate hub", hub: "v0.10.0-rc.1", agent: "v0.9.0", imageRef: repo + ":latest", capable: true, available: "v0.10.0-rc.1"},
+
+		{name: "older main build", hub: "main-200", agent: "main-100", imageRef: repo + ":main", capable: true, available: "main-200"},
+		{name: "main build from before timestamps", hub: "main-200", agent: "main", imageRef: repo + ":main", capable: true, available: "main-200", manual: AgentUpdateAgentTooOld},
+		{name: "same main build", hub: "main-200", agent: "main-200", imageRef: repo + ":main", capable: true},
+		{name: "newer main build", hub: "main-200", agent: "main-300", imageRef: repo + ":main", capable: true},
+		{name: "main build with a release tag", hub: "main-200", agent: "main-100", imageRef: repo + ":latest", capable: true, available: "main-200", manual: AgentUpdateTagNotCovered},
+		{name: "release hub and main agent", hub: "v0.10.0", agent: "main-100", imageRef: repo + ":main", capable: true},
 	}
 
 	for _, tt := range tests {
@@ -76,6 +83,9 @@ func TestSameRelease(t *testing.T) {
 		{"dev", "dev", false},
 		{"", "", false},
 		{"v0.10.0", "", false},
+		{"main-100", "main-100", true},
+		{"main-100", "main-200", false},
+		{"main", "main", false},
 	}
 	for _, tt := range tests {
 		if got := SameRelease(tt.a, tt.b); got != tt.want {
