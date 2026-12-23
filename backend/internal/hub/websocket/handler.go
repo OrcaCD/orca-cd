@@ -336,6 +336,10 @@ func handleClientMessage(ctx context.Context, client *Client, msg *messages.Clie
 		if DefaultHub == nil || !DefaultHub.ResolveContainerInspectResult(client.Id, p.ContainerInspectResult) {
 			log.Warn().Str("client", client.Id).Str("request_id", p.ContainerInspectResult.RequestId).Msg("received container inspect result for unknown request")
 		}
+	case *messages.ClientMessage_ServiceActionResult:
+		if DefaultHub == nil || !DefaultHub.ResolveServiceActionResult(client.Id, p.ServiceActionResult) {
+			log.Warn().Str("client", client.Id).Str("request_id", p.ServiceActionResult.RequestId).Msg("received service action result for unknown request")
+		}
 	case *messages.ClientMessage_StreamStarted:
 		if DefaultHub == nil || !DefaultHub.ResolveStreamStarted(client, p.StreamStarted) {
 			log.Debug().Str("client", client.Id).Msg("received stream ack for unknown stream")

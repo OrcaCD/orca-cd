@@ -21,6 +21,7 @@ func (h *Hub) abortPendingRequests(c *Client) {
 	abortPending(h.pendingEnvUpdates, c)
 	abortPending(h.pendingContainerLists, c)
 	abortPending(h.pendingContainerInspects, c)
+	abortPending(h.pendingServiceActions, c)
 }
 
 func requestPending[T any](

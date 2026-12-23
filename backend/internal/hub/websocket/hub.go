@@ -133,6 +133,8 @@ type Hub struct {
 	pendingContainerLists    map[string]pendingRequest[*messages.ContainerListResult]
 	pendingContainerInspects map[string]pendingRequest[*messages.ContainerInspectResult]
 
+	pendingServiceActions map[string]pendingRequest[*messages.ServiceActionResult]
+
 	streamMu sync.Mutex
 	streams  map[string]*streamEntry
 
@@ -211,6 +213,8 @@ func NewHub(log *zerolog.Logger) *Hub {
 
 		pendingContainerLists:    make(map[string]pendingRequest[*messages.ContainerListResult]),
 		pendingContainerInspects: make(map[string]pendingRequest[*messages.ContainerInspectResult]),
+
+		pendingServiceActions: make(map[string]pendingRequest[*messages.ServiceActionResult]),
 
 		streams: make(map[string]*streamEntry),
 		presence: newAgentPresenceNotifier(agentOfflineDelay, func(agentId string, event models.NotificationEvent) {
