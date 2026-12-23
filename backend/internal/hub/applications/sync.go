@@ -152,7 +152,7 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	if err != nil {
 		log.Error().Err(err).Str("applicationId", job.Application.Id).
 			Msg("failed to fetch compose file during sync")
-		failSyncJob(job.Application, log)
+		failSyncJob(job.Application, nil, log)
 		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, "failed to fetch compose file: "+err.Error(), log)
 		return
 	}
@@ -188,7 +188,7 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	}
 	if err != nil {
 		log.Error().Err(err).Str("applicationId", job.Application.Id).Msg("failed to load application during sync")
-		failSyncJob(job.Application, log)
+		failSyncJob(job.Application, nil, log)
 		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, "failed to load the application: "+err.Error(), log)
 		return
 	}
@@ -197,7 +197,7 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 		message := "invalid " + composeconfig.Key + " in the compose file: " + err.Error()
 		log.Warn().Err(err).Str("applicationId", job.Application.Id).Msg("invalid compose settings during sync")
 		rejectedConfigs.set(job.Application.Id, job.Commit)
-		failSyncJobWithError(job.Application, message, log)
+		failSyncJob(job.Application, &message, log)
 		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, message, log)
 		return
 	}
@@ -256,7 +256,7 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 	deployer := application_deployer.DefaultApplicationDeployer
 	if deployer == nil {
 		log.Error().Str("applicationId", job.Application.Id).Msg("application deployer not initialized")
-		failSyncJob(job.Application, log)
+		failSyncJob(job.Application, nil, log)
 		completeSyncEvent(ctx, requestID, job.Application.Id, models.ApplicationEventFailed, "application deployer not initialized", log)
 		return
 	}
@@ -286,7 +286,7 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 			completeSupersededSync(ctx, job, requestID, content, files, log)
 			return
 		}
-		failSyncJob(*app, log)
+		failSyncJob(*app, nil, log)
 		completeSyncEvent(ctx, requestID, app.Id, models.ApplicationEventFailed, "failed to persist application files: "+err.Error(), log)
 		return
 	}
@@ -306,7 +306,7 @@ func processSyncJob(ctx context.Context, job syncJob, log *zerolog.Logger) {
 			return
 		}
 		log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to trigger application deploy")
-		failSyncJob(*app, log)
+		failSyncJob(*app, nil, log)
 	}
 }
 
@@ -391,7 +391,7 @@ func completeSyncEvent(ctx context.Context, requestID, applicationID string, sta
 	if errorMessage != "" {
 		errPtr = &errorMessage
 	}
-	eventCtx, cancel := applicationEventWriteContext(ctx)
+	eventCtx, cancel := applicationevents.WriteContext(ctx)
 	defer cancel()
 	if _, err := applicationevents.Complete(eventCtx, requestID, applicationID, status, errPtr); err != nil {
 		log.Error().Err(err).Str("applicationId", applicationID).Msg("failed to complete commit sync event")
@@ -420,7 +420,7 @@ func recordSyncFailure(ctx context.Context, application *models.Application, ori
 	if commitMessage != "" {
 		params.CommitMessage = &commitMessage
 	}
-	eventCtx, cancel := applicationEventWriteContext(ctx)
+	eventCtx, cancel := applicationevents.WriteContext(ctx)
 	defer cancel()
 	if _, err := applicationevents.RecordCompleted(eventCtx, params, models.ApplicationEventFailed, &errorMessage); err != nil {
 		log.Error().Err(err).Str("applicationId", application.Id).Msg("failed to record sync failure event")
@@ -437,7 +437,7 @@ func recordTriggerSkip(ctx context.Context, triggerID *string, applicationID str
 	if triggerID == nil {
 		return
 	}
-	eventCtx, cancel := applicationEventWriteContext(ctx)
+	eventCtx, cancel := applicationevents.WriteContext(ctx)
 	defer cancel()
 	skip := models.GitHubActionsTriggerSkip{
 		TriggerId: *triggerID, ApplicationId: applicationID, Type: operation, Reason: reason,
@@ -445,21 +445,6 @@ func recordTriggerSkip(ctx context.Context, triggerID *string, applicationID str
 	if err := gorm.G[models.GitHubActionsTriggerSkip](db.DB, clause.OnConflict{DoNothing: true}).Create(eventCtx, &skip); err != nil {
 		log.Error().Err(err).Str("applicationId", applicationID).Msg("failed to record skipped GitHub Actions operation")
 	}
-}
-
-func applicationEventWriteContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-}
-
-func updateApplicationStatus(ctx context.Context, applicationID string, updates models.Application, log *zerolog.Logger) error {
-	_, err := gorm.G[models.Application](db.DB).
-		Where("id = ?", applicationID).
-		Updates(ctx, updates)
-	if err != nil {
-		log.Error().Err(err).Str("applicationId", applicationID).Msg("failed to update application status")
-	}
-	sse.PublishUpdate(sse.TopicApplications.For(applicationID))
-	return err
 }
 
 // saveApplication saves the columns of the application, which always
@@ -514,27 +499,20 @@ func (r *rejectedConfigCommits) set(applicationID, commit string) {
 	}
 }
 
-func failSyncJobWithError(application models.Application, message string, log *zerolog.Logger) {
-	_ = updateApplicationStatus(context.Background(), application.Id, models.Application{
+func failSyncJob(application models.Application, detail *string, log *zerolog.Logger) {
+	application_deployer.UpdateApplicationStatus(context.Background(), application.Id, models.Application{
 		SyncStatus:    models.OutOfSync,
-		LastSyncError: &message,
+		LastSyncError: detail,
 	}, log)
-	notifications.SendForApplication(application.Id, models.NotificationEventSyncFailed, notifications.MessageData{
-		Message:     "Error: sync failed for " + application.Name.String() + ": " + message,
-		Application: application.Name.String(),
-		Commit:      utils.ShortCommit(application.Commit),
-		Error:       message,
-	}, log)
-}
-
-func failSyncJob(application models.Application, log *zerolog.Logger) {
-	_ = updateApplicationStatus(context.Background(), application.Id, models.Application{
-		SyncStatus: models.OutOfSync,
-	}, log)
-	notifications.SendForApplication(application.Id, models.NotificationEventSyncFailed, notifications.MessageData{
+	data := notifications.MessageData{
 		Message:     "Error: sync failed for " + application.Name.String(),
 		Application: application.Name.String(),
 		Commit:      utils.ShortCommit(application.Commit),
 		Error:       "sync failed",
-	}, log)
+	}
+	if detail != nil {
+		data.Message += ": " + *detail
+		data.Error = *detail
+	}
+	notifications.SendForApplication(application.Id, models.NotificationEventSyncFailed, data, log)
 }

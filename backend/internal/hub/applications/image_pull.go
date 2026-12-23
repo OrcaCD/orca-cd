@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/applicationevents"
-	"github.com/OrcaCD/orca-cd/internal/hub/deployments"
+	application_deployer "github.com/OrcaCD/orca-cd/internal/hub/deployer"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/releaseage"
 	hubws "github.com/OrcaCD/orca-cd/internal/hub/websocket"
@@ -86,7 +86,7 @@ func triggerImagePull(app *models.Application, origin SyncOrigin) bool {
 				ApplicationId:   app.Id,
 				ApplicationName: app.Name.String(),
 				DeleteOldImages: app.DeleteOldImages,
-				ImageRetention:  imageRetention(ctx, app),
+				ImageRetention:  application_deployer.ImageRetention(ctx, app, &Log),
 				ReleaseAge:      releaseage.Policy(app, global),
 				WebhookImages:   origin.WebhookImages,
 				Services:        origin.Services,
@@ -101,22 +101,12 @@ func triggerImagePull(app *models.Application, origin SyncOrigin) bool {
 	// Image-only updates redeploy affected services just like compose updates do.
 	// Persist the in-progress state and notify the UI after the request is accepted.
 	cleared := ""
-	_ = updateApplicationStatus(ctx, app.Id, models.Application{
+	application_deployer.UpdateApplicationStatus(ctx, app.Id, models.Application{
 		SyncStatus:    models.Syncing,
 		HealthStatus:  models.UnknownHealth,
 		LastSyncError: &cleared,
 	}, &Log)
 	return true
-}
-
-// imageRetention keeps the images a rollback needs when old images are
-// deleted. Without it the agent deletes them, and a rollback pulls them again.
-func imageRetention(ctx context.Context, app *models.Application) *messages.ImageRetention {
-	retention, err := deployments.ImageRetention(ctx, app)
-	if err != nil {
-		Log.Error().Err(err).Str("applicationId", app.Id).Msg("failed to determine images to keep for rollbacks")
-	}
-	return retention
 }
 
 func failImagePullEvent(ctx context.Context, requestID, applicationID, message string) {

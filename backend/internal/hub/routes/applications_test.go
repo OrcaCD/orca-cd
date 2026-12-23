@@ -1961,40 +1961,6 @@ func TestPullApplicationImagesHandler_NeedsSelectiveImageUpdates(t *testing.T) {
 	}
 }
 
-func TestParseRFC3339Timestamp(t *testing.T) {
-	t.Run("nil value", func(t *testing.T) {
-		parsed, ok := parseRFC3339Timestamp(nil)
-		if !ok {
-			t.Fatal("expected nil value to be accepted")
-		}
-		if parsed != nil {
-			t.Fatal("expected parsed time to be nil")
-		}
-	})
-
-	t.Run("empty value", func(t *testing.T) {
-		empty := ""
-		parsed, ok := parseRFC3339Timestamp(&empty)
-		if !ok {
-			t.Fatal("expected empty value to be accepted")
-		}
-		if parsed != nil {
-			t.Fatal("expected parsed time to be nil")
-		}
-	})
-
-	t.Run("invalid value", func(t *testing.T) {
-		invalid := notRfc3339
-		parsed, ok := parseRFC3339Timestamp(&invalid)
-		if ok {
-			t.Fatal("expected invalid value to be rejected")
-		}
-		if parsed != nil {
-			t.Fatal("expected parsed time to be nil on invalid input")
-		}
-	})
-}
-
 func TestFormatTimestamp_Nil(t *testing.T) {
 	if value := formatTimestamp(nil); value != nil {
 		t.Fatalf("expected nil, got %v", *value)

@@ -212,14 +212,6 @@ func prepareKeyRotationSecrets(oldSecret, newSecret string) (keyRotationSecrets,
 	}, nil
 }
 
-func rotateDatabaseEncryptionKey(ctx context.Context, oldSecret, newSecret string) (keyRotationResult, error) {
-	secrets, err := prepareKeyRotationSecrets(oldSecret, newSecret)
-	if err != nil {
-		return keyRotationResult{}, err
-	}
-	return rotateDatabaseEncryptionKeyWithSecrets(ctx, secrets)
-}
-
 func rotateDatabaseEncryptionKeyWithSecrets(ctx context.Context, secrets keyRotationSecrets) (keyRotationResult, error) {
 	if db.DB == nil {
 		return keyRotationResult{}, errors.New("database is not connected")

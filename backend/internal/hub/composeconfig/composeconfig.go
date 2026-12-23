@@ -191,18 +191,6 @@ func ReleaseAgeChanged(columns []string) bool {
 	})
 }
 
-// CopySettings copies the settings x-orcacd can change, and which of them
-// it manages, from src to dst.
-func CopySettings(dst, src *models.Application) {
-	for _, s := range settings {
-		s.set(dst, s.get(src))
-	}
-	dst.ManagedSettings = src.ManagedSettings
-	dst.ReleaseAgeServiceOverrides = src.ReleaseAgeServiceOverrides
-	dst.AutoUpdateDisabledServices = src.AutoUpdateDisabledServices
-	dst.ComposeSettingsDisabled = src.ComposeSettingsDisabled
-}
-
 // ManagedChanges returns the settings managed by Git whose value differs
 // between the application as stored and as a request would change it.
 func ManagedChanges(stored, requested *models.Application) []string {

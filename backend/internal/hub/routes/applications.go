@@ -903,19 +903,6 @@ func fetchApplicationBundleAndCommit(ctx context.Context, repositoryID, branch, 
 	return applicationBundle{compose: composeFile, files: files}, latestCommit, nil
 }
 
-func parseRFC3339Timestamp(value *string) (*time.Time, bool) {
-	if value == nil || *value == "" {
-		return nil, true
-	}
-
-	parsed, err := time.Parse(time.RFC3339, *value)
-	if err != nil {
-		return nil, false
-	}
-
-	return &parsed, true
-}
-
 func formatTimestamp(value *time.Time) *string {
 	if value == nil {
 		return nil

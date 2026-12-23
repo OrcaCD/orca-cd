@@ -26,6 +26,14 @@ const (
 	testNewAppSecret = "new-secret-that-is-long-enough-32chars"
 )
 
+func rotateDatabaseEncryptionKey(ctx context.Context, oldSecret, newSecret string) (keyRotationResult, error) {
+	secrets, err := prepareKeyRotationSecrets(oldSecret, newSecret)
+	if err != nil {
+		return keyRotationResult{}, err
+	}
+	return rotateDatabaseEncryptionKeyWithSecrets(ctx, secrets)
+}
+
 type keyRotateFixture struct {
 	AgentID        string
 	ApplicationID  string
