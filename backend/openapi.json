@@ -10341,7 +10341,7 @@
     },
     "/applications/{id}/services/{action}": {
       "post": {
-        "description": "Starts, restarts or stops the existing containers of the services on the agent and waits until it is done. Nothing is pulled or recreated, and the next deployment starts stopped services again. Answers 422 for names that are no service of the compose file or when the agent is too old, 503 while the agent is offline, 504 when it doesn't respond in time and 502 when it fails. Needs the `application:deploy` permission.",
+        "description": "Starts, restarts or stops the existing containers of the services on the agent and waits until it is done. Nothing is pulled or recreated, and the next deployment starts stopped services again. Answers 422 when the agent is too old, 503 while it is offline, 504 when it doesn't respond in time and 502 when it fails or a service has no container. Needs the `application:deploy` permission.",
         "operationId": "run-application-service-action",
         "parameters": [
           {

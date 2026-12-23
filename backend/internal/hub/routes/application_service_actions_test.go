@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
@@ -150,8 +151,6 @@ func TestRunApplicationServiceActionHandler_Rejects(t *testing.T) {
 		wantStatus   int
 		wantBody     string
 	}{
-		{name: "unknown service", action: "stop", body: map[string]any{"services": []string{"app", "db"}},
-			capabilities: serviceActionCapabilities, wantStatus: http.StatusUnprocessableEntity, wantBody: "unknown compose services: db"},
 		{name: "empty service name", action: "stop", body: map[string]any{"services": []string{""}},
 			capabilities: serviceActionCapabilities, wantStatus: http.StatusBadRequest, wantBody: "invalid service name"},
 		{name: "unknown action", action: "pause", capabilities: serviceActionCapabilities, wantStatus: http.StatusBadRequest, wantBody: "path.action"},
@@ -194,7 +193,10 @@ func TestRunApplicationServiceActionHandler_AgentFailure(t *testing.T) {
 		t.Fatalf("expected 502 with the agent error, got %d: %s", w.Code, w.Body.String())
 	}
 	if got := countServiceActionAuditLogs(t, "started-services", app.Id); got != 0 {
-		t.Fatalf("expected no audit entry, got %d", got)
+		t.Fatalf("expected no audit entry for started services, got %d", got)
+	}
+	if got := countServiceActionAuditLogs(t, "requested-services-start", app.Id); got != 1 {
+		t.Fatalf("expected one audit entry for the request, got %d", got)
 	}
 }
 
@@ -218,20 +220,41 @@ func TestRunApplicationServiceActionHandler_HubNotInitialized(t *testing.T) {
 	}
 }
 
-func TestRunApplicationServiceActionHandler_InvalidComposeFile(t *testing.T) {
+func TestRunApplicationServiceActionHandler_AcceptsServicesMissingInTheSyncedComposeFile(t *testing.T) {
 	app := setupContainerTest(t)
-	app.ComposeFile = "services: ["
-	if err := db.DB.Select("compose_file").Updates(&app).Error; err != nil {
-		t.Fatalf("update compose file: %v", err)
-	}
 	agent := withServiceActionAgent(t, app.AgentId, serviceActionCapabilities, &messages.ServiceActionResult{Success: true})
 
-	w := serviceActionRequestTo(t, app.Id, "stop", map[string]any{"services": []string{"app"}})
-	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "compose file of the application is invalid") {
-		t.Fatalf("expected 422 for the invalid compose file, got %d: %s", w.Code, w.Body.String())
+	w := serviceActionRequestTo(t, app.Id, "stop", map[string]any{"services": []string{"still-running"}})
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
 	}
-	if reqs := agent.requests(); len(reqs) != 0 {
-		t.Fatalf("expected no agent request, got %+v", reqs)
+	if reqs := agent.requests(); len(reqs) != 1 || !slices.Equal(reqs[0].Services, []string{"still-running"}) {
+		t.Fatalf("unexpected agent requests: %+v", reqs)
+	}
+}
+
+func TestRunApplicationServiceActionHandler_AuditsAnUnknownOutcome(t *testing.T) {
+	origTimeout := serviceActionTimeout
+	t.Cleanup(func() { serviceActionTimeout = origTimeout })
+	serviceActionTimeout = 50 * time.Millisecond
+
+	app := setupContainerTest(t)
+	nop := zerolog.Nop()
+	websocket.DefaultHub = websocket.NewHub(&nop)
+	t.Cleanup(func() { websocket.DefaultHub = nil })
+	client, err := websocket.DefaultHub.Register(app.AgentId, nil)
+	if err != nil {
+		t.Fatalf("failed to register fake agent: %v", err)
+	}
+	client.SetCapabilities(serviceActionCapabilities)
+	t.Cleanup(client.Close)
+
+	w := serviceActionRequestTo(t, app.Id, "stop", nil)
+	if w.Code != http.StatusGatewayTimeout {
+		t.Fatalf("expected 504, got %d: %s", w.Code, w.Body.String())
+	}
+	if got := countServiceActionAuditLogs(t, "requested-services-stop", app.Id); got != 1 {
+		t.Fatalf("expected one audit entry for the request, got %d", got)
 	}
 }
 
