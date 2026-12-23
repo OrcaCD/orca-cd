@@ -142,7 +142,6 @@ export function NotificationSubscriptionFields({
 
 	return (
 		<Field data-invalid={isInvalid}>
-			<FieldDescription>{m.notificationEventsDescription()}</FieldDescription>
 			<Tabs
 				value={resource}
 				onValueChange={(next) => onResourceChange(next as NotificationResource)}
@@ -206,19 +205,22 @@ function ResourceSubscriptionFields({
 	return (
 		<>
 			<AccordionSection title={m.notificationEvents()} defaultOpen forceOpen={isInvalid}>
-				<div className="grid gap-3 rounded-md border p-3">
-					{getNotificationResourceEvents(resource).map((event) => (
-						<div key={event} className="flex items-center gap-2">
-							<Checkbox
-								id={`notification-event-${event}`}
-								checked={value.events.includes(event)}
-								onCheckedChange={(checked) => toggleEvent(event, checked === true)}
-							/>
-							<Label htmlFor={`notification-event-${event}`} className="font-normal">
-								{notificationEventLabels[event]()}
-							</Label>
-						</div>
-					))}
+				<div className="grid gap-2">
+					<FieldDescription>{m.notificationEventsDescription()}</FieldDescription>
+					<div className="grid gap-3 rounded-md border p-3">
+						{getNotificationResourceEvents(resource).map((event) => (
+							<div key={event} className="flex items-center gap-2">
+								<Checkbox
+									id={`notification-event-${event}`}
+									checked={value.events.includes(event)}
+									onCheckedChange={(checked) => toggleEvent(event, checked === true)}
+								/>
+								<Label htmlFor={`notification-event-${event}`} className="font-normal">
+									{notificationEventLabels[event]()}
+								</Label>
+							</div>
+						))}
+					</div>
 				</div>
 			</AccordionSection>
 
