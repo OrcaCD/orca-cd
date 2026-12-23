@@ -187,7 +187,7 @@ func TestOAuthFlow_MCPClient(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("tools/list: expected 200, got %d: %s", w.Code, w.Body.String())
 	}
-	if names, want := mcpToolNames(t, w), []string{"get_application", "list_applications"}; !slices.Equal(names, want) {
+	if names, want := mcpToolNames(t, w), mcpReadTools; !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}
 
@@ -330,7 +330,7 @@ func TestOAuthFlow_MCPSDKClient(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	want := []string{"deploy_application", "get_application", "list_agents", "list_applications", "preview_deploy"}
+	want := slices.Sorted(slices.Values(slices.Concat(mcpReadTools, mcpOtherTools)))
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}

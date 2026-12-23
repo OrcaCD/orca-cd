@@ -6,6 +6,7 @@ import (
 
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/version"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"gorm.io/gorm"
 )
@@ -22,6 +23,7 @@ type agentSummary struct {
 	Status        string     `json:"status" jsonschema:"online, offline or error"`
 	LastSeen      *time.Time `json:"lastSeen,omitempty"`
 	Version       string     `json:"version,omitempty"`
+	VersionStatus string     `json:"versionStatus" jsonschema:"upToDate, outdated, incompatible or unknown compared to the version of OrcaCD"`
 	DockerVersion string     `json:"dockerVersion,omitempty"`
 }
 
@@ -48,6 +50,7 @@ func (c *caller) listAgents(ctx context.Context, _ *mcp.CallToolRequest, _ struc
 			Status:        agentStatus(agent.Status),
 			LastSeen:      agent.LastSeen,
 			Version:       agent.Version,
+			VersionStatus: string(version.CheckAgentCompatibility(version.Version, agent.Version)),
 			DockerVersion: agent.DockerVersion,
 		})
 	}
