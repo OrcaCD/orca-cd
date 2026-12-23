@@ -1,6 +1,8 @@
 package mcpserver
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -86,6 +88,87 @@ func TestPreviewDeploy_WarnsAboutOfflineAgentAndUnknownDeployment(t *testing.T) 
 	}
 }
 
+func encodeFiles(t *testing.T, files models.DeploymentFiles) crypto.EncryptedBlob {
+	t.Helper()
+	encoded, err := models.EncodeDeploymentFiles(files)
+	if err != nil {
+		t.Fatalf("failed to encode files: %v", err)
+	}
+	return encoded
+}
+
+func TestPreviewDeploy_ListsChangedAdditionalFiles(t *testing.T) {
+	setupTestDB(t)
+	app := seedApplication(t, "web")
+	seedRunningDeployment(t, &app)
+	// The compose file is the running one, so only the files differ.
+	if _, err := gorm.G[models.ApplicationDeployment](db.DB).Where("application_id = ?", app.Id).
+		Select("compose_file", "additional_files").
+		Updates(t.Context(), models.ApplicationDeployment{
+			ComposeFile: crypto.EncryptedString(testComposeFile),
+			AdditionalFiles: encodeFiles(t, models.DeploymentFiles{
+				"same.conf": []byte("same"), "nginx.conf": []byte("old"), "old.conf": []byte("gone"),
+			}),
+		}); err != nil {
+		t.Fatalf("failed to set running files: %v", err)
+	}
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Update(t.Context(), "additional_files", encodeFiles(t, models.DeploymentFiles{
+			"same.conf": []byte("same"), "nginx.conf": []byte("password=hunter2"), "new.conf": []byte("new"),
+		})); err != nil {
+		t.Fatalf("failed to set files: %v", err)
+	}
+
+	session := connect(t, testUser(), rbac.Admin())
+	res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "preview_deploy", Arguments: map[string]any{"applicationId": app.Id}})
+	if err != nil || res.IsError {
+		t.Fatalf("preview_deploy failed: %v, %+v", err, res)
+	}
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatalf("marshal result: %v", err)
+	}
+	if strings.Contains(string(raw), "hunter2") {
+		t.Error("the preview must not contain the contents of additional files")
+	}
+
+	var out previewDeployOutput
+	if errText := callTool(t, session, "preview_deploy", map[string]any{"applicationId": app.Id}, &out); errText != "" {
+		t.Fatalf("preview_deploy failed: %s", errText)
+	}
+	want := []fileChange{{"new.conf", "added"}, {"nginx.conf", "modified"}, {"old.conf", "removed"}}
+	if !slices.Equal(out.ChangedFiles, want) {
+		t.Errorf("changed files = %v, want %v", out.ChangedFiles, want)
+	}
+	if !out.Changed || out.Diff != "" || len(out.Warnings) != 0 {
+		t.Errorf("expected a change without a compose diff or warnings, got %+v", out)
+	}
+}
+
+func TestPreviewDeploy_ReportsUnchangedDeployments(t *testing.T) {
+	setupTestDB(t)
+	app := seedApplication(t, "web")
+	seedRunningDeployment(t, &app)
+	files := encodeFiles(t, models.DeploymentFiles{"nginx.conf": []byte("same")})
+	if _, err := gorm.G[models.ApplicationDeployment](db.DB).Where("application_id = ?", app.Id).
+		Select("compose_file", "additional_files").
+		Updates(t.Context(), models.ApplicationDeployment{ComposeFile: crypto.EncryptedString(testComposeFile), AdditionalFiles: files}); err != nil {
+		t.Fatalf("failed to set running deployment: %v", err)
+	}
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).Update(t.Context(), "additional_files", files); err != nil {
+		t.Fatalf("failed to set files: %v", err)
+	}
+
+	session := connect(t, testUser(), rbac.Admin())
+	var out previewDeployOutput
+	if errText := callTool(t, session, "preview_deploy", map[string]any{"applicationId": app.Id}, &out); errText != "" {
+		t.Fatalf("preview_deploy failed: %s", errText)
+	}
+	if out.Changed || len(out.ChangedFiles) != 0 || len(out.Warnings) != 1 || !strings.Contains(out.Warnings[0], "same as the running") {
+		t.Errorf("expected an unchanged preview with a warning, got %+v", out)
+	}
+}
+
 func TestDeployApplication_DeploysPreview(t *testing.T) {
 	setupTestDB(t)
 	deployer := useStubDeployer(t)
@@ -144,6 +227,15 @@ func TestDeployApplication_RefusesStalePreviews(t *testing.T) {
 			change: func(t *testing.T, app *models.Application) {
 				if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).Update(t.Context(), "compose_file", crypto.EncryptedString("services: {}\n")); err != nil {
 					t.Fatalf("failed to change compose file: %v", err)
+				}
+			},
+		},
+		{
+			name: "additional files changed",
+			change: func(t *testing.T, app *models.Application) {
+				files := encodeFiles(t, models.DeploymentFiles{"nginx.conf": []byte("new")})
+				if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).Update(t.Context(), "additional_files", files); err != nil {
+					t.Fatalf("failed to change additional files: %v", err)
 				}
 			},
 		},
@@ -243,21 +335,32 @@ func TestDeployApplication_RequiresDeployPermission(t *testing.T) {
 	}
 }
 
-func TestDeployApplication_AgentOffline(t *testing.T) {
-	setupTestDB(t)
-	deployer := useStubDeployer(t)
-	deployer.err = application_deployer.ErrAgentOffline
-	app := seedApplication(t, "web")
-
-	session := connect(t, testUser(), rbac.Admin())
-	var previewed previewDeployOutput
-	if errText := callTool(t, session, "preview_deploy", map[string]any{"applicationId": app.Id}, &previewed); errText != "" {
-		t.Fatalf("preview_deploy failed: %s", errText)
+func TestDeployApplication_ExplainsAgentErrors(t *testing.T) {
+	tests := []struct {
+		err  error
+		want string
+	}{
+		{application_deployer.ErrAgentOffline, "agent is offline"},
+		{application_deployer.ErrAgentFileSyncUnsupported, "upgrade the agent"},
 	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			setupTestDB(t)
+			deployer := useStubDeployer(t)
+			deployer.err = tt.err
+			app := seedApplication(t, "web")
 
-	errText := callTool(t, session, "deploy_application", map[string]any{"applicationId": app.Id, "previewId": previewed.PreviewId}, nil)
-	if !strings.Contains(errText, "agent is offline") {
-		t.Errorf("error = %q, want an offline agent error", errText)
+			session := connect(t, testUser(), rbac.Admin())
+			var previewed previewDeployOutput
+			if errText := callTool(t, session, "preview_deploy", map[string]any{"applicationId": app.Id}, &previewed); errText != "" {
+				t.Fatalf("preview_deploy failed: %s", errText)
+			}
+
+			errText := callTool(t, session, "deploy_application", map[string]any{"applicationId": app.Id, "previewId": previewed.PreviewId}, nil)
+			if !strings.Contains(errText, tt.want) {
+				t.Errorf("error = %q, want it to contain %q", errText, tt.want)
+			}
+		})
 	}
 }
 

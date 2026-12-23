@@ -86,6 +86,7 @@ func TestValidPreview_RejectsChangedApplications(t *testing.T) {
 		"delete old images":  func(a *models.Application) { a.DeleteOldImages = true },
 		"commit":             func(a *models.Application) { a.Commit = "newer-commit" },
 		"compose file":       func(a *models.Application) { a.ComposeFile = "services: {}\n" },
+		"additional files":   func(a *models.Application) { a.AdditionalFiles = "other files" },
 		"running deployment": func(a *models.Application) { a.CurrentDeploymentId = &otherDeployment },
 		"rolled back":        func(a *models.Application) { a.RolledBackAt = &rolledBackAt },
 	} {
