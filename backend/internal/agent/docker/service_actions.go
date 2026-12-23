@@ -46,7 +46,11 @@ func (c *Client) RunServiceAction(ctx context.Context, appID string, action mess
 	}
 	project, err := c.serviceActionProject(ctx, appID, projectName, services)
 	if err != nil {
-		return err
+		// A broken or rejected compose file must not keep an application running.
+		if action != messages.ServiceAction_SERVICE_ACTION_STOP {
+			return err
+		}
+		c.log.Warn().Err(err).Str("application_id", appID).Msg("stopping services without their pre_stop hooks")
 	}
 	defer c.observeApplicationHealth(appID)
 
@@ -56,7 +60,7 @@ func (c *Client) RunServiceAction(ctx context.Context, appID string, action mess
 	case messages.ServiceAction_SERVICE_ACTION_RESTART:
 		return c.restartProject(ctx, project)
 	case messages.ServiceAction_SERVICE_ACTION_STOP:
-		return stopServices(ctx, c.compose, projectName, api.StopOptions{Project: project})
+		return c.stopProject(ctx, projectName, project, services)
 	default:
 		return fmt.Errorf("unsupported service action %v", action)
 	}
@@ -90,6 +94,20 @@ func (c *Client) serviceActionProject(ctx context.Context, appID, projectName st
 		return nil, fmt.Errorf("select services: %w", err)
 	}
 	return project, nil
+}
+
+// stopProject stops services and runs the pre_stop hooks of project, which is
+// nil when its compose file can't be used.
+func (c *Client) stopProject(ctx context.Context, projectName string, project *composetypes.Project, services []string) error {
+	if project != nil {
+		if err := stopServices(ctx, c.compose, projectName, api.StopOptions{Project: project}); err != nil {
+			return err
+		}
+	}
+	// Compose takes a container that can't run its pre_stop hook, such as a
+	// restarting or paused one, for stopped and leaves it alone. Without a
+	// project it knows no hooks and stops these containers too.
+	return stopServices(ctx, c.compose, projectName, api.StopOptions{Services: services})
 }
 
 // restartProject stops services with pre_stop hooks before the restart. Compose

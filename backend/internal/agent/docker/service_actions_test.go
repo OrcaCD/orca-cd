@@ -92,14 +92,14 @@ func readyTestClient(t *testing.T) *Client {
 func TestRunServiceAction_RunsComposeOnTheApplicationProject(t *testing.T) {
 	tests := []struct {
 		action messages.ServiceAction
-		want   string
+		want   []string
 	}{
-		{messages.ServiceAction_SERVICE_ACTION_START, "start"},
-		{messages.ServiceAction_SERVICE_ACTION_RESTART, "restart"},
-		{messages.ServiceAction_SERVICE_ACTION_STOP, "stop"},
+		{messages.ServiceAction_SERVICE_ACTION_START, []string{"start"}},
+		{messages.ServiceAction_SERVICE_ACTION_RESTART, []string{"restart"}},
+		{messages.ServiceAction_SERVICE_ACTION_STOP, []string{"stop", "stop"}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.want, func(t *testing.T) {
+		t.Run(tt.action.String(), func(t *testing.T) {
 			c := readyTestClient(t)
 			stubApplicationContainers(t, []container.Summary{projectContainer("billing", "web"), projectContainer("billing", "db")})
 			writeDeployedCompose(t, c, billingCompose)
@@ -109,8 +109,12 @@ func TestRunServiceAction_RunsComposeOnTheApplicationProject(t *testing.T) {
 				t.Fatalf("RunServiceAction: %v", err)
 			}
 
-			if len(*calls) != 1 || (*calls)[0].action != tt.want {
-				t.Fatalf("calls = %+v, want one %s", *calls, tt.want)
+			var actions []string
+			for _, call := range *calls {
+				actions = append(actions, call.action)
+			}
+			if !slices.Equal(actions, tt.want) {
+				t.Fatalf("actions = %v, want %v", actions, tt.want)
 			}
 			project := (*calls)[0].project
 			if project.Name != "billing" || !slices.Equal(project.ServiceNames(), []string{"web"}) {
@@ -123,6 +127,19 @@ func TestRunServiceAction_RunsComposeOnTheApplicationProject(t *testing.T) {
 	}
 }
 
+// requireStopWithoutHooks checks that the last call stops services without a
+// project, so that compose runs no hooks.
+func requireStopWithoutHooks(t *testing.T, calls []serviceActionCall, services ...string) {
+	t.Helper()
+	if len(calls) == 0 {
+		t.Fatal("compose was not called")
+	}
+	last := calls[len(calls)-1]
+	if last.action != "stop" || last.project != nil || !slices.Equal(last.services, services) {
+		t.Fatalf("last call = %+v, want a stop of %v without a project", last, services)
+	}
+}
+
 func TestRunServiceAction_TargetsEveryServiceWhenNoneAreNamed(t *testing.T) {
 	c := readyTestClient(t)
 	stubApplicationContainers(t, []container.Summary{projectContainer("billing", "web"), projectContainer("billing", "removed")})
@@ -132,9 +149,7 @@ func TestRunServiceAction_TargetsEveryServiceWhenNoneAreNamed(t *testing.T) {
 	if err := c.RunServiceAction(t.Context(), "app-1", messages.ServiceAction_SERVICE_ACTION_STOP, nil); err != nil {
 		t.Fatalf("RunServiceAction: %v", err)
 	}
-	if len(*calls) != 1 {
-		t.Fatalf("calls = %+v, want one stop", *calls)
-	}
+	requireStopWithoutHooks(t, *calls, "removed", "web")
 	// A service that is no longer in the compose file is stopped as well.
 	if services := (*calls)[0].project.ServiceNames(); !slices.Equal(services, []string{"removed", "web"}) {
 		t.Errorf("services = %v, want every service with a container", services)
@@ -165,8 +180,8 @@ func TestRunServiceAction_KeepsTheHooks(t *testing.T) {
 			if err := c.RunServiceAction(t.Context(), "app-1", action, nil); err != nil {
 				t.Fatalf("RunServiceAction: %v", err)
 			}
-			if len(*calls) != 1 {
-				t.Fatalf("calls = %+v, want one", *calls)
+			if len(*calls) == 0 {
+				t.Fatal("compose was not called")
 			}
 			web := (*calls)[0].project.Services["web"]
 			if len(web.PostStart) != 1 || len(web.PreStop) != 1 {
@@ -227,16 +242,58 @@ func TestRunServiceAction_RestartFailsWhenAPreStopHookFails(t *testing.T) {
 	}
 }
 
-func TestRunServiceAction_ChecksTheDeployedComposeFile(t *testing.T) {
-	tests := []struct {
-		name        string
-		composeFile string
-		wantErr     string
-	}{
-		{name: "missing", wantErr: "compose file not found"},
-		{name: "violates the policy", composeFile: "services:\n  web:\n    image: web:1\n    privileged: true\n", wantErr: "security policy"},
+var unusableComposeFiles = []struct {
+	name        string
+	composeFile string
+	wantErr     string
+}{
+	{name: "missing", wantErr: "compose file not found"},
+	{name: "broken", composeFile: "services: [", wantErr: "yaml"},
+	{name: "violates the policy", composeFile: "services:\n  web:\n    image: web:1\n    privileged: true\n", wantErr: "security policy"},
+}
+
+func TestRunServiceAction_StopsWithoutAUsableComposeFile(t *testing.T) {
+	for _, tt := range unusableComposeFiles {
+		t.Run(tt.name, func(t *testing.T) {
+			c := readyTestClient(t)
+			stubApplicationContainers(t, []container.Summary{projectContainer("billing", "web"), projectContainer("billing", "db")})
+			if tt.composeFile != "" {
+				writeDeployedCompose(t, c, tt.composeFile)
+			}
+			calls := stubServiceActions(t)
+
+			if err := c.RunServiceAction(t.Context(), "app-1", messages.ServiceAction_SERVICE_ACTION_STOP, []string{"web"}); err != nil {
+				t.Fatalf("RunServiceAction: %v", err)
+			}
+			if len(*calls) != 1 {
+				t.Fatalf("calls = %+v, want one stop", *calls)
+			}
+			requireStopWithoutHooks(t, *calls, "web")
+		})
 	}
-	for _, tt := range tests {
+}
+
+func TestRunServiceAction_StopFailsWhenAPreStopHookFails(t *testing.T) {
+	c := readyTestClient(t)
+	stubApplicationContainers(t, []container.Summary{projectContainer("billing", "web")})
+	writeDeployedCompose(t, c, hookedCompose)
+	hookErr := errors.New("drain failed")
+	stubServiceActions(t)
+	stopServices = func(_ context.Context, _ api.Compose, _ string, options api.StopOptions) error {
+		if options.Project == nil {
+			t.Error("the service was stopped despite its failed hook")
+		}
+		return hookErr
+	}
+
+	err := c.RunServiceAction(t.Context(), "app-1", messages.ServiceAction_SERVICE_ACTION_STOP, nil)
+	if !errors.Is(err, hookErr) {
+		t.Fatalf("err = %v, want %v", err, hookErr)
+	}
+}
+
+func TestRunServiceAction_ChecksTheDeployedComposeFile(t *testing.T) {
+	for _, tt := range unusableComposeFiles {
 		t.Run(tt.name, func(t *testing.T) {
 			c := readyTestClient(t)
 			stubApplicationContainers(t, []container.Summary{projectContainer("billing", "web")})

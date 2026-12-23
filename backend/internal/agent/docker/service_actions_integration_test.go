@@ -159,6 +159,56 @@ func TestRunServiceAction_RunsLifecycleHooks(t *testing.T) {
 	requireHooks("post_start", "pre_stop", "post_start", "pre_stop", "post_start", "pre_stop", "post_start")
 }
 
+func TestRunServiceAction_StopsContainersThatCannotRunTheirHook(t *testing.T) {
+	const appID = "orcacd-it-unhookable"
+	c := deployForServiceActions(t, appID, `services:
+  looping:
+    image: busybox:1.37
+    command: "false"
+    restart: always
+    pre_stop:
+      - command: ["true"]
+  paused:
+    image: busybox:1.37
+    command: sleep infinity
+    stop_grace_period: 0s
+    pre_stop:
+      - command: ["true"]
+  other:
+    image: busybox:1.37
+    command: sleep infinity
+    stop_grace_period: 0s
+`)
+	if _, err := c.cli.Client().ContainerPause(t.Context(), inspectServices(t, c, appID)["paused"].ID, client.ContainerPauseOptions{}); err != nil {
+		t.Fatalf("pause container: %v", err)
+	}
+	// Docker doubles the restart delay each time, so after a few restarts the
+	// container stays in the restarting state long enough for the stop.
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		looping := inspectServices(t, c, appID)["looping"]
+		if looping.RestartCount >= 5 && looping.State.Status == container.StateRestarting {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("container is %s after %d restarts, want it to crash-loop", looping.State.Status, looping.RestartCount)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	runServiceAction(t, c, appID, messages.ServiceAction_SERVICE_ACTION_STOP, "looping", "paused")
+
+	services := inspectServices(t, c, appID)
+	for _, name := range []string{"looping", "paused"} {
+		if status := services[name].State.Status; status != container.StateExited {
+			t.Errorf("%s is %s, want exited", name, status)
+		}
+	}
+	if status := services["other"].State.Status; status != container.StateRunning {
+		t.Errorf("other is %s, want running", status)
+	}
+}
+
 func containerOutput(t *testing.T, c *Client, containerID string) string {
 	t.Helper()
 	logs, err := c.cli.Client().ContainerLogs(t.Context(), containerID, client.ContainerLogsOptions{ShowStdout: true})
