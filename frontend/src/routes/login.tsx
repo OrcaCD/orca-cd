@@ -5,7 +5,6 @@ import { Fingerprint } from "lucide-react";
 import { z } from "zod";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
-import type { AuthProviderInfo } from "@/lib/oidc";
 import { API_BASE, fetcher } from "@/lib/api";
 import { getSetupStatus } from "@/lib/setup";
 import { m } from "@/lib/paraglide/messages";
@@ -17,35 +16,25 @@ const loginSearchSchema = z.object({
 	error: z.string().optional(),
 });
 
-function getOidcErrorMessages(): Record<string, string> {
-	return {
-		access_denied: m.oidcErrorAccessDenied(),
-		invalid_callback: m.oidcErrorInvalidCallback(),
-		missing_state: m.oidcErrorMissingState(),
-		provider_not_found: m.oidcErrorProviderNotFound(),
-		authentication_failed: m.oidcErrorAuthenticationFailed(),
-		email_not_verified: m.oidcErrorEmailNotVerified(),
-		signup_disabled: m.oidcErrorSignupDisabled(),
-		internal_error: m.oidcErrorInternalError(),
-		account_creation_failed: m.oidcErrorAccountCreationFailed(),
-		account_linking_failed: m.oidcErrorAccountLinkingFailed(),
-		account_update_failed: m.oidcErrorAccountUpdateFailed(),
-		provider_email_conflict: m.oidcErrorProviderEmailConflict(),
-		token_generation_failed: m.oidcErrorTokenGenerationFailed(),
-		role_sync_failed: m.oidcErrorRoleSyncFailed(),
-	};
-}
+const oidcErrors: Record<string, () => string> = {
+	access_denied: () => m.oidcErrorAccessDenied(),
+	invalid_callback: () => m.oidcErrorInvalidCallback(),
+	missing_state: () => m.oidcErrorMissingState(),
+	provider_not_found: () => m.oidcErrorProviderNotFound(),
+	authentication_failed: () => m.oidcErrorAuthenticationFailed(),
+	email_not_verified: () => m.oidcErrorEmailNotVerified(),
+	signup_disabled: () => m.oidcErrorSignupDisabled(),
+	internal_error: () => m.oidcErrorInternalError(),
+	account_creation_failed: () => m.oidcErrorAccountCreationFailed(),
+	account_linking_failed: () => m.oidcErrorAccountLinkingFailed(),
+	account_update_failed: () => m.oidcErrorAccountUpdateFailed(),
+	provider_email_conflict: () => m.oidcErrorProviderEmailConflict(),
+	token_generation_failed: () => m.oidcErrorTokenGenerationFailed(),
+	role_sync_failed: () => m.oidcErrorRoleSyncFailed(),
+};
 
-function getLoginErrorMessage(error?: string): string | null {
-	if (!error) {
-		return null;
-	}
-
-	if (!Object.keys(getOidcErrorMessages()).includes(error)) {
-		return m.oidcErrorAuthenticationFailed();
-	}
-
-	return getOidcErrorMessages()[error];
+function oidcErrorMessage(error: string): string {
+	return Object.hasOwn(oidcErrors, error) ? oidcErrors[error]() : m.oidcErrorAuthenticationFailed();
 }
 
 export const Route = createFileRoute("/login")({
@@ -63,7 +52,11 @@ export const Route = createFileRoute("/login")({
 
 		return { providers, localAuthEnabled, demo };
 	},
-	component: LoginComponent,
+	component: () => (
+		<AuthLayout>
+			<LoginPage />
+		</AuthLayout>
+	),
 	head: () => ({
 		meta: [
 			{
@@ -73,34 +66,9 @@ export const Route = createFileRoute("/login")({
 	}),
 });
 
-function LoginComponent() {
+function LoginPage() {
 	const { providers, localAuthEnabled, demo } = Route.useLoaderData();
-	const { error } = Route.useSearch();
-	const loginErrorMessage = getLoginErrorMessage(error);
-
-	return (
-		<AuthLayout>
-			<LoginForm
-				providers={providers}
-				localAuthEnabled={localAuthEnabled}
-				demo={demo}
-				loginErrorMessage={loginErrorMessage}
-			/>
-		</AuthLayout>
-	);
-}
-
-function LoginForm({
-	providers,
-	localAuthEnabled,
-	demo,
-	loginErrorMessage,
-}: {
-	providers: AuthProviderInfo[];
-	localAuthEnabled: boolean;
-	demo: boolean;
-	loginErrorMessage: string | null;
-}) {
+	const { error: oidcError } = Route.useSearch();
 	const navigate = useNavigate();
 	const { refreshAuth } = useAuth();
 	const [isLoading, setIsLoading] = useState(false);
@@ -136,7 +104,7 @@ function LoginForm({
 					{demo ? m.demoLoginDescription() : m.passkeyLoginDescription()}
 				</p>
 			</div>
-			{loginErrorMessage && <AuthErrorBanner message={loginErrorMessage} />}
+			{oidcError && <AuthErrorBanner message={oidcErrorMessage(oidcError)} />}
 			{(localAuthEnabled || demo) && (
 				<div className="flex flex-col gap-3">
 					<Button

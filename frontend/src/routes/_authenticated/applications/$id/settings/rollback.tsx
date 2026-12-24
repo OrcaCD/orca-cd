@@ -169,10 +169,7 @@ function RollbackSettingsPage() {
 
 	if (applicationError) {
 		return (
-			<ErrorAlert
-				title={m.somethingWentWrong()}
-				description={(applicationError as Error).message}
-			/>
+			<ErrorAlert title={m.somethingWentWrong()} error={(applicationError as Error).message} />
 		);
 	}
 	if (!application) {

@@ -57,13 +57,13 @@ function RepositoryLayout() {
 
 	const currentPage = sidebarGroups
 		.flatMap((group) => group.children)
-		.find((item) => isActivePath(pathname, item.to, id));
+		.find((item) => isActivePath(pathname, item.to.replace("$id", id)));
 	const onDetails = currentPage?.to === "/repositories/$id/details";
 	const repositoryName = repository?.name ?? id;
 
 	return (
 		<SidebarLayout
-			sidebar={<ResourceSidebar groups={sidebarGroups} pathname={pathname} id={id} />}
+			sidebar={<ResourceSidebar groups={sidebarGroups} id={id} />}
 			breadcrumb={
 				<>
 					<BreadcrumbItem>
@@ -109,7 +109,7 @@ function RepositoryLayout() {
 				) : (
 					<ErrorAlert
 						title={m.repositoryDetailsLoadFailed()}
-						description={error instanceof Error ? error.message : String(error)}
+						error={error instanceof Error ? error.message : String(error)}
 					/>
 				)
 			) : (

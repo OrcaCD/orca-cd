@@ -1,8 +1,10 @@
 import { Popover } from "@base-ui/react/popover";
+import { InfoIcon } from "lucide-react";
 import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
+import { Label } from "@/components/ui/label";
 
 // Action and navigation controls keep Tooltip so taps still perform their primary action.
 export function InfoTooltip({ children }: { children: ReactNode }) {
@@ -64,5 +66,32 @@ export function InfoTooltipContent({
 				</Popover.Positioner>
 			</Popover.Portal>
 		</>
+	);
+}
+
+function InfoIconTooltip({ children }: { children: ReactNode }) {
+	return (
+		<InfoTooltip>
+			<InfoTooltipTrigger
+				type="button"
+				aria-label={m.details()}
+				className="inline-flex min-h-6 min-w-6 cursor-help items-center justify-center"
+			>
+				<InfoIcon aria-hidden="true" className="size-3.5 cursor-help text-muted-foreground" />
+			</InfoTooltipTrigger>
+			<InfoTooltipContent>{children}</InfoTooltipContent>
+		</InfoTooltip>
+	);
+}
+
+export function LabelWithInfo({
+	info,
+	...labelProps
+}: { info: ReactNode } & ComponentProps<typeof Label>) {
+	return (
+		<div className="flex items-center gap-1.5">
+			<Label {...labelProps} />
+			<InfoIconTooltip>{info}</InfoIconTooltip>
+		</div>
 	);
 }

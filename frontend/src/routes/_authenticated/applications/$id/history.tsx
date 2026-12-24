@@ -87,10 +87,7 @@ function ApplicationHistoryPage() {
 					<Skeleton className="h-10 w-full" />
 				</div>
 			) : error ? (
-				<ErrorAlert
-					title={m.applicationHistoryLoadFailed()}
-					description={(error as Error).message}
-				/>
+				<ErrorAlert title={m.applicationHistoryLoadFailed()} error={(error as Error).message} />
 			) : (
 				<>
 					{historyLayout === "table" ? (

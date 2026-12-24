@@ -388,7 +388,7 @@ function ApplicationDetailsPage() {
 		<div className="space-y-6">
 			{data && rolledBack ? <RolledBackBanner application={data} /> : null}
 			{data?.lastSyncError && !rolledBack && (
-				<ErrorAlert title={m.syncFailed()} description={data.lastSyncError} />
+				<ErrorAlert title={m.syncFailed()} error={data.lastSyncError} />
 			)}
 			{data && catchUpState ? (
 				<div

@@ -88,12 +88,12 @@ export function UpcomingUpdates({
 			<Separator />
 			<CardContent className="space-y-4">
 				{updates?.checkError && (
-					<ErrorAlert title={m.upcomingUpdatesCheckFailed()} description={updates.checkError} />
+					<ErrorAlert title={m.upcomingUpdatesCheckFailed()} error={updates.checkError} />
 				)}
 				{loadError ? (
 					<ErrorAlert
 						title={m.upcomingUpdatesLoadFailed()}
-						description={loadError instanceof Error ? loadError.message : undefined}
+						error={loadError instanceof Error ? loadError.message : undefined}
 					/>
 				) : !application || !updates || !policy || !global ? (
 					<Skeleton className="h-32 w-full" />

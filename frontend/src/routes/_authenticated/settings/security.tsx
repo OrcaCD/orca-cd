@@ -7,7 +7,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAuth } from "@/lib/auth";
+import { canEditProfile, useAuth } from "@/lib/auth";
 import { useFetch } from "@/lib/api";
 import {
 	addPasskey,
@@ -18,6 +18,7 @@ import {
 } from "@/lib/passkeys";
 import { m } from "@/lib/paraglide/messages";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
+import { toastError } from "@/components/toast-error";
 
 export const Route = createFileRoute("/_authenticated/settings/security")({
 	component: SecuritySettingsPage,
@@ -34,7 +35,7 @@ function SecuritySettingsPage() {
 	const { auth } = useAuth();
 	return (
 		<div className="flex flex-col gap-6">
-			{auth.profile?.isLocal && !auth.profile?.demo ? (
+			{canEditProfile(auth.profile) ? (
 				<PasskeysCard />
 			) : (
 				<Card>
@@ -166,10 +167,7 @@ function SessionsCard() {
 			await logoutEverywhere();
 			await navigate({ to: "/login" });
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedSignOutEverywhere(),
-			});
+			toastError(err, m.failedSignOutEverywhere());
 		}
 	}
 

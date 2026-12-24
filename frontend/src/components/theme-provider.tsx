@@ -1,75 +1,60 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+	createContext,
+	use,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+	type ReactNode,
+} from "react";
 
-type Theme = "dark" | "light" | "system";
+type Theme = "dark" | "light";
 
-type ThemeProviderProps = {
-	children: React.ReactNode;
-	defaultTheme?: Theme;
-	storageKey?: string;
-};
+const storageKey = "orca-theme";
 
-type ThemeProviderState = {
-	theme: Theme;
-	setTheme: (theme: Theme) => void;
-};
+function initialTheme(): Theme {
+	const stored = localStorage.getItem(storageKey);
+	if (stored === "system") {
+		return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+	}
+	return stored === "light" ? "light" : "dark";
+}
 
-const initialState: ThemeProviderState = {
-	theme: "system",
-	setTheme: () => null,
-};
+const ThemeContext = createContext<{ theme: Theme; toggleTheme: () => void } | null>(null);
 
-const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
-
-export function ThemeProvider({
-	children,
-	defaultTheme = "system",
-	storageKey = "orca-theme",
-	...props
-}: ThemeProviderProps) {
-	const [theme, setTheme] = useState<Theme>(
-		() => (localStorage.getItem(storageKey) as Theme) || defaultTheme,
-	);
+export function ThemeProvider({ children }: { children: ReactNode }) {
+	const [theme, setTheme] = useState(initialTheme);
 
 	useEffect(() => {
-		const root = window.document.documentElement;
-
+		const root = document.documentElement;
 		root.classList.remove("light", "dark");
-
-		if (theme === "system") {
-			const systemTheme = window.matchMedia("(prefers-color-scheme: dark)").matches
-				? "dark"
-				: "light";
-
-			root.classList.add(systemTheme);
-			return;
-		}
-
 		root.classList.add(theme);
 	}, [theme]);
 
-	const storeTheme = useCallback(
-		(theme: Theme) => {
-			localStorage.setItem(storageKey, theme);
-			setTheme(theme);
-		},
-		[storageKey],
-	);
+	const toggleTheme = useCallback(() => {
+		const next = theme === "dark" ? "light" : "dark";
+		const update = () => {
+			localStorage.setItem(storageKey, next);
+			setTheme(next);
+		};
+		// The transition sweeps the whole screen, so it is skipped when less motion is requested.
+		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		if ("startViewTransition" in document && !reduceMotion) {
+			document.startViewTransition(update);
+		} else {
+			update();
+		}
+	}, [theme]);
 
-	const value = useMemo(() => ({ theme, setTheme: storeTheme }), [theme, storeTheme]);
+	const value = useMemo(() => ({ theme, toggleTheme }), [theme, toggleTheme]);
 
-	return (
-		<ThemeProviderContext.Provider {...props} value={value}>
-			{children}
-		</ThemeProviderContext.Provider>
-	);
+	return <ThemeContext value={value}>{children}</ThemeContext>;
 }
 
-export const useTheme = () => {
-	const context = useContext(ThemeProviderContext);
-
-	if (context === undefined) {
+export function useTheme() {
+	const context = use(ThemeContext);
+	if (!context) {
 		throw new Error("useTheme must be used within a ThemeProvider");
 	}
-
 	return context;
-};
+}

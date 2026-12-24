@@ -1,8 +1,14 @@
-import { Link } from "@tanstack/react-router";
+import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import type { FileRoutesByTo } from "@/routeTree.gen";
 import type { ReactNode } from "react";
-import { Breadcrumb, BreadcrumbList } from "@/components/ui/breadcrumb";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -24,50 +30,36 @@ import { m } from "@/lib/paraglide/messages";
 import { isApple } from "@/lib/utils";
 
 /** Section navigation uses the same quiet line marker as the primary navigation. */
-export const sidebarMenuButtonClass =
+const sidebarMenuButtonClass =
 	"relative text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent data-active:bg-transparent data-active:text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary before:opacity-0 data-active:before:opacity-100";
 
-type ResourceLink = {
+type SidebarPage = {
 	title: () => string;
 	icon: LucideIcon;
-	to: Extract<keyof FileRoutesByTo, `/${string}/$id/${string}`>;
 };
 
-export type ResourceGroup = {
-	title: () => string;
-	children: ResourceLink[];
-};
-
-export function isActivePath(pathname: string, to: string, id: string) {
-	const path = to.replace("$id", id);
+export function isActivePath(pathname: string, path: string) {
 	return pathname === path || pathname.startsWith(`${path}/`);
 }
 
-export function ResourceSidebar({
-	groups,
-	pathname,
-	id,
-}: {
-	groups: ResourceGroup[];
-	pathname: string;
-	id: string;
-}) {
+function PageGroup({ title, pages }: { title: string; pages: (SidebarPage & { path: string })[] }) {
 	const { isMobile, setOpenMobile } = useSidebar();
+	const pathname = usePathname();
 
-	return groups.map((group) => (
-		<SidebarGroup key={group.title()}>
-			<SidebarGroupLabel>{group.title()}</SidebarGroupLabel>
+	return (
+		<SidebarGroup>
+			<SidebarGroupLabel>{title}</SidebarGroupLabel>
 			<SidebarGroupContent>
 				<SidebarMenu>
-					{group.children.map(({ to, title, icon: Icon }) => (
-						<SidebarMenuItem key={to} className="mb-0.5">
+					{pages.map((page) => (
+						<SidebarMenuItem key={page.path} className="mb-0.5">
 							<SidebarMenuButton
-								isActive={isActivePath(pathname, to, id)}
+								isActive={isActivePath(pathname, page.path)}
 								className={sidebarMenuButtonClass}
 								render={
-									<Link to={to} params={{ id }} onClick={() => isMobile && setOpenMobile(false)}>
-										<Icon className="h-4 w-4" />
-										<span>{title()}</span>
+									<Link to={page.path} onClick={() => isMobile && setOpenMobile(false)}>
+										<page.icon />
+										<span>{page.title()}</span>
 									</Link>
 								}
 							/>
@@ -76,20 +68,76 @@ export function ResourceSidebar({
 				</SidebarMenu>
 			</SidebarGroupContent>
 		</SidebarGroup>
+	);
+}
+
+function usePathname() {
+	return useRouterState({ select: (state) => state.location.pathname });
+}
+
+export type SectionPage = SidebarPage & { to: keyof FileRoutesByTo };
+
+/** Layout of a section with a flat list of pages, like the user settings. */
+export function SectionLayout({
+	title,
+	sidebarTitle = title,
+	pages,
+}: {
+	title: string;
+	sidebarTitle?: string;
+	pages: SectionPage[];
+}) {
+	const pathname = usePathname();
+
+	return (
+		<SidebarLayout
+			sidebar={
+				<PageGroup title={sidebarTitle} pages={pages.map((page) => ({ ...page, path: page.to }))} />
+			}
+			breadcrumb={
+				<>
+					<BreadcrumbItem>
+						<BreadcrumbPage>{title}</BreadcrumbPage>
+					</BreadcrumbItem>
+					<BreadcrumbSeparator />
+					<BreadcrumbItem>
+						<BreadcrumbPage>{pages.find((page) => page.to === pathname)?.title()}</BreadcrumbPage>
+					</BreadcrumbItem>
+				</>
+			}
+		>
+			<Outlet />
+		</SidebarLayout>
+	);
+}
+
+type ResourcePage = SidebarPage & {
+	to: Extract<keyof FileRoutesByTo, `/${string}/$id/${string}`>;
+};
+
+export type ResourceGroup = {
+	title: () => string;
+	children: ResourcePage[];
+};
+
+/** Pages about a single resource. */
+export function ResourceSidebar({ groups, id }: { groups: ResourceGroup[]; id: string }) {
+	return groups.map((group) => (
+		<PageGroup
+			key={group.title()}
+			title={group.title()}
+			pages={group.children.map((page) => ({ ...page, path: page.to.replace("$id", id) }))}
+		/>
 	));
 }
 
 interface SidebarLayoutProps {
 	sidebar: ReactNode;
-	/** Breadcrumb items rendered next to the sidebar toggle. */
 	breadcrumb: ReactNode;
 	children: ReactNode;
 }
 
-/**
- * Shell of the pages with a section sidebar (application, repository, settings and admin). The
- * sidebar is fixed below the sticky app header, whose height is provided by AppHeader.
- */
+/** The sidebar is fixed below the sticky app header, whose height is provided by AppHeader. */
 export function SidebarLayout({ sidebar, breadcrumb, children }: SidebarLayoutProps) {
 	return (
 		<SidebarProvider className="min-h-[calc(100svh-var(--app-header-height))]">

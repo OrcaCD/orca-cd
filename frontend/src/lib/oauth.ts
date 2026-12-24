@@ -8,7 +8,6 @@ export interface OAuthAuthorizationRequest {
 	// host that publishes it. The hub fetched the name and the redirects from
 	// there.
 	clientHost?: string;
-	// Where the user returns to after answering
 	redirectUri: string;
 	scopes: { scope: ApiTokenScope; grantable: boolean }[];
 	// Whether the user may create API tokens, which the client gets one of

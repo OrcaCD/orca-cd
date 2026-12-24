@@ -30,9 +30,7 @@ export function InspectPanel({
 	const filename = `${container.name.replace(/^\//, "")}-inspect.json`;
 
 	if (error && !data) {
-		return (
-			<ErrorAlert title={m.monitoringInspectFailed()} description={(error as Error).message} />
-		);
+		return <ErrorAlert title={m.monitoringInspectFailed()} error={(error as Error).message} />;
 	}
 
 	if (isLoading || !data) {
