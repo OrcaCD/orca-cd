@@ -160,6 +160,10 @@ var AdminCreateOIDCProviderHandler = restapi.Handler(huma.Operation{
 	if !isHTTPURL(req.IssuerURL) {
 		return nil, huma.Error400BadRequest("invalid request: name, issuerUrl, clientId, and clientSecret are required and must be valid")
 	}
+	name, err := trimName(req.Name, 1)
+	if err != nil {
+		return nil, err
+	}
 
 	if err := validateOIDCIssuer(ctx, req.IssuerURL); err != nil {
 		return nil, huma.Error400BadRequest("failed to discover OIDC provider at the given issuer URL")
@@ -181,7 +185,7 @@ var AdminCreateOIDCProviderHandler = restapi.Handler(huma.Operation{
 	}
 
 	provider := models.OIDCProvider{
-		Name:                 req.Name,
+		Name:                 name,
 		IssuerURL:            req.IssuerURL,
 		ClientId:             req.ClientId,
 		ClientSecret:         crypto.EncryptedString(req.ClientSecret),
@@ -222,6 +226,10 @@ var AdminUpdateOIDCProviderHandler = restapi.Handler(huma.Operation{
 	if !isHTTPURL(req.IssuerURL) {
 		return nil, huma.Error400BadRequest("invalid request: name, issuerUrl, and clientId are required and must be valid")
 	}
+	name, err := trimName(req.Name, 1)
+	if err != nil {
+		return nil, err
+	}
 
 	existing, err := gorm.G[models.OIDCProvider](db.DB).Where("id = ?", id).First(ctx)
 	if err != nil {
@@ -236,7 +244,7 @@ var AdminUpdateOIDCProviderHandler = restapi.Handler(huma.Operation{
 
 	wasEnabled := existing.Enabled
 	previousGroupsClaim := existing.GroupsClaim
-	existing.Name = req.Name
+	existing.Name = name
 	existing.IssuerURL = req.IssuerURL
 	existing.ClientId = req.ClientId
 	existing.Scopes = req.Scopes

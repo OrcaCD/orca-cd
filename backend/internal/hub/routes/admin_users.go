@@ -188,12 +188,16 @@ var AdminCreateUserHandler = restapi.Handler(huma.Operation{
 	if err := binding.Validator.ValidateStruct(emailAddress{Email: req.Email}); err != nil {
 		return nil, huma.Error400BadRequest("invalid request: name and email are required and must be valid")
 	}
+	name, err := trimName(req.Name, 3)
+	if err != nil {
+		return nil, err
+	}
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 	roleIds := uniqueIds(req.RoleIds)
 
-	user := models.User{Name: req.Name, Email: req.Email, LocalAuthEnabled: true}
+	user := models.User{Name: name, Email: req.Email, LocalAuthEnabled: true}
 	enrollmentToken := ""
-	err := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if req.RoleIds == nil {
 			role, err := rbac.BuiltInRole(ctx, tx, models.RoleBuiltInUser)
 			if err != nil {
@@ -269,6 +273,7 @@ var AdminUpdateUserHandler = restapi.Handler(huma.Operation{
 			return nil, huma.Error400BadRequest("cannot update a managed user")
 		}
 	} else {
+		req.Name = strings.TrimSpace(req.Name)
 		if err := binding.Validator.ValidateStruct(adminUserProfile{Name: req.Name, Email: req.Email}); err != nil {
 			return nil, huma.Error400BadRequest("invalid request: name and email are required and must be valid")
 		}

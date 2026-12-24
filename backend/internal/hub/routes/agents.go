@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/auth"
 	"github.com/OrcaCD/orca-cd/internal/hub/crypto"
@@ -48,6 +49,16 @@ func normalizeAgentAllowedIPs(entries []string) ([]string, error) {
 		return nil, fmt.Errorf("list exceeds maximum of %d entries", maxAgentAllowedIPs)
 	}
 	return result, nil
+}
+
+// trimName removes the spaces around a name. The minimum length is checked again, as
+// the schema only checks the name as it was sent.
+func trimName(name string, minLength int) (string, error) {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) < minLength {
+		return "", huma.Error400BadRequest("invalid name: too short without the spaces around it")
+	}
+	return name, nil
 }
 
 func defaultString(value, fallback string) string {
@@ -270,6 +281,10 @@ var CreateAgentHandler = restapi.Handler(huma.Operation{
 	Errors:        []int{http.StatusBadRequest, http.StatusForbidden},
 }, func(ctx context.Context, input *struct{ Body createAgentRequest }) (*agentWithTokenOutput, error) {
 	req := input.Body
+	name, err := trimName(req.Name, 1)
+	if err != nil {
+		return nil, err
+	}
 	allowedIPs, err := normalizeAgentAllowedIPs(req.AllowedIPs)
 	if err != nil {
 		return nil, huma.Error400BadRequest("invalid allowed IPs: " + err.Error())
@@ -282,7 +297,7 @@ var CreateAgentHandler = restapi.Handler(huma.Operation{
 
 	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		agent = models.Agent{
-			Name:       crypto.EncryptedString(req.Name),
+			Name:       crypto.EncryptedString(name),
 			Icon:       defaultString(req.Icon, defaultAgentIcon),
 			Status:     models.AgentStatusOffline,
 			AllowedIPs: allowedIPs,
@@ -349,7 +364,11 @@ var UpdateAgentHandler = restapi.Handler(huma.Operation{
 }) (*agentOutput, error) {
 	id, req := input.ID, input.Body
 
-	updates := models.Agent{Name: crypto.EncryptedString(req.Name)}
+	name, err := trimName(req.Name, 1)
+	if err != nil {
+		return nil, err
+	}
+	updates := models.Agent{Name: crypto.EncryptedString(name)}
 	columns := []any{}
 	if req.Icon != "" {
 		updates.Icon = req.Icon
