@@ -3,7 +3,7 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { ArrowRight, Bell, Info, WebhookIcon } from "lucide-react";
 import { useState } from "react";
 import z from "zod";
-import { CardStackSkeleton } from "@/components/collection-states";
+import { CardStackSkeleton } from "@/components/resources/collection-states";
 import ErrorAlert from "@/components/alerts/error-alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

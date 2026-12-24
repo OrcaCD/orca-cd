@@ -6,7 +6,7 @@ import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
 import { cn } from "@/lib/utils";
 import { useApplicationActivity } from "./activity";
-import { Metric, OverviewCardHeader } from "./overview-card";
+import { Metric, OverviewCardHeader } from "@/components/metric-card";
 
 export function DeploymentActivityCard() {
 	const { data } = useApplicationActivity();

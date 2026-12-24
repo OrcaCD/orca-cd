@@ -23,10 +23,10 @@ import { DialogDropdownMenu, DialogDropdownMenuContent } from "@/components/dial
 import { useFetch } from "@/lib/api";
 import { deleteOIDCProvider, type OIDCProviderDetail } from "@/lib/oidc";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
-import UpsertOIDCProviderDialog from "@/components/dialogs/upsert-oidc-provider-dialog";
+import UpsertOIDCProviderDialog from "@/components/oidc/upsert-oidc-provider-dialog";
 import CopyButton from "@/components/copy-btn";
 import { m } from "@/lib/paraglide/messages";
-import { CardStackSkeleton } from "@/components/collection-states";
+import { CardStackSkeleton } from "@/components/resources/collection-states";
 
 export const Route = createFileRoute("/_authenticated/admin/oidc-providers")({
 	component: OIDCProvidersPage,

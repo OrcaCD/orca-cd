@@ -1,7 +1,7 @@
 import { Cable, Cpu, ListOrdered } from "lucide-react";
 import type { ReactNode } from "react";
 import { DiscretePips, Mono, StatRow, SubGroupLabel } from "@/components/diagnostics/primitives";
-import { Metric, OverviewCardHeader, type MetricTone } from "@/components/overview/overview-card";
+import { Metric, OverviewCardHeader, type MetricTone } from "@/components/metric-card";
 import { Card, CardContent } from "@/components/ui/card";
 import {
 	formatCount,

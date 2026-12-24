@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ApplicationEventStatusBadge } from "@/components/badges/application-event-status-badge";
+import { ApplicationEventStatusBadge } from "@/components/applications/history/event-status-badge";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { History } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -23,7 +23,7 @@ import type { ApplicationActivityDeployment } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { RelativeTime } from "@/components/relative-time";
 import { useApplicationActivity } from "./activity";
-import { OverviewCardHeader } from "./overview-card";
+import { OverviewCardHeader } from "@/components/metric-card";
 
 export function RecentDeploymentsCard() {
 	const { data } = useApplicationActivity();

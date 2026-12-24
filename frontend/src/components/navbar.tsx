@@ -24,7 +24,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { ModeToggle, useThemeTransition } from "./mode-toggle";
+import { ModeToggle, useThemeTransition } from "./theme-toggle";
 import { useTheme } from "./theme-provider";
 import { useAuth } from "@/lib/auth";
 import { usePermissions } from "@/lib/permissions";

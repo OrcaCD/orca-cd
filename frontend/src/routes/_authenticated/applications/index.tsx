@@ -5,7 +5,7 @@ import {
 	ResourceGrid,
 	ResourceGridSkeleton,
 	ResourceTableSkeleton,
-} from "@/components/collection-states";
+} from "@/components/resources/collection-states";
 import { Button } from "@/components/ui/button";
 import { Container, Plus } from "lucide-react";
 import { ResourceToolbar } from "@/components/resource-toolbar";
@@ -14,13 +14,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { ResourceTable } from "@/components/tables/resource-table";
-import { columns } from "@/components/tables/applications/columns";
-import { ApplicationCard } from "@/components/cards/application-card";
+import { columns } from "@/components/applications/application-columns";
+import { ApplicationCard } from "@/components/applications/application-card";
 import { useFetch } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
 import { usePreferredLayout } from "@/lib/layout-preference";
-import UpsertApplicationDialog from "@/components/dialogs/upsert-application";
+import UpsertApplicationDialog from "@/components/applications/create-application-dialog";
 import { useSharedDialog } from "@/hooks/use-shared-dialog";
 import {
 	fleetCategories,
