@@ -4,7 +4,12 @@ import { test, expect, type Page } from "@playwright/test";
 import { APP_URL } from "./const.ts";
 import { api, seedRepository, type ApiRepository } from "./helpers/api.ts";
 import { commit, deleteRepo, pushSignedCommit } from "./helpers/gitea-mock.ts";
-import { applicationEvents, getApplication, type ApiAgent } from "./helpers/setup.ts";
+import {
+	applicationEvents,
+	getApplication,
+	type ApiAgent,
+	newAuthenticatedContext,
+} from "./helpers/setup.ts";
 
 // Real commits signed with throwaway keys, shared with the backend unit tests
 const FIXTURES = join(import.meta.dirname, "../../backend/internal/hub/commitsigning/testdata");
@@ -55,7 +60,7 @@ function createApplication(page: Page) {
 }
 
 test.beforeAll(async ({ browser }) => {
-	const context = await browser.newContext({ storageState: "playwright/.auth/user.json" });
+	const context = await newAuthenticatedContext(browser);
 	const page = await context.newPage();
 	repo = await seedRepository(
 		page,
@@ -71,7 +76,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async ({ browser }) => {
-	const context = await browser.newContext({ storageState: "playwright/.auth/user.json" });
+	const context = await newAuthenticatedContext(browser);
 	try {
 		const page = await context.newPage();
 		await page.goto(`${APP_URL}/repositories`);

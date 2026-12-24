@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppWindow, Clock, KeyRound, RefreshCw } from "lucide-react";
 import ErrorAlert from "@/components/alerts/error-alert";
 import { RepositoryStatusBadge } from "@/components/repositories/repository-status-badge";
-import { getSyncTypeIcon } from "@/components/repositories/repository-sync-type";
+import { GitProviderIcon } from "@/components/repositories/git-provider-icon";
+import { SyncTypeIcon } from "@/components/repositories/repository-sync-type";
 import { EmptyState } from "@/components/empty-state";
 import { RelativeTime } from "@/components/relative-time";
 import {
@@ -15,14 +16,9 @@ import { columns } from "@/components/applications/application-columns";
 import { ResourceTable } from "@/components/tables/resource-table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFetch } from "@/lib/api";
-import type { ApplicationListItem } from "@/lib/applications";
+import { useApplications } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
-import {
-	getGitProviderIconClass,
-	getGitProviderIconPath,
-	type Repository,
-} from "@/lib/repositories";
+import { type Repository, useRepository } from "@/lib/repositories";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/repositories/$id/details")({
@@ -33,7 +29,7 @@ export const Route = createFileRoute("/_authenticated/repositories/$id/details")
 });
 
 function RepositoryApplications({ repositoryId }: { repositoryId: string }) {
-	const { data } = useFetch<ApplicationListItem[]>("/applications");
+	const { data } = useApplications();
 	const apps = data?.filter((app) => app.repositoryId === repositoryId);
 
 	return (
@@ -69,10 +65,10 @@ function RepositoryHeader({ repository }: { repository: Repository }) {
 		<div className="flex flex-wrap items-start justify-between gap-3">
 			<div className="flex min-w-0 items-center gap-3">
 				<div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted ring-1 ring-foreground/5 ring-inset">
-					<img
-						src={getGitProviderIconPath(repository.provider)}
+					<GitProviderIcon
+						provider={repository.provider}
 						alt={m.gitProviderAlt()}
-						className={cn("size-5", getGitProviderIconClass(repository.provider))}
+						className="size-5"
 					/>
 				</div>
 				<div className="min-w-0">
@@ -100,7 +96,7 @@ function RepositoryHeader({ repository }: { repository: Repository }) {
 function RepositoryDetailsPage() {
 	const { id } = Route.useParams();
 	// Errors are shown by the layout
-	const { data: repository } = useFetch<Repository>(`/repositories/${id}`);
+	const { data: repository } = useRepository(id);
 
 	if (!repository) {
 		return (
@@ -132,7 +128,7 @@ function RepositoryDetailsPage() {
 				</SummaryCard>
 
 				<SummaryCard
-					icon={getSyncTypeIcon(repository.syncType, "size-4")}
+					icon={<SyncTypeIcon syncType={repository.syncType} className="size-4" />}
 					label={m.columnSyncType()}
 				>
 					<span className="text-sm font-medium">{getTriggerLabel(repository)}</span>

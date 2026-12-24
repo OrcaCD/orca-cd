@@ -58,7 +58,7 @@ import {
 } from "@/components/applications/compose-diff-lines";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import ErrorAlert from "@/components/alerts/error-alert";
-import { getSyncTypeIcon, getSyncTypeLabel } from "@/components/repositories/repository-sync-type";
+import { SyncTypeIcon, syncTypeLabel } from "@/components/repositories/repository-sync-type";
 import { ApplicationEventSource } from "@/lib/application-events";
 import { syncRepository, type Repository } from "@/lib/repositories";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -582,8 +582,8 @@ function ApplicationDetailsPage() {
 
 			<div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-1">
 				{data ? (
-					<InfoMeta icon={getSyncTypeIcon(data.repositorySyncType, "")}>
-						{m.applicationInfoRepositorySync({ type: getSyncTypeLabel(data.repositorySyncType) })}
+					<InfoMeta icon={<SyncTypeIcon syncType={data.repositorySyncType} />}>
+						{m.applicationInfoRepositorySync({ type: syncTypeLabel(data.repositorySyncType) })}
 					</InfoMeta>
 				) : null}
 				{imageSyncTriggers ? <InfoMeta icon={<ImageDown />}>{imageSyncTriggers}</InfoMeta> : null}

@@ -22,7 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFetch } from "@/lib/api";
 import type { Agent } from "@/lib/agents";
-import { type Repository } from "@/lib/repositories";
+import type { Repository, RepositoryTreeEntry } from "@/lib/repositories";
 import {
 	Select,
 	SelectContent,
@@ -40,7 +40,6 @@ import {
 	maxAdditionalFiles,
 } from "@/components/applications/additional-files-field";
 import { ComposeFileField, isComposeFile } from "@/components/applications/compose-file-field";
-import type { RepositoryTreeEntry } from "@/components/repositories/repository-file-browser";
 import LucideIconPicker, { type LucideIconName } from "@/components/lucide-icon-picker";
 
 export const applicationSchema = z.object({

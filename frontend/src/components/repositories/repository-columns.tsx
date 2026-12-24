@@ -6,7 +6,7 @@ import {
 	useRepositoryActions,
 } from "@/components/repositories/repository-actions";
 import { RepositoryStatusBadge } from "@/components/repositories/repository-status-badge";
-import { RepositorySyncTypeBadge } from "@/components/repositories/repository-sync-type";
+import { SyncTypeIcon, syncTypeLabel } from "@/components/repositories/repository-sync-type";
 import type { Repository } from "@/lib/repositories";
 import { m } from "@/lib/paraglide/messages";
 import { dataTableFeatures } from "@/components/tables/table-features";
@@ -32,21 +32,19 @@ export const columns: ColumnDef<typeof dataTableFeatures, Repository>[] = [
 		header: m.columnSyncType(),
 		cell: ({ row }) => {
 			const syncType = row.original.syncType;
-			return <RepositorySyncTypeBadge syncType={syncType} />;
+			return (
+				<div className="flex items-center gap-2">
+					<SyncTypeIcon syncType={syncType} className="h-4 w-4" />
+					{syncTypeLabel(syncType)}
+				</div>
+			);
 		},
 	},
 	{
 		accessorKey: "lastSyncedAt",
-		sortFn: (rowA, rowB) => {
-			const firstSync = rowA.original.lastSyncedAt
-				? new Date(rowA.original.lastSyncedAt).getTime()
-				: 0;
-			const secondSync = rowB.original.lastSyncedAt
-				? new Date(rowB.original.lastSyncedAt).getTime()
-				: 0;
-
-			return firstSync - secondSync;
-		},
+		sortFn: (rowA, rowB) =>
+			new Date(rowA.original.lastSyncedAt ?? 0).getTime() -
+			new Date(rowB.original.lastSyncedAt ?? 0).getTime(),
 		header: m.columnLastSync(),
 		cell: ({ row }) => {
 			const lastSyncedAt = row.original.lastSyncedAt;

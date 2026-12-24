@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { AppWindow, RefreshCw } from "lucide-react";
 import { RelativeTime } from "@/components/relative-time";
 import { RepositoryStatusBadge } from "@/components/repositories/repository-status-badge";
-import { getSyncTypeIcon } from "@/components/repositories/repository-sync-type";
+import { SyncTypeIcon } from "@/components/repositories/repository-sync-type";
 import {
 	getTriggerLabel,
 	RepositoryActions,
@@ -74,7 +74,7 @@ export function RepositoryCard({
 				<CardError message={repository.lastSyncError} className="mt-2" />
 			)}
 			<div className="mt-3 flex min-h-6 items-center gap-1.5 text-xs text-muted-foreground">
-				{getSyncTypeIcon(repository.syncType, "size-3.5 shrink-0")}
+				<SyncTypeIcon syncType={repository.syncType} className="size-3.5 shrink-0" />
 				<span className="truncate">{getTriggerLabel(repository)}</span>
 				{actions.canSync && (
 					<Button
