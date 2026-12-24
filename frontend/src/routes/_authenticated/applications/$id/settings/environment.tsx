@@ -27,7 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { useFetch } from "@/lib/api";
-import type { Application } from "@/lib/applications";
+import { useApplication } from "@/lib/applications";
 import {
 	buildEnvFileExample,
 	buildEnvRows,
@@ -42,7 +42,8 @@ import {
 } from "@/lib/application-env";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
+import { toastError } from "@/components/toast-error";
 
 export const Route = createFileRoute("/_authenticated/applications/$id/settings/environment")({
 	component: EnvironmentPage,
@@ -56,7 +57,7 @@ export const Route = createFileRoute("/_authenticated/applications/$id/settings/
 });
 
 function NoEnvFilesCard({ id }: { id: string }) {
-	const { data: application } = useFetch<Application>(`/applications/${id}`);
+	const { data: application } = useApplication(id);
 	const composeFile = application?.composeFile ?? "";
 	const example = useMemo(() => buildEnvFileExample(composeFile), [composeFile]);
 	const content = example.lines.join("\n");
@@ -174,10 +175,7 @@ function EnvironmentPage() {
 			if (isEnvConflict(err)) {
 				setConflictOpen(true);
 			} else {
-				toast.add({
-					type: "error",
-					title: err instanceof Error ? err.message : m.envSaveFailed(),
-				});
+				toastError(err, m.envSaveFailed());
 				// The values were written, so the local edits are obsolete
 				if (isEnvSavedButRedeployFailed(err)) {
 					await handleReload();
@@ -199,7 +197,7 @@ function EnvironmentPage() {
 				>
 					<TriangleAlert />
 					<AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-						<span>{error instanceof Error ? error.message : m.envLoadFailed()}</span>
+						<span>{errorMessage(error, m.envLoadFailed())}</span>
 						<Button variant="outline" size="sm" onClick={handleReload} disabled={isValidating}>
 							{m.envReload()}
 						</Button>
@@ -223,8 +221,8 @@ function EnvironmentPage() {
 								rows={rowsByPath.get(file.path) ?? []}
 								disabled={isBusy}
 								readOnly={!canUpdate}
-								onDraftChange={(key, entry, draft) =>
-									setDrafts((current) => setEnvDraft(current, file.path, key, entry, draft))
+								onDraftChange={(key, draft) =>
+									setDrafts((current) => setEnvDraft(current, file, key, draft))
 								}
 							/>
 						))}

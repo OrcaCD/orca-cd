@@ -1,7 +1,7 @@
 import { Cable, Cpu, ListOrdered } from "lucide-react";
 import type { ReactNode } from "react";
 import { DiscretePips, Mono, StatRow, SubGroupLabel } from "@/components/diagnostics/primitives";
-import { Metric, OverviewCardHeader, type MetricTone } from "@/components/metric-card";
+import { Metric, MetricCardHeader } from "@/components/metric-card";
 import { Card, CardContent } from "@/components/ui/card";
 import {
 	formatCount,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/diagnostics";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
+import type { MetricTone } from "@/lib/status-tone";
 import { cn, formatBytes, formatDuration, formatInterval } from "@/lib/utils";
 
 function ProcessMetricCell({
@@ -50,7 +51,7 @@ export function ProcessCard({ process }: { process: DiagnosticsProcess }) {
 
 	return (
 		<Card className="lg:col-span-2 xl:col-span-1">
-			<OverviewCardHeader
+			<MetricCardHeader
 				icon={Cpu}
 				title={m.diagnosticsProcessTitle()}
 				description={m.diagnosticsProcessStarted({ time: startedLabel })}
@@ -96,7 +97,7 @@ export function QueueCard({ queue }: { queue: DiagnosticsQueue }) {
 
 	return (
 		<Card>
-			<OverviewCardHeader
+			<MetricCardHeader
 				icon={ListOrdered}
 				title={m.diagnosticsQueueTitle()}
 				description={m.diagnosticsQueueDescription()}
@@ -197,7 +198,7 @@ export function ConnectionsCard({ connections }: { connections: DiagnosticsConne
 
 	return (
 		<Card>
-			<OverviewCardHeader
+			<MetricCardHeader
 				icon={Cable}
 				title={m.diagnosticsConnectionsTitle()}
 				description={m.diagnosticsConnectionsDescription()}

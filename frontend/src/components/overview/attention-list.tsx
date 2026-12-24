@@ -1,17 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, RotateCcw, RotateCw, TriangleAlert } from "lucide-react";
-import { useState } from "react";
-import { toast } from "@/components/ui/toast";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { deployApplication } from "@/lib/applications";
+import { useDeployApplication } from "@/components/applications/use-deploy-application";
 import { AgentStatus } from "@/lib/agents";
 import { m } from "@/lib/paraglide/messages";
-import { statusDotClass } from "@/lib/status-tone";
 import { usePermissions } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { getStatusIndicator, type AttentionItem } from "@/lib/fleet";
+import { statusDotClass } from "@/lib/status-tone";
 
 const maxVisibleItems = 5;
 
@@ -44,27 +42,9 @@ export function AttentionList({ items }: { items: AttentionItem[] }) {
 
 function AttentionRow({ item }: { item: AttentionItem }) {
 	const { app, reason, agentStatus } = item;
-	const [deploying, setDeploying] = useState(false);
+	const deploy = useDeployApplication(app.id);
 	const { can } = usePermissions();
 	const status = getStatusIndicator(app);
-
-	const handleRetry = async () => {
-		setDeploying(true);
-		try {
-			await deployApplication(app.id);
-			toast.add({
-				type: "success",
-				title: m.deploymentStarted(),
-			});
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedDeployApplication(),
-			});
-		} finally {
-			setDeploying(false);
-		}
-	};
 
 	return (
 		<li className="flex items-start gap-x-3 gap-y-2 px-4 py-2.5 transition-colors hover:bg-muted/40 sm:items-center sm:py-2">
@@ -98,8 +78,8 @@ function AttentionRow({ item }: { item: AttentionItem }) {
 				{(app.lastSyncError || app.rolledBackAt) &&
 				agentStatus === AgentStatus.Online &&
 				can("application", "deploy", app.id) ? (
-					<Button variant="outline" size="sm" disabled={deploying} onClick={handleRetry}>
-						<RotateCw className={cn(deploying && "motion-safe:animate-spin")} />
+					<Button variant="outline" size="sm" disabled={deploy.pending} onClick={deploy.run}>
+						<RotateCw className={cn(deploy.pending && "motion-safe:animate-spin")} />
 						{m.applicationsAttentionRetry()}
 					</Button>
 				) : null}

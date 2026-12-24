@@ -35,21 +35,11 @@ import {
 	type ParsedEnvEntry,
 } from "@/lib/application-env";
 import { m } from "@/lib/paraglide/messages";
-import { cn } from "@/lib/utils";
+import { cn, toggled } from "@/lib/utils";
 
 interface ParsedImport {
 	rows: EnvImportRow[];
 	ignoredLines: number;
-}
-
-function toggled(set: ReadonlySet<string>, key: string, on: boolean): Set<string> {
-	const next = new Set(set);
-	if (on) {
-		next.add(key);
-	} else {
-		next.delete(key);
-	}
-	return next;
 }
 
 const overwriteBadgeClass =
@@ -91,14 +81,14 @@ export function ImportEnvDialog({
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [parsed, setParsed] = useState<ParsedImport | null>(null);
-	const [included, setIncluded] = useState<ReadonlySet<string>>(new Set());
-	const [secrets, setSecrets] = useState<ReadonlySet<string>>(new Set());
+	const [included, setIncluded] = useState<string[]>([]);
+	const [secrets, setSecrets] = useState<string[]>([]);
 	const fileInput = useRef<HTMLInputElement>(null);
 
 	const activeKeys = new Set(envRows.filter((row) => !row.deleted).map((row) => row.key));
 	const rows = parsed?.rows ?? [];
 	const selectableCount = rows.filter((row) => !row.error).length;
-	const selectedRows = rows.filter((row) => included.has(row.key));
+	const selectedRows = rows.filter((row) => included.includes(row.key));
 	const addedKeys = selectedRows.filter((row) => !activeKeys.has(row.key)).length;
 	const tooManyKeys = activeKeys.size + addedKeys > MAX_ENV_KEYS_PER_FILE;
 
@@ -106,8 +96,8 @@ export function ImportEnvDialog({
 		setLoading(false);
 		setError(null);
 		setParsed(null);
-		setIncluded(new Set());
-		setSecrets(new Set());
+		setIncluded([]);
+		setSecrets([]);
 	}
 
 	function handleOpenChange(nextOpen: boolean) {
@@ -134,13 +124,11 @@ export function ImportEnvDialog({
 			const importRows = buildEnvImportRows(entries, envRows, result.entries);
 			setParsed({ rows: importRows, ignoredLines: result.ignoredLines });
 			setIncluded(
-				new Set(
-					importRows
-						.filter((row) => !row.error && envImportStatus(row, row.isSecret) !== "unchanged")
-						.map((row) => row.key),
-				),
+				importRows
+					.filter((row) => !row.error && envImportStatus(row, row.isSecret) !== "unchanged")
+					.map((row) => row.key),
 			);
-			setSecrets(new Set(importRows.filter((row) => row.isSecret).map((row) => row.key)));
+			setSecrets(importRows.filter((row) => row.isSecret).map((row) => row.key));
 		} catch (err) {
 			setError(err instanceof Error && err.message ? err.message : m.envImportErrorParse());
 		} finally {
@@ -193,7 +181,7 @@ export function ImportEnvDialog({
 			selectedRows.map((row) => ({
 				key: row.key,
 				value: row.value,
-				isSecret: secrets.has(row.key),
+				isSecret: secrets.includes(row.key),
 			})),
 		);
 		handleOpenChange(false);
@@ -260,14 +248,12 @@ export function ImportEnvDialog({
 											<TableHead className="w-8 [&:has([role=checkbox])]:pr-1">
 												<Checkbox
 													aria-label={m.envImportSelectAll()}
-													checked={selectableCount > 0 && included.size === selectableCount}
-													indeterminate={included.size > 0 && included.size < selectableCount}
+													checked={selectableCount > 0 && included.length === selectableCount}
+													indeterminate={included.length > 0 && included.length < selectableCount}
 													disabled={selectableCount === 0}
 													onCheckedChange={(checked) =>
 														setIncluded(
-															checked
-																? new Set(rows.filter((row) => !row.error).map((row) => row.key))
-																: new Set(),
+															checked ? rows.filter((row) => !row.error).map((row) => row.key) : [],
 														)
 													}
 												/>
@@ -279,7 +265,7 @@ export function ImportEnvDialog({
 									</TableHeader>
 									<TableBody>
 										{rows.map((row) => {
-											const isSecret = secrets.has(row.key);
+											const isSecret = secrets.includes(row.key);
 											const keyError =
 												row.error === "empty" || row.error === "invalid" ? row.error : null;
 											const valueError = row.error && !keyError ? row.error : null;
@@ -288,11 +274,9 @@ export function ImportEnvDialog({
 													<TableCell className="[&:has([role=checkbox])]:pr-1">
 														<Checkbox
 															aria-label={m.envImportSelectRow({ key: row.key })}
-															checked={included.has(row.key)}
+															checked={included.includes(row.key)}
 															disabled={!!row.error}
-															onCheckedChange={(checked) =>
-																setIncluded((cur) => toggled(cur, row.key, checked))
-															}
+															onCheckedChange={() => setIncluded((cur) => toggled(cur, row.key))}
 														/>
 													</TableCell>
 													<TableCell className="max-w-40 px-2 font-mono sm:max-w-64 sm:px-4">
@@ -315,9 +299,7 @@ export function ImportEnvDialog({
 															aria-label={m.envSecretSwitchLabel()}
 															checked={isSecret}
 															disabled={row.secretLocked || !!row.error}
-															onCheckedChange={(checked) =>
-																setSecrets((cur) => toggled(cur, row.key, checked))
-															}
+															onCheckedChange={() => setSecrets((cur) => toggled(cur, row.key))}
 														/>
 													</TableCell>
 													<TableCell className="max-w-40 px-2 font-mono sm:max-w-64 sm:px-4">

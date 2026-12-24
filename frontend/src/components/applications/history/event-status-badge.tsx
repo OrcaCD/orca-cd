@@ -2,6 +2,7 @@ import {
 	ApplicationEventStatus,
 	ApplicationEventType,
 	DeploymentStatus,
+	type ApplicationEvent,
 } from "@/lib/application-events";
 import { Badge } from "@/components/ui/badge";
 import { m } from "@/lib/paraglide/messages";
@@ -41,17 +42,8 @@ const statusConfig: Record<
 	},
 };
 
-export function ApplicationEventStatusBadge({
-	status,
-	type,
-	deploymentStatus,
-	waitingForAgent = false,
-}: {
-	status: ApplicationEventStatus;
-	type?: ApplicationEventType;
-	deploymentStatus?: DeploymentStatus | null;
-	waitingForAgent?: boolean;
-}) {
+export function ApplicationEventStatusBadge({ event }: { event: ApplicationEvent }) {
+	const { status, type, deploymentStatus, waitingForAgent } = event;
 	if (type === ApplicationEventType.Rollback && status === ApplicationEventStatus.Succeeded) {
 		return (
 			<Badge
