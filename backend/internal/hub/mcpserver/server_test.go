@@ -202,7 +202,7 @@ func toolNames(t *testing.T, session *mcp.ClientSession) []string {
 var (
 	readTools = []string{
 		"get_application", "get_application_health", "get_container_stats", "list_application_events", "list_applications", "list_containers",
-		"list_deployments", "list_image_updates",
+		"list_deployments", "list_env", "list_image_updates",
 	}
 	inspectTools      = []string{"get_container_logs", "inspect_container"}
 	repositoryTools   = []string{"list_repositories", "list_repository_branches", "list_repository_files"}
@@ -210,6 +210,7 @@ var (
 		"list_notifications", "preview_notification_template", "test_notification", "update_notification_templates",
 	}
 	deployTools   = []string{"deploy_application", "get_operation", "preview_deploy", "run_service_action"}
+	envTools      = []string{"preview_env_update", "update_env"}
 	rollbackTools = []string{"resume_auto_sync", "rollback_application"}
 )
 
@@ -225,10 +226,14 @@ func TestToolsDependOnPermissions(t *testing.T) {
 		perms *rbac.Permissions
 		want  []string
 	}{
-		{"admin", rbac.Admin(), joinTools(readTools, inspectTools, []string{"get_agent_logs", "list_agents"}, deployTools, rollbackTools, notificationTools, repositoryTools, []string{"pull_images", "sync_repository"})},
+		{"admin", rbac.Admin(), joinTools(readTools, inspectTools, []string{"get_agent_logs", "list_agents"}, deployTools, envTools, rollbackTools, notificationTools, repositoryTools, []string{"pull_images", "sync_repository"})},
 		{"read applications", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionRead, "")}), readTools},
 		{"deploy one application", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionDeploy, "app-1")}), joinTools(readTools, deployTools)},
 		{"roll back applications", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionRollback, "")}), joinTools(readTools, rollbackTools)},
+		{"update without deploying", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionUpdate, "")}), readTools},
+		{"update and deploy", rbac.New([]models.RolePermission{
+			grant(models.ResourceApplication, models.ActionUpdate, ""), grant(models.ResourceApplication, models.ActionDeploy, ""),
+		}), joinTools(readTools, deployTools, envTools)},
 		{"inspect applications", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionInspect, "")}), joinTools(readTools, inspectTools)},
 		{"inspect agents", rbac.New([]models.RolePermission{grant(models.ResourceAgent, models.ActionInspect, "")}), []string{"get_agent_logs", "list_agents"}},
 		{"read notifications", rbac.New([]models.RolePermission{grant(models.ResourceNotification, models.ActionRead, "")}), []string{"list_notifications"}},
