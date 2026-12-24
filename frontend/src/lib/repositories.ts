@@ -1,4 +1,4 @@
-import { fetcher } from "./api";
+import { fetcher, useFetch } from "./api";
 
 export type RepositoryProvider =
 	| "github"
@@ -100,6 +100,10 @@ export function updateRepository(id: string, data: UpdateRepositoryRequest): Pro
 
 export function syncRepository(id: string): Promise<void> {
 	return fetcher(`/repositories/${id}/sync`, "POST");
+}
+
+export function useRepositories({ enabled = true }: { enabled?: boolean } = {}) {
+	return useFetch<Repository[]>(enabled ? "/repositories" : null);
 }
 
 export function getGitProviderIconPath(provider: RepositoryProvider): string {
