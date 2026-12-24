@@ -227,8 +227,9 @@ func (c *caller) loadApplication(ctx context.Context, id string, action models.P
 		Preload("Repository", nil).
 		Preload("Agent", nil).
 		Where("id = ?", id)
-	// Only a deploy needs the files, which are decrypted when they are loaded.
-	if action != models.ActionDeploy {
+	// Only a deploy and a rollback need the files, which are decrypted when they
+	// are loaded.
+	if action != models.ActionDeploy && action != models.ActionRollback {
 		query = query.Omit("additional_files", "previous_compose_file")
 	}
 	application, err := query.First(ctx)

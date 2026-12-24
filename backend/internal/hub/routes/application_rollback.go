@@ -58,11 +58,8 @@ var RollbackApplicationHandler = restapi.Handler(huma.Operation{
 		return nil, internalError()
 	}
 
-	if application.SyncStatus == models.Syncing {
-		return nil, huma.Error409Conflict("a deployment is already in progress")
-	}
-	if application.CurrentDeploymentId != nil && *application.CurrentDeploymentId == target.Id {
-		return nil, huma.Error409Conflict("the application already runs this deployment")
+	if err := rollback.Check(&application, &target); err != nil {
+		return nil, huma.Error409Conflict(err.Error())
 	}
 
 	actorUserID, actorName := eventActor(c)
@@ -104,13 +101,11 @@ var ResumeApplicationAutoSyncHandler = restapi.Handler(huma.Operation{
 	c := restapi.GinContext(ctx)
 	id := input.ID
 
-	rowsAffected, err := gorm.G[models.Application](db.DB).
-		Where("id = ? AND auto_sync_paused = ?", id, true).
-		Update(ctx, "auto_sync_paused", false)
+	resumed, err := rollback.ResumeAutoSync(ctx, id)
 	if err != nil {
 		return nil, internalError()
 	}
-	if rowsAffected == 0 {
+	if !resumed {
 		exists, err := hasRecord[models.Application](c, id)
 		if err != nil {
 			return nil, internalError()
