@@ -3,9 +3,11 @@ package routes
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	application_deployer "github.com/OrcaCD/orca-cd/internal/hub/deployer"
@@ -20,6 +22,7 @@ func TestNamesAreTrimmed(t *testing.T) {
 		handle     gin.HandlerFunc
 		setClaims  func(c *gin.Context)
 		body       map[string]any
+		minLength  int
 	}
 
 	tests := map[string]func(t *testing.T) handler{
@@ -67,18 +70,18 @@ func TestNamesAreTrimmed(t *testing.T) {
 		},
 		"create user": func(t *testing.T) handler {
 			setupTestDB(t)
-			return handler{method: http.MethodPost, handle: AdminCreateUserHandler, body: map[string]any{"email": "new@example.com"}}
+			return handler{method: http.MethodPost, handle: AdminCreateUserHandler, minLength: 3, body: map[string]any{"email": "new@example.com"}}
 		},
 		"update user": func(t *testing.T) handler {
 			setupTestDB(t)
 			user := createTestUser(t, "Old Name", "old@example.com", rbac.UserRoleID, "password123")
-			return handler{method: http.MethodPut, id: user.Id, handle: AdminUpdateUserHandler, body: map[string]any{"email": user.Email}}
+			return handler{method: http.MethodPut, id: user.Id, handle: AdminUpdateUserHandler, minLength: 3, body: map[string]any{"email": user.Email}}
 		},
 		"update own profile": func(t *testing.T) handler {
 			setupTestDB(t)
 			user := createTestUser(t, "Old Name", "old@example.com", rbac.UserRoleID, "password123")
 			return handler{
-				method: http.MethodPut, handle: UpdateOwnProfileHandler, body: map[string]any{"email": user.Email},
+				method: http.MethodPut, handle: UpdateOwnProfileHandler, minLength: 3, body: map[string]any{"email": user.Email},
 				setClaims: func(c *gin.Context) { setUserClaims(t, c, &user) },
 			}
 		},
@@ -104,6 +107,12 @@ func TestNamesAreTrimmed(t *testing.T) {
 
 			if w := send("    "); w.Code != http.StatusBadRequest {
 				t.Fatalf("expected 400 for a blank name, got %d: %s", w.Code, w.Body.String())
+			}
+			if h.minLength > 0 {
+				w := send("  ab  ")
+				if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), fmt.Sprintf("at least %d characters", h.minLength)) {
+					t.Fatalf("expected 400 with the minimum length, got %d: %s", w.Code, w.Body.String())
+				}
 			}
 
 			w := send("  New Name ")

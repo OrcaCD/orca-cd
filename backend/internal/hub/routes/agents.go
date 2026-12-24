@@ -55,8 +55,11 @@ func normalizeAgentAllowedIPs(entries []string) ([]string, error) {
 // the schema only checks the name as it was sent.
 func trimName(name string, minLength int) (string, error) {
 	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", huma.Error400BadRequest("name must not be empty")
+	}
 	if utf8.RuneCountInString(name) < minLength {
-		return "", huma.Error400BadRequest("invalid name: too short without the spaces around it")
+		return "", huma.Error400BadRequest(fmt.Sprintf("name must have at least %d characters, not counting spaces around it", minLength))
 	}
 	return name, nil
 }

@@ -273,7 +273,11 @@ var AdminUpdateUserHandler = restapi.Handler(huma.Operation{
 			return nil, huma.Error400BadRequest("cannot update a managed user")
 		}
 	} else {
-		req.Name = strings.TrimSpace(req.Name)
+		name, err := trimName(req.Name, 3)
+		if err != nil {
+			return nil, err
+		}
+		req.Name = name
 		if err := binding.Validator.ValidateStruct(adminUserProfile{Name: req.Name, Email: req.Email}); err != nil {
 			return nil, huma.Error400BadRequest("invalid request: name and email are required and must be valid")
 		}
