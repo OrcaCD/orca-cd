@@ -14,15 +14,17 @@ import {
 	TriangleAlert,
 	type LucideIcon,
 } from "lucide-react";
-import { Mono } from "@/components/diagnostics/primitives";
+import { Mono } from "@/components/mono";
 import CopyButton from "@/components/copy-btn";
 import { RelativeTime } from "@/components/relative-time";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useFetch } from "@/lib/api";
+import useSWR from "swr";
+import { fetchJson, useFetch } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
-import { cn } from "@/lib/utils";
+import { cn, shortCommit } from "@/lib/utils";
 import { CardStackSkeleton } from "@/components/resources/collection-states";
+import ErrorAlert from "@/components/alerts/error-alert";
 
 interface SystemInfo {
 	host: string;
@@ -190,7 +192,7 @@ function CommitInfo({ commit }: { commit: string }) {
 				rel="noopener noreferrer"
 				className="text-foreground font-mono hover:underline"
 			>
-				{commit.slice(0, 7)}
+				{shortCommit(commit)}
 			</a>
 			<CopyButton text={commit} title={m.copyCommitHash()} />
 		</span>
@@ -199,8 +201,9 @@ function CommitInfo({ commit }: { commit: string }) {
 
 function ReleaseStatus({ version }: { version: ParsedVersion }) {
 	// Unauthenticated GitHub API requests are rate limited, so avoid refetching on focus or error.
-	const { data } = useFetch<GitHubRelease>(
+	const { data } = useSWR<GitHubRelease>(
 		"https://api.github.com/repos/OrcaCD/orca-cd/releases/latest",
+		fetchJson,
 		{ revalidateOnFocus: false, shouldRetryOnError: false },
 	);
 
@@ -303,7 +306,7 @@ function BuildInfoCard({ systemInfo }: { systemInfo: SystemInfo }) {
 }
 
 function SystemInfoPage() {
-	const { data, isLoading } = useFetch<SystemInfo>("/admin/system-info");
+	const { data, error, isLoading } = useFetch<SystemInfo>("/admin/system-info");
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -313,6 +316,8 @@ function SystemInfoPage() {
 					<CardStackSkeleton heights={["h-56", "h-56"]} className="lg:grid-cols-2" />
 				</>
 			) : null}
+
+			{error && !data && <ErrorAlert title={m.somethingWentWrong()} error={error} />}
 
 			{data && (
 				<>

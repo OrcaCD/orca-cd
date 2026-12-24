@@ -20,33 +20,35 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useFetch } from "@/lib/api";
-import type { Agent } from "@/lib/agents";
-import type { ApplicationListItem } from "@/lib/applications";
-import type { Notification } from "@/lib/notifications";
-import type { Repository } from "@/lib/repositories";
+import { useAgents } from "@/lib/agents";
+import { useApplications } from "@/lib/applications";
+import { useNotifications } from "@/lib/notifications";
+import { useRepositories } from "@/lib/repositories";
 import {
 	permissionActions,
 	permissionResources,
 	resourcesWithoutItems,
+	type PermissionAction,
 	type PermissionResource,
 } from "@/lib/roles";
 import {
 	ALL,
-	actionDescription,
-	actionLabels,
-	allResourcesLabels,
 	canReadAny,
 	isReadImplied,
 	removeResource,
-	resourceIcons,
-	resourceLabels,
 	scopedActions,
 	setActions,
 	type Grants,
 } from "@/lib/role-draft";
 import { m } from "@/lib/paraglide/messages";
-import { cn } from "@/lib/utils";
+import { cn, toggled } from "@/lib/utils";
+import {
+	actionDescription,
+	actionLabels,
+	allResourcesLabels,
+	resourceIcons,
+	resourceLabels,
+} from "@/lib/permission-labels";
 
 interface ResourceOption {
 	id: string;
@@ -57,10 +59,10 @@ interface ResourceOption {
 export type ResourceOptions = Partial<Record<PermissionResource, ResourceOption[]>>;
 
 export function useResourceOptions(): ResourceOptions {
-	const { data: applications } = useFetch<ApplicationListItem[]>("/applications");
-	const { data: repositories } = useFetch<Repository[]>("/repositories");
-	const { data: agents } = useFetch<Agent[]>("/agents");
-	const { data: notifications } = useFetch<Notification[]>("/notifications");
+	const { data: applications } = useApplications();
+	const { data: repositories } = useRepositories();
+	const { data: agents } = useAgents();
+	const { data: notifications } = useNotifications();
 
 	return {
 		application: applications?.map((app) => ({
@@ -250,7 +252,7 @@ function ActionHeader({
 	action,
 }: {
 	resource: PermissionResource;
-	action: (typeof permissionActions)[PermissionResource][number];
+	action: PermissionAction;
 }) {
 	const description = actionDescription(resource, action);
 	if (!description) {
@@ -281,10 +283,10 @@ function PermissionRow({
 	resource: PermissionResource;
 	label: string;
 	description?: string;
-	actions: readonly (typeof permissionActions)[PermissionResource][number][];
-	granted: (typeof permissionActions)[PermissionResource][number][];
-	inherited?: (typeof permissionActions)[PermissionResource][number][];
-	onToggle: (next: (typeof permissionActions)[PermissionResource][number][]) => void;
+	actions: readonly PermissionAction[];
+	granted: PermissionAction[];
+	inherited?: PermissionAction[];
+	onToggle: (next: PermissionAction[]) => void;
 	onRemove?: () => void;
 }) {
 	const isScoped = onRemove !== undefined;
@@ -327,9 +329,7 @@ function PermissionRow({
 						aria-label={cellLabel}
 						checked={checked}
 						disabled={locked}
-						onCheckedChange={(next) =>
-							onToggle(next ? [...granted, action] : granted.filter((a) => a !== action))
-						}
+						onCheckedChange={() => onToggle(toggled(granted, action))}
 					/>
 				);
 

@@ -1,4 +1,3 @@
-// oxlint-disable react/no-children-prop
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "@/components/ui/toast";
 import { EllipsisVertical, ShieldCheck, Trash2, UserPlus } from "lucide-react";
@@ -20,13 +19,15 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DialogDropdownMenu, DialogDropdownMenuContent } from "@/components/dialog-dropdown-menu";
-import { useFetch } from "@/lib/api";
-import { deleteOIDCProvider, type OIDCProviderDetail } from "@/lib/oidc";
+import { deleteOIDCProvider, type OIDCProviderDetail, useOIDCProviders } from "@/lib/oidc";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
 import UpsertOIDCProviderDialog from "@/components/oidc/upsert-oidc-provider-dialog";
 import CopyButton from "@/components/copy-btn";
 import { m } from "@/lib/paraglide/messages";
 import { CardStackSkeleton } from "@/components/resources/collection-states";
+import { toastError } from "@/components/toast-error";
+import { Mono } from "@/components/mono";
+import ErrorAlert from "@/components/alerts/error-alert";
 
 export const Route = createFileRoute("/_authenticated/admin/oidc-providers")({
 	component: OIDCProvidersPage,
@@ -40,17 +41,14 @@ export const Route = createFileRoute("/_authenticated/admin/oidc-providers")({
 });
 
 function OIDCProvidersPage() {
-	const { data: providers, isLoading } = useFetch<OIDCProviderDetail[]>("/admin/oidc-providers");
+	const { data: providers, error, isLoading } = useOIDCProviders();
 
 	async function handleDelete(provider: OIDCProviderDetail) {
 		try {
 			await deleteOIDCProvider(provider.id);
 			toast.add({ type: "success", title: m.providerDeleted() });
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedDeleteProvider(),
-			});
+			toastError(err, m.failedDeleteProvider());
 		}
 	}
 
@@ -61,6 +59,8 @@ function OIDCProvidersPage() {
 			</div>
 
 			{isLoading ? <CardStackSkeleton label={m.loadingProviders()} heights={["h-36"]} /> : null}
+
+			{error && !providers && <ErrorAlert title={m.somethingWentWrong()} error={error} />}
 
 			{providers && providers.length === 0 && (
 				<Card>
@@ -90,7 +90,7 @@ function OIDCProvidersPage() {
 									></DropdownMenuTrigger>
 									<DialogDropdownMenuContent align="end">
 										<DropdownMenuGroup>
-											<UpsertOIDCProviderDialog provider={provider} asDropdownItem />
+											<UpsertOIDCProviderDialog provider={provider} />
 											<DropdownMenuSeparator />
 											<ConfirmationDialog
 												onConfirm={() => handleDelete(provider)}
@@ -139,9 +139,7 @@ function OIDCProvidersPage() {
 						<CardFooter className="bg-card flex flex-col items-start text-sm">
 							<span className="text-muted-foreground shrink-0">{m.callbackUrl()}</span>
 							<div className="mt-0.5 flex items-center gap-2">
-								<code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs break-all">
-									{provider.callbackUrl}
-								</code>
+								<Mono>{provider.callbackUrl}</Mono>
 								<CopyButton text={provider.callbackUrl} title={m.copyCallbackUrl()} />
 							</div>
 						</CardFooter>

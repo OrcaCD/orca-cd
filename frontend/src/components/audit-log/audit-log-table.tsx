@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { type ColumnDef, type Row, useTable } from "@tanstack/react-table";
+import { type Row, useTable } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import {
 	Table,
@@ -15,12 +15,7 @@ import { auditTargetTypeLabel, type AuditLog } from "@/lib/audit-log";
 import { m } from "@/lib/paraglide/messages";
 import { cn, formatDay, startOfDay } from "@/lib/utils";
 import { auditLogTableFeatures } from "./audit-log-table-features";
-
-interface AuditLogsDataTableProps {
-	columns: ColumnDef<typeof auditLogTableFeatures, AuditLog>[];
-	data: AuditLog[];
-	emptyMessage?: string;
-}
+import { columns } from "./audit-log-columns";
 
 function AuditLogDetailItem({
 	label,
@@ -130,16 +125,19 @@ function groupRowsByDay(
 }
 
 export function AuditLogsDataTable({
-	columns,
 	data,
-	emptyMessage = m.noData(),
-}: AuditLogsDataTableProps) {
+	emptyMessage,
+}: {
+	data: AuditLog[];
+	emptyMessage: string;
+}) {
 	const now = useNow();
 	const table = useTable({
 		features: auditLogTableFeatures,
 		data,
 		columns,
 		getRowId: (row) => row.id,
+		autoResetExpanded: false,
 		getRowCanExpand: () => true,
 	});
 

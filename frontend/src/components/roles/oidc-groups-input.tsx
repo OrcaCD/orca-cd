@@ -10,8 +10,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { useFetch } from "@/lib/api";
-import type { OIDCProviderDetail } from "@/lib/oidc";
+import { useOIDCProviders } from "@/lib/oidc";
 import type { RoleOIDCGroup } from "@/lib/roles";
 import { m } from "@/lib/paraglide/messages";
 
@@ -22,7 +21,7 @@ export function OIDCGroupsInput({
 	groups: RoleOIDCGroup[];
 	onChange: (groups: RoleOIDCGroup[]) => void;
 }) {
-	const { data: providers } = useFetch<OIDCProviderDetail[]>("/admin/oidc-providers");
+	const { data: providers } = useOIDCProviders();
 	// Groups are only read from providers with a groups claim
 	const syncing = providers?.filter((provider) => provider.groupsClaim !== "") ?? [];
 	const [providerId, setProviderId] = useState<string | null>(null);

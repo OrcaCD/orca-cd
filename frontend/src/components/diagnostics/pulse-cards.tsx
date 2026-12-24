@@ -1,18 +1,20 @@
 import { Cable, Cpu, ListOrdered } from "lucide-react";
 import type { ReactNode } from "react";
-import { DiscretePips, Mono, StatRow, SubGroupLabel } from "@/components/diagnostics/primitives";
+import { DiscretePips, StatRow, SubGroupLabel } from "@/components/diagnostics/primitives";
 import { Metric, MetricCardHeader } from "@/components/metric-card";
 import { Card, CardContent } from "@/components/ui/card";
 import {
 	formatCount,
+	isQueueFull,
 	type DiagnosticsConnections,
 	type DiagnosticsProcess,
 	type DiagnosticsQueue,
 } from "@/lib/diagnostics";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
-import type { MetricTone } from "@/lib/status-tone";
 import { cn, formatBytes, formatDuration, formatInterval } from "@/lib/utils";
+import { Mono } from "@/components/mono";
+import type { MetricTone } from "@/lib/status-tone";
 
 function ProcessMetricCell({
 	label,
@@ -88,12 +90,11 @@ export function ProcessCard({ process }: { process: DiagnosticsProcess }) {
 
 export function QueueCard({ queue }: { queue: DiagnosticsQueue }) {
 	const ratio = queue.capacity > 0 ? Math.min(1, queue.queued / queue.capacity) : 0;
-	const tone: MetricTone =
-		queue.capacity > 0 && queue.queued >= queue.capacity
-			? "error"
-			: queue.capacity > 0 && queue.queued >= Math.ceil(queue.capacity * 0.75)
-				? "warning"
-				: "default";
+	const tone: MetricTone = isQueueFull(queue)
+		? "error"
+		: queue.capacity > 0 && queue.queued >= Math.ceil(queue.capacity * 0.75)
+			? "warning"
+			: "default";
 
 	return (
 		<Card>
