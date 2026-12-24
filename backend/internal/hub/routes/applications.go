@@ -223,6 +223,10 @@ var CreateApplicationHandler = restapi.Handler(huma.Operation{
 	if !validImagePollInterval(req.ImagePollEnabled, req.ImagePollIntervalSeconds) {
 		return nil, huma.Error400BadRequest("image poll interval must be between 60 seconds and 30 days")
 	}
+	name, err := trimName(req.Name, 1)
+	if err != nil {
+		return nil, err
+	}
 	if err := checkApplicationSources(c, req.RepositoryId, req.AgentId); err != nil {
 		return nil, err
 	}
@@ -256,8 +260,8 @@ var CreateApplicationHandler = restapi.Handler(huma.Operation{
 	}
 
 	application := models.Application{
-		Name:                     crypto.EncryptedString(req.Name),
-		NameHash:                 crypto.BlindIndex(models.NormalizeName(req.Name)),
+		Name:                     crypto.EncryptedString(name),
+		NameHash:                 crypto.BlindIndex(models.NormalizeName(name)),
 		Icon:                     defaultString(req.Icon, defaultApplicationIcon),
 		RepositoryId:             req.RepositoryId,
 		AgentId:                  req.AgentId,
@@ -355,6 +359,10 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 	if !validImagePollInterval(req.ImagePollEnabled, req.ImagePollIntervalSeconds) {
 		return nil, huma.Error400BadRequest("image poll interval must be between 60 seconds and 30 days")
 	}
+	name, err := trimName(req.Name, 1)
+	if err != nil {
+		return nil, err
+	}
 
 	application, err := gorm.G[models.Application](db.DB).Where("id = ?", id).First(ctx)
 	if err != nil {
@@ -400,7 +408,7 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 		return nil, err
 	}
 	// A new source or compose project replaces what is deployed
-	if repositoryId != "" || agentId != "" || composeProjectChanged(application.Name.String(), req.Name) {
+	if repositoryId != "" || agentId != "" || composeProjectChanged(application.Name.String(), name) {
 		perms, err := permissionsFor(c)
 		if err != nil {
 			return nil, err
@@ -435,9 +443,9 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 		return nil, err
 	}
 
-	nameHash := crypto.BlindIndex(models.NormalizeName(req.Name))
+	nameHash := crypto.BlindIndex(models.NormalizeName(name))
 	oldAgentId := application.AgentId
-	targetChanged := oldAgentId != req.AgentId || composeProjectChanged(application.Name.String(), req.Name)
+	targetChanged := oldAgentId != req.AgentId || composeProjectChanged(application.Name.String(), name)
 	// Moving to another agent or renaming to a different compose project would
 	// leave the old containers running, so tear down the old deployment first.
 	if targetChanged {
@@ -461,7 +469,7 @@ var UpdateApplicationHandler = restapi.Handler(huma.Operation{
 		}
 	}
 
-	application.Name = crypto.EncryptedString(req.Name)
+	application.Name = crypto.EncryptedString(name)
 	application.NameHash = nameHash
 	application.Icon = requested.Icon
 	application.RepositoryId = req.RepositoryId

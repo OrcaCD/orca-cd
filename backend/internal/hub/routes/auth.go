@@ -151,6 +151,10 @@ var UpdateOwnProfileHandler = restapi.Handler(huma.Operation{
 	if err := binding.Validator.ValidateStruct(emailAddress{Email: req.Email}); err != nil {
 		return nil, huma.Error400BadRequest("invalid request: name (min 3 chars) and valid email are required")
 	}
+	name, err := trimName(req.Name, 3)
+	if err != nil {
+		return nil, err
+	}
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 
 	claims, user, err := currentLocalUser(c)
@@ -160,13 +164,13 @@ var UpdateOwnProfileHandler = restapi.Handler(huma.Operation{
 
 	if _, err := gorm.G[models.User](db.DB).Where("id = ?", user.Id).
 		Select("name", "email", "email_unconfirmed").
-		Updates(ctx, models.User{Name: req.Name, Email: req.Email, EmailUnconfirmed: user.EmailUnconfirmed || req.Email != user.Email}); err != nil {
+		Updates(ctx, models.User{Name: name, Email: req.Email, EmailUnconfirmed: user.EmailUnconfirmed || req.Email != user.Email}); err != nil {
 		if isUniqueConstraintError(err) {
 			return nil, huma.Error409Conflict("a user with this email already exists")
 		}
 		return nil, internalError()
 	}
-	user.Name = req.Name
+	user.Name = name
 	user.Email = req.Email
 
 	token, err := auth.GenerateUserTokenWithPicture(user, claims.Picture)
