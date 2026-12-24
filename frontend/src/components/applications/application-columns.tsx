@@ -4,10 +4,14 @@ import {
 	ApplicationIdentity,
 	ApplicationActions,
 } from "@/components/applications/application-actions";
-import { ApplicationStatusBadge } from "@/components/applications/application-status-badge";
-import { getCatchUpState, type ApplicationListItem } from "@/lib/applications";
+import {
+	HealthStatusBadge,
+	SyncStatusBadge,
+} from "@/components/applications/application-status-badge";
+import type { ApplicationListItem } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { dataTableFeatures } from "@/components/tables/table-features";
+import { shortCommit } from "@/lib/utils";
 
 export const columns: ColumnDef<typeof dataTableFeatures, ApplicationListItem>[] = [
 	{
@@ -19,31 +23,19 @@ export const columns: ColumnDef<typeof dataTableFeatures, ApplicationListItem>[]
 		id: "sync status",
 		accessorFn: (row) => row.syncStatus,
 		header: m.columnSyncStatus(),
-		cell: ({ row }) => {
-			const app = row.original;
-			return (
-				<ApplicationStatusBadge
-					status={app.syncStatus}
-					catchUpState={getCatchUpState(app)}
-					type="sync"
-				/>
-			);
-		},
+		cell: ({ row }) => <SyncStatusBadge app={row.original} />,
 	},
 	{
 		id: "health status",
 		accessorFn: (row) => row.healthStatus,
 		header: m.columnHealthStatus(),
-		cell: ({ row }) => {
-			const app = row.original;
-			return <ApplicationStatusBadge status={app.healthStatus} type="health" />;
-		},
+		cell: ({ row }) => <HealthStatusBadge status={row.original.healthStatus} />,
 	},
 	{
 		id: "commit",
 		accessorKey: "commit",
 		header: m.columnCommit(),
-		cell: ({ row }) => row.original.commit.slice(0, 7),
+		cell: ({ row }) => shortCommit(row.original.commit),
 	},
 	{
 		id: "repository",
@@ -67,10 +59,7 @@ export const columns: ColumnDef<typeof dataTableFeatures, ApplicationListItem>[]
 		id: "last sync",
 		accessorKey: "lastSyncedAt",
 		header: m.columnLastSync(),
-		cell: ({ row }) => {
-			const app = row.original;
-			return <RelativeTime value={app.lastSyncedAt} />;
-		},
+		cell: ({ row }) => <RelativeTime value={row.original.lastSyncedAt} />,
 	},
 	{
 		id: "actions",

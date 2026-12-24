@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useForm } from "@tanstack/react-form";
-import { useState } from "react";
+import { useForm, useStore } from "@tanstack/react-form";
 import z from "zod";
 import ErrorAlert from "@/components/alerts/error-alert";
 import { RegistryListInput } from "@/components/release-age/registry-list-input";
@@ -18,13 +17,14 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
-import { useFetch } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import {
 	maxReleaseAgeSeconds,
 	updateGlobalReleaseAgeSettings,
 	type GlobalReleaseAgeSettings,
+	useGlobalReleaseAge,
 } from "@/lib/release-age";
+import { toastError } from "@/components/toast-error";
 
 export const Route = createFileRoute("/_authenticated/admin/release-age")({
 	component: AdminReleaseAgePage,
@@ -46,14 +46,9 @@ const globalSchema = z.object({
 });
 
 function AdminReleaseAgePage() {
-	const { data, error, mutate } = useFetch<GlobalReleaseAgeSettings>("/settings/release-age");
-	if (error) {
-		return (
-			<ErrorAlert
-				title={m.adminReleaseAgeLoadFailed()}
-				error={error instanceof Error ? error.message : undefined}
-			/>
-		);
+	const { data, error, mutate } = useGlobalReleaseAge();
+	if (error && !data) {
+		return <ErrorAlert title={m.adminReleaseAgeLoadFailed()} error={error} />;
 	}
 	if (!data) {
 		return <Skeleton className="h-64 w-full" />;
@@ -73,29 +68,24 @@ function GlobalReleaseAgeForm({
 	settings: GlobalReleaseAgeSettings;
 	onUpdated: (settings: GlobalReleaseAgeSettings) => Promise<unknown>;
 }) {
-	const [isSubmitting, setIsSubmitting] = useState(false);
 	const form = useForm({
 		defaultValues: settings,
 		validators: {
 			onSubmit: globalSchema,
 		},
 		onSubmit: async ({ value }) => {
-			setIsSubmitting(true);
 			try {
 				const updated = await updateGlobalReleaseAgeSettings(value);
 				await onUpdated(updated);
 				form.reset(updated);
 				toast.add({ type: "success", title: m.adminReleaseAgeUpdated() });
 			} catch (err) {
-				toast.add({
-					type: "error",
-					title: err instanceof Error ? err.message : m.adminReleaseAgeUpdateFailed(),
-				});
-			} finally {
-				setIsSubmitting(false);
+				toastError(err, m.adminReleaseAgeUpdateFailed());
 			}
 		},
 	});
+
+	const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
 
 	return (
 		<Card>

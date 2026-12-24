@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { EmptyState } from "@/components/empty-state";
 import ErrorAlert from "@/components/alerts/error-alert";
-import { ApplicationStatusBadge } from "@/components/applications/application-status-badge";
+import { HealthStatusBadge } from "@/components/applications/application-status-badge";
 import { AvailabilityBar } from "@/components/applications/health/availability-bar";
 import { HealthIncidents } from "@/components/applications/health/health-incidents";
 import { HealthStatCards } from "@/components/applications/health/health-stat-cards";
@@ -71,7 +71,7 @@ function ApplicationHealthPage() {
 					<h1 className="text-2xl leading-8 font-semibold tracking-tight">{m.healthTitle()}</h1>
 					{stats ? (
 						<>
-							<ApplicationStatusBadge type="health" status={liveStatus} />
+							<HealthStatusBadge status={liveStatus} />
 							{current && current.status === liveStatus ? (
 								<span className="text-sm text-muted-foreground">
 									{m.healthSince({

@@ -6,10 +6,7 @@ import {
 	RepositoryFileSelection,
 	type RepositoryFileSource,
 } from "@/components/repositories/repository-file-browser";
-
-export function isComposeFile(path: string) {
-	return path.endsWith(".yml") || path.endsWith(".yaml");
-}
+import { isComposeFile } from "@/lib/compose-files";
 
 export function ComposeFileField({
 	source,
