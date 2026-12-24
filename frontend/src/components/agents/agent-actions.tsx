@@ -5,12 +5,12 @@ import AgentUpdateDialog from "@/components/agents/agent-update-dialog";
 import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { RelativeTime } from "@/components/relative-time";
-import { AgentStatus, deleteAgent, type Agent } from "@/lib/agents";
-import { useCanOnApplicationsOf, usePermissions } from "@/lib/permissions";
+import { AgentStatus, type Agent } from "@/lib/agents";
+import { usePermissions } from "@/lib/permissions";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { toast } from "@/components/ui/toast";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
+import { useAgentDelete } from "./use-agent-delete";
 import { AgentUpdateMenuItem } from "./agent-update-button";
 import {
 	DeleteResourceItem,
@@ -80,24 +80,8 @@ export function AgentIdentity({ agent, card = false }: { agent: Agent; card?: bo
 export function AgentActions({ agent }: { agent: Agent }) {
 	const { can } = usePermissions();
 	const [updateOpen, setUpdateOpen] = useState(false);
-	const canOnApplicationsOf = useCanOnApplicationsOf("agentId");
+	const { canDelete, remove } = useAgentDelete(agent);
 	const canUpdate = can("agent", "update", agent.id);
-	// Its applications are deleted with it
-	const canDelete =
-		can("agent", "delete", agent.id) && canOnApplicationsOf(agent.id, "delete", agent.appsCount);
-
-	async function handleDelete() {
-		try {
-			await deleteAgent(agent.id);
-			const agentIdentifier = agent.name.trim() || agent.id;
-			toast.add({ type: "success", title: m.agentDeleted({ name: agentIdentifier }) });
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedDeleteAgent(),
-			});
-		}
-	}
 
 	const params = { id: agent.id };
 	return (
@@ -124,13 +108,13 @@ export function AgentActions({ agent }: { agent: Agent }) {
 				)}
 				{canDelete && (
 					<DeleteResourceItem
-						onConfirm={handleDelete}
+						onConfirm={() => void remove()}
 						title={m.deleteAgentCardTitle()}
 						description={m.deleteAgentCardDescription({ name: agent.name })}
 					/>
 				)}
 			</ResourceMenu>
-			{updateOpen ? <AgentUpdateDialog agent={agent} open onOpenChange={setUpdateOpen} /> : null}
+			{updateOpen ? <AgentUpdateDialog agent={agent} onClose={() => setUpdateOpen(false)} /> : null}
 		</>
 	);
 }

@@ -29,7 +29,7 @@ import {
 import { toast } from "@/components/ui/toast";
 import { AgentStatus } from "@/lib/agents";
 import { API_BASE } from "@/lib/api";
-import { getApplicationContainers, type ContainerInfo } from "@/lib/application-containers";
+import { refreshApplicationContainers, type ContainerInfo } from "@/lib/application-containers";
 import { runServiceAction, type Application, type ServiceAction } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 
@@ -126,7 +126,7 @@ export function ServiceActionsButton({ application }: { application: Application
 		setLoading(true);
 		let services: ContainerInfo[];
 		try {
-			const { containers } = await getApplicationContainers(application.id);
+			const containers = await refreshApplicationContainers(application.id);
 			services = representativeContainers(containers);
 		} catch (err) {
 			toast.add({

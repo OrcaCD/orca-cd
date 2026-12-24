@@ -1,5 +1,5 @@
 import { AgentStatus } from "./agents";
-import { fetcher } from "./api";
+import { fetcher, useFetch } from "./api";
 import type { RepositorySyncType } from "./repositories";
 import type { ApplicationEventSource, ApplicationEvent } from "./application-events";
 
@@ -157,16 +157,16 @@ export enum SyncStatus {
 
 export type CatchUpState = "waiting_for_reconnect" | "queued";
 
-// getCatchUpState reports whether an application has a desired revision waiting
-// for automatic catch-up and whether its agent is offline or already connected.
-// Applications with an active sync error keep their normal Out of Sync status so
-// the badge matches the error alert.
-export function getCatchUpState(app: {
-	catchUpPending?: boolean;
-	syncStatus: SyncStatus;
-	agentStatus?: AgentStatus;
-	lastSyncError?: string;
-}): CatchUpState | null {
+export type SyncState = Pick<
+	Application,
+	"syncStatus" | "catchUpPending" | "agentStatus" | "lastSyncError"
+>;
+
+/**
+ * Whether a new revision waits for the agent to reconnect or to deploy it. Applications with a sync
+ * error have none, so their status matches the error alert.
+ */
+export function getCatchUpState(app: SyncState): CatchUpState | null {
 	if (!app.catchUpPending || app.syncStatus === SyncStatus.Syncing || app.lastSyncError) {
 		return null;
 	}
@@ -327,4 +327,8 @@ export function updateServiceAutoUpdate(
 		"PUT",
 		{ enabled },
 	);
+}
+
+export function useApplications() {
+	return useFetch<ApplicationListItem[]>("/applications");
 }

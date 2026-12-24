@@ -1,7 +1,7 @@
 import { columns } from "@/components/repositories/repository-columns";
+import { EmptyState } from "@/components/empty-state";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import {
-	EmptyState,
 	ResourceGrid,
 	ResourceGridSkeleton,
 	ResourceTableSkeleton,
@@ -47,9 +47,8 @@ function RepositoriesPage() {
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	// The empty state disappears as soon as the first repository exists, its webhook summary has to stay.
 	const {
-		fallbackRef: addRepositoryRef,
+		mainTriggerProps: addRepositoryMainTrigger,
 		triggerProps: addRepositoryTrigger,
-		openFrom: openAddRepository,
 		dialogProps: addRepositoryDialog,
 	} = useSharedDialog();
 	const { can } = usePermissions();
@@ -78,7 +77,7 @@ function RepositoriesPage() {
 				description={m.repositoriesPageDescription()}
 				actions={
 					canCreate && (
-						<Button {...addRepositoryTrigger} ref={addRepositoryRef} onClick={openAddRepository}>
+						<Button {...addRepositoryMainTrigger}>
 							<Plus />
 							{m.addRepository()}
 						</Button>
@@ -90,8 +89,8 @@ function RepositoriesPage() {
 			<div className="space-y-4">
 				{(data?.length !== 0 || searchQuery.length > 0) && (
 					<ResourceToolbar
-						viewMode={viewMode}
-						setViewMode={setViewMode}
+						layout={viewMode}
+						setLayout={setViewMode}
 						value={searchQuery}
 						onChange={setSearchQuery}
 						inputRef={searchInputRef}
@@ -113,7 +112,7 @@ function RepositoriesPage() {
 						description={m.noRepositoriesYetDescription()}
 						action={
 							canCreate && (
-								<Button {...addRepositoryTrigger} onClick={openAddRepository}>
+								<Button {...addRepositoryTrigger}>
 									<Plus />
 									{m.addRepository()}
 								</Button>

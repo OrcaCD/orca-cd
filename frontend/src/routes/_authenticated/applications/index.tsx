@@ -1,7 +1,7 @@
 import type { ApplicationListItem } from "@/lib/applications";
+import { EmptyState } from "@/components/empty-state";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import {
-	EmptyState,
 	ResourceGrid,
 	ResourceGridSkeleton,
 	ResourceTableSkeleton,
@@ -18,6 +18,7 @@ import { columns } from "@/components/applications/application-columns";
 import { ApplicationCard } from "@/components/applications/application-card";
 import { useFetch } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
+import { statusDotClass } from "@/lib/status-tone";
 import { usePermissions } from "@/lib/permissions";
 import { usePreferredLayout } from "@/lib/layout-preference";
 import UpsertApplicationDialog from "@/components/applications/create-application-dialog";
@@ -63,9 +64,8 @@ function ApplicationsPage() {
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	// The list replaces the empty state as soon as an application exists, the dialog has to stay.
 	const {
-		fallbackRef: addApplicationRef,
+		mainTriggerProps: addApplicationMainTrigger,
 		triggerProps: addApplicationTrigger,
-		openFrom: openAddApplication,
 		dialogProps: addApplicationDialog,
 	} = useSharedDialog();
 	const { can } = usePermissions();
@@ -125,7 +125,7 @@ function ApplicationsPage() {
 				description={m.applicationsPageDescription()}
 				actions={
 					canCreate && (
-						<Button {...addApplicationTrigger} ref={addApplicationRef} onClick={openAddApplication}>
+						<Button {...addApplicationMainTrigger}>
 							<Plus />
 							{m.newApplication()}
 						</Button>
@@ -136,8 +136,8 @@ function ApplicationsPage() {
 			<div className="space-y-4">
 				{(data?.length !== 0 || hasFilters || searchQuery.length > 0) && (
 					<ResourceToolbar
-						viewMode={viewMode}
-						setViewMode={setViewMode}
+						layout={viewMode}
+						setLayout={setViewMode}
 						value={searchQuery}
 						onChange={setSearchQuery}
 						inputRef={searchInputRef}
@@ -170,7 +170,7 @@ function ApplicationsPage() {
 											<span
 												className={cn(
 													"size-1.5 shrink-0 self-center rounded-full",
-													fleetCategoryConfig[item.value].dotClass,
+													statusDotClass[fleetCategoryConfig[item.value].tone],
 												)}
 											/>
 										) : null}
@@ -212,7 +212,7 @@ function ApplicationsPage() {
 				)}
 				{isLoading ? (
 					viewMode === "grid" ? (
-						<ResourceGridSkeleton label={m.loadingApplications()} />
+						<ResourceGridSkeleton kind="application" label={m.loadingApplications()} />
 					) : (
 						<ResourceTableSkeleton label={m.loadingApplications()} />
 					)
@@ -223,7 +223,7 @@ function ApplicationsPage() {
 						description={m.noApplicationsYetDescription()}
 						action={
 							canCreate && (
-								<Button {...addApplicationTrigger} onClick={openAddApplication}>
+								<Button {...addApplicationTrigger}>
 									<Plus />
 									{m.newApplication()}
 								</Button>

@@ -1,8 +1,9 @@
+import { TextField } from "@/components/form-fields";
 import { useForm, useStore } from "@tanstack/react-form";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { agentSchema } from "@/components/agents/create-agent-dialog";
+import { agentSchema } from "@/components/agents/agent-schema";
+import { useAgentDelete } from "@/components/agents/use-agent-delete";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
 import LucideIconPicker, { type LucideIconName } from "@/components/lucide-icon-picker";
 import { Button } from "@/components/ui/button";
@@ -15,17 +16,16 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { deleteAgent, updateAgent, type Agent } from "@/lib/agents";
-import { useFetch } from "@/lib/api";
+import { updateAgent, type Agent, useAgent } from "@/lib/agents";
 import { parseIpList } from "@/lib/ip";
 import { m } from "@/lib/paraglide/messages";
-import { useCanOnApplicationsOf, usePermissions } from "@/lib/permissions";
+import { usePermissions } from "@/lib/permissions";
+import { toastError } from "@/components/toast-error";
+import { AllowedIpsField } from "@/components/agents/allowed-ips-field";
 
 export const Route = createFileRoute("/_authenticated/agents/$id/settings/general")({
 	component: AgentGeneralSettingsPage,
@@ -44,25 +44,15 @@ function toFormValues(agent: Agent) {
 
 function AgentGeneralSettingsPage() {
 	const { id } = Route.useParams();
-	const { data: agent, mutate: mutateAgent } = useFetch<Agent>(`/agents/${id}`);
+	const { data: agent, mutate: mutateAgent } = useAgent(id);
 	const navigate = useNavigate();
 	const { can } = usePermissions();
-	const canOnApplicationsOf = useCanOnApplicationsOf("agentId");
+	const { canDelete, remove } = useAgentDelete(agent);
 	const canUpdate = can("agent", "update", id);
-	// Its applications are deleted with it
-	const canDelete =
-		can("agent", "delete", id) && canOnApplicationsOf(id, "delete", agent?.appsCount);
 
 	async function handleDelete() {
-		try {
-			await deleteAgent(id);
-			toast.add({ type: "success", title: m.agentDeleted({ name: agent?.name || id }) });
+		if (await remove()) {
 			await navigate({ to: "/agents" });
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedDeleteAgent(),
-			});
 		}
 	}
 
@@ -115,13 +105,11 @@ function AgentGeneralForm({
 	onSaved: (agent: Agent) => Promise<unknown>;
 }) {
 	const id = agent.id;
-	const [isSubmitting, setIsSubmitting] = useState(false);
 
 	const form = useForm({
 		defaultValues: toFormValues(agent),
 		validators: { onSubmit: agentSchema },
 		onSubmit: async ({ value }) => {
-			setIsSubmitting(true);
 			try {
 				const updated = await updateAgent(id, {
 					name: value.name,
@@ -133,15 +121,11 @@ function AgentGeneralForm({
 				form.reset(toFormValues(updated));
 				toast.add({ type: "success", title: m.agentUpdated() });
 			} catch (err) {
-				toast.add({
-					type: "error",
-					title: err instanceof Error ? err.message : m.failedSaveAgent(),
-				});
-			} finally {
-				setIsSubmitting(false);
+				toastError(err, m.failedSaveAgent());
 			}
 		},
 	});
+	const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
 	const isPristine = useStore(form.store, (state) => state.isDefaultValue);
 	const lastIp = agent.lastIp;
 
@@ -162,24 +146,14 @@ function AgentGeneralForm({
 					<FieldGroup className="max-w-2xl">
 						<div className="grid gap-5 sm:grid-cols-2">
 							<form.Field name="name">
-								{(field) => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-									return (
-										<Field data-invalid={isInvalid}>
-											<FieldLabel htmlFor={field.name}>{m.name()}</FieldLabel>
-											<Input
-												id={field.name}
-												value={field.state.value}
-												onBlur={field.handleBlur}
-												onChange={(e) => field.handleChange(e.target.value)}
-												placeholder={m.agentNamePlaceholder()}
-												aria-invalid={isInvalid}
-												disabled={!canUpdate}
-											/>
-											{isInvalid && <FieldError errors={field.state.meta.errors} />}
-										</Field>
-									);
-								}}
+								{(field) => (
+									<TextField
+										field={field}
+										label={m.name()}
+										placeholder={m.agentNamePlaceholder()}
+										disabled={!canUpdate}
+									/>
+								)}
 							</form.Field>
 
 							<form.Field name="icon">
@@ -199,49 +173,31 @@ function AgentGeneralForm({
 						</div>
 
 						<form.Field name="allowedIps">
-							{(field) => {
-								const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-								return (
-									<Field data-invalid={isInvalid}>
-										<FieldLabel htmlFor={field.name}>
-											{m.agentAllowedIps()} {m.optional()}
-										</FieldLabel>
-										<Textarea
-											id={field.name}
-											value={field.state.value}
-											onBlur={field.handleBlur}
-											onChange={(e) => field.handleChange(e.target.value)}
-											placeholder={m.agentAllowedIpsPlaceholder()}
-											className="min-h-24 font-mono text-sm"
-											aria-invalid={isInvalid}
-											disabled={!canUpdate}
-										/>
-										<FieldDescription>{m.agentAllowedIpsTooltip()}</FieldDescription>
-										{canUpdate && (
-											<div>
-												<Button
-													type="button"
-													variant="outline"
-													size="sm"
-													disabled={!lastIp || parseIpList(field.state.value).includes(lastIp)}
-													onClick={() => {
-														if (!lastIp) {
-															return;
-														}
-														const current = field.state.value.trimEnd();
-														field.handleChange(current ? `${current}\n${lastIp}` : lastIp);
-													}}
-												>
-													<Plus />
-													{m.agentAllowedIpsAddLast()}
-													{lastIp && <span className="font-mono">({lastIp})</span>}
-												</Button>
-											</div>
-										)}
-										{isInvalid && <FieldError errors={field.state.meta.errors} />}
-									</Field>
-								);
-							}}
+							{(field) => (
+								<AllowedIpsField field={field} disabled={!canUpdate}>
+									{canUpdate && (
+										<div>
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												disabled={!lastIp || parseIpList(field.state.value).includes(lastIp)}
+												onClick={() => {
+													if (!lastIp) {
+														return;
+													}
+													const current = field.state.value.trimEnd();
+													field.handleChange(current ? `${current}\n${lastIp}` : lastIp);
+												}}
+											>
+												<Plus />
+												{m.agentAllowedIpsAddLast()}
+												{lastIp && <span className="font-mono">({lastIp})</span>}
+											</Button>
+										</div>
+									)}
+								</AllowedIpsField>
+							)}
 						</form.Field>
 					</FieldGroup>
 				</CardContent>

@@ -19,7 +19,7 @@ interface LogBuffer {
 	nextId: number;
 }
 
-function streamUrl(baseUrl: string, last: LogLine | undefined) {
+function followUrl(streamUrl: string, last: LogLine | undefined) {
 	const params = new URLSearchParams({ follow: "true" });
 	if (last) {
 		params.set("since", last.timestamp);
@@ -27,21 +27,13 @@ function streamUrl(baseUrl: string, last: LogLine | undefined) {
 	} else {
 		params.set("tail", String(INITIAL_TAIL));
 	}
-	return `${baseUrl}?${params}`;
+	return `${streamUrl}?${params}`;
 }
 
-export function useLogStream({
-	streamKey,
-	baseUrl,
-	runId = "",
-}: {
-	streamKey: string;
-	baseUrl: string;
-	runId?: string;
-}) {
-	const buffer = useRef<LogBuffer>({ key: streamKey, lines: [], dropped: 0, nextId: 0 });
+export function useLogStream({ streamUrl, runId }: { streamUrl: string; runId: string }) {
+	const buffer = useRef<LogBuffer>({ key: streamUrl, lines: [], dropped: 0, nextId: 0 });
 	const [view, setView] = useState<{ key: string; lines: LogLine[]; dropped: number }>({
-		key: streamKey,
+		key: streamUrl,
 		lines: [],
 		dropped: 0,
 	});
@@ -52,8 +44,8 @@ export function useLogStream({
 	}>({ status: "connecting", endReason: null, endError: null });
 
 	useEffect(() => {
-		if (buffer.current.key !== streamKey) {
-			buffer.current = { key: streamKey, lines: [], dropped: 0, nextId: 0 };
+		if (buffer.current.key !== streamUrl) {
+			buffer.current = { key: streamUrl, lines: [], dropped: 0, nextId: 0 };
 		}
 		const store = buffer.current;
 
@@ -62,7 +54,7 @@ export function useLogStream({
 
 		const flush = () => {
 			flushTimer = undefined;
-			setView({ key: streamKey, lines: store.lines, dropped: store.dropped });
+			setView({ key: streamUrl, lines: store.lines, dropped: store.dropped });
 		};
 
 		const append = (event: LogsEvent) => {
@@ -80,7 +72,7 @@ export function useLogStream({
 		const disconnect = connectEventStream<LogsEvent>({
 			getUrl: () => {
 				repeated = repeatedKeys(store.lines);
-				return streamUrl(baseUrl, store.lines.at(-1));
+				return followUrl(streamUrl, store.lines.at(-1));
 			},
 			eventName: "log",
 			finalReasons: FINAL_REASONS,
@@ -94,11 +86,12 @@ export function useLogStream({
 			disconnect();
 			setConnection({ status: "connecting", endReason: null, endError: null });
 		};
-	}, [baseUrl, streamKey, runId]);
+		// Not used above, but a source that restarted has to be connected to again.
+	}, [streamUrl, runId]);
 
 	return {
-		lines: view.key === streamKey ? view.lines : [],
-		dropped: view.key === streamKey ? view.dropped : 0,
+		lines: view.key === streamUrl ? view.lines : [],
+		dropped: view.key === streamUrl ? view.dropped : 0,
 		status: connection.status,
 		endReason: connection.endReason,
 		endError: connection.endError,

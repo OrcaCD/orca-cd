@@ -1,6 +1,4 @@
-// oxlint-disable react/no-children-prop
-import { InfoIcon, Plus } from "lucide-react";
-import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
+import { TextField } from "@/components/form-fields";
 import { Button } from "@/components/ui/button";
 import {
 	ResponsiveDialog,
@@ -8,61 +6,24 @@ import {
 	ResponsiveDialogDescription,
 	ResponsiveDialogHeader,
 	ResponsiveDialogTitle,
-	ResponsiveDialogTrigger,
 } from "@/components/responsive-dialog";
 import { useRef, useState } from "react";
-import { useForm } from "@tanstack/react-form";
-import { toast } from "@/components/ui/toast";
-import { z } from "zod";
-import { Field, FieldError, FieldGroup } from "@/components/ui/field";
+import { useForm, useStore } from "@tanstack/react-form";
+import { Field, FieldGroup } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { createAgent, type AgentWithTokenResponse } from "@/lib/agents";
-import { isIpOrCidr, parseIpList } from "@/lib/ip";
+import { parseIpList } from "@/lib/ip";
 import { m } from "@/lib/paraglide/messages";
 import LucideIconPicker, { type LucideIconName } from "@/components/lucide-icon-picker";
 import type { SharedDialogProps } from "@/hooks/use-shared-dialog";
+import { agentSchema } from "./agent-schema";
 import AgentSetupDialog from "./agent-setup-dialog";
+import { toastError } from "@/components/toast-error";
+import { AllowedIpsField } from "./allowed-ips-field";
 
-export const agentSchema = z.object({
-	name: z
-		.string()
-		.trim()
-		.min(1, m.validationAgentNameRequired())
-		.max(128, m.validationAgentNameMaxLength()),
-	icon: z.string(),
-	allowedIps: z.string().superRefine((value, ctx) => {
-		const entries = parseIpList(value);
-		if (entries.length > maxAllowedIps) {
-			ctx.addIssue({ code: "custom", message: m.validationAgentAllowedIpsMaxCount() });
-		}
-		const invalid = entries.find((entry) => !isIpOrCidr(entry));
-		if (invalid !== undefined) {
-			ctx.addIssue({
-				code: "custom",
-				message: m.validationAgentAllowedIpInvalid({ value: invalid }),
-			});
-		}
-	}),
-});
-
-const maxAllowedIps = 50;
 const defaultAgentIcon: LucideIconName = "server";
 
-/**
- * Without `open` the dialog brings its own trigger. With `open` it renders none, so the caller can
- * open one instance from several buttons (see `useSharedDialog`).
- */
-export default function CreateAgentDialog({
-	open: controlledOpen,
-	onOpenChange,
-	finalFocus,
-}: Partial<SharedDialogProps>) {
-	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-	const open = controlledOpen ?? uncontrolledOpen;
-	const setOpen = onOpenChange ?? setUncontrolledOpen;
+export default function CreateAgentDialog({ open, onOpenChange, finalFocus }: SharedDialogProps) {
 	const [createdAgent, setCreatedAgent] = useState<AgentWithTokenResponse | null>(null);
 	const [isAgentSetupOpen, setIsAgentSetupOpen] = useState(false);
 	// After creating, focus moves on to the setup dialog. Returning it to the trigger on the way
@@ -79,7 +40,6 @@ export default function CreateAgentDialog({
 			onSubmit: agentSchema,
 		},
 		onSubmit: async ({ value }) => {
-			setIsSubmitting(true);
 			try {
 				const response = await createAgent({
 					name: value.name,
@@ -89,35 +49,21 @@ export default function CreateAgentDialog({
 				setCreatedAgent(response);
 				isHandingOverRef.current = true;
 				setIsAgentSetupOpen(true);
-				setOpen(false);
+				onOpenChange(false);
 				form.reset();
 			} catch (err) {
-				toast.add({
-					type: "error",
-					title: err instanceof Error ? err.message : m.failedSaveAgent(),
-				});
-			} finally {
-				setIsSubmitting(false);
+				toastError(err, m.failedSaveAgent());
 			}
 		},
 	});
+	const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
 
 	return (
 		<>
-			<ResponsiveDialog open={open} onOpenChange={(open) => setOpen(open)}>
-				{controlledOpen === undefined ? (
-					<ResponsiveDialogTrigger
-						render={
-							<Button>
-								<Plus className="h-4 w-4" />
-								{m.addAgent()}
-							</Button>
-						}
-					></ResponsiveDialogTrigger>
-				) : null}
+			<ResponsiveDialog open={open} onOpenChange={onOpenChange}>
 				<ResponsiveDialogContent
 					className="sm:max-w-106.25"
-					finalFocus={finalFocus && (() => !isHandingOverRef.current && finalFocus())}
+					finalFocus={() => !isHandingOverRef.current && finalFocus()}
 				>
 					<ResponsiveDialogHeader>
 						<ResponsiveDialogTitle className="flex items-center gap-2">
@@ -135,30 +81,19 @@ export default function CreateAgentDialog({
 						}}
 					>
 						<FieldGroup>
-							<form.Field
-								name="name"
-								children={(field) => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-									return (
-										<Field data-invalid={isInvalid}>
-											<Label htmlFor={field.name}>{m.name()}</Label>
-											<Input
-												id={field.name}
-												value={field.state.value}
-												onBlur={field.handleBlur}
-												onChange={(e) => field.handleChange(e.target.value)}
-												placeholder={m.agentNamePlaceholder()}
-												autoFocus
-											/>
-											{isInvalid && <FieldError errors={field.state.meta.errors} />}
-										</Field>
-									);
-								}}
-							/>
+							<form.Field name="name">
+								{(field) => (
+									<TextField
+										field={field}
+										label={m.name()}
+										placeholder={m.agentNamePlaceholder()}
+										autoFocus
+									/>
+								)}
+							</form.Field>
 
-							<form.Field
-								name="icon"
-								children={(field) => (
+							<form.Field name="icon">
+								{(field) => (
 									<Field>
 										<Label>{m.icon()}</Label>
 										<LucideIconPicker
@@ -169,45 +104,11 @@ export default function CreateAgentDialog({
 										/>
 									</Field>
 								)}
-							/>
+							</form.Field>
 
-							<form.Field
-								name="allowedIps"
-								children={(field) => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-									return (
-										<Field data-invalid={isInvalid}>
-											<div className="flex items-center gap-1.5">
-												<Label htmlFor={field.name}>
-													{m.agentAllowedIps()} {m.optional()}
-												</Label>
-												<InfoTooltip>
-													<InfoTooltipTrigger
-														type="button"
-														aria-label={m.details()}
-														className="inline-flex min-h-6 min-w-6 items-center justify-center cursor-help"
-													>
-														<InfoIcon
-															aria-hidden="true"
-															className="size-3.5 text-muted-foreground cursor-help"
-														/>
-													</InfoTooltipTrigger>
-													<InfoTooltipContent>{m.agentAllowedIpsTooltip()}</InfoTooltipContent>
-												</InfoTooltip>
-											</div>
-											<Textarea
-												id={field.name}
-												value={field.state.value}
-												onBlur={field.handleBlur}
-												onChange={(e) => field.handleChange(e.target.value)}
-												placeholder={m.agentAllowedIpsPlaceholder()}
-												className="min-h-24 font-mono text-sm"
-											/>
-											{isInvalid && <FieldError errors={field.state.meta.errors} />}
-										</Field>
-									);
-								}}
-							/>
+							<form.Field name="allowedIps">
+								{(field) => <AllowedIpsField field={field} compact />}
+							</form.Field>
 
 							<div className="flex gap-2 pt-2">
 								<Button type="submit" disabled={isSubmitting}>
@@ -217,7 +118,7 @@ export default function CreateAgentDialog({
 									type="button"
 									variant="outline"
 									onClick={() => {
-										setOpen(false);
+										onOpenChange(false);
 										form.reset();
 									}}
 									disabled={isSubmitting}

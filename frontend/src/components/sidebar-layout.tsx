@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
+	BreadcrumbLink,
 	BreadcrumbList,
 	BreadcrumbPage,
 	BreadcrumbSeparator,
@@ -28,6 +29,13 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { m } from "@/lib/paraglide/messages";
 import { isApple } from "@/lib/utils";
+import { resourcePaths } from "@/lib/navigation";
+import { resourceLabels } from "@/lib/permission-labels";
+import {
+	type DetailedResourceKind,
+	type ResourceErrorTexts,
+	ResourceOutlet,
+} from "@/components/resources/resource-outlet";
 
 /** Section navigation uses the same quiet line marker as the primary navigation. */
 const sidebarMenuButtonClass =
@@ -111,6 +119,91 @@ export function SectionLayout({
 	);
 }
 
+export type ResourcePageGroup = {
+	title: () => string;
+	/** Names all pages of the group in the breadcrumb, instead of their own titles. */
+	breadcrumbTitle?: () => string;
+	pages: (SidebarPage & {
+		to: Extract<keyof FileRoutesByTo, `/${string}/$id/${string}`>;
+	})[];
+};
+
+/** Layout of the pages about a single resource, which start at its details. */
+export function ResourceDetailLayout({
+	kind,
+	id,
+	resource,
+	error,
+	errorTexts,
+	groups,
+	banner,
+}: {
+	kind: DetailedResourceKind;
+	id: string;
+	/** Undefined while it is loading and when that failed. */
+	resource: { name: string } | undefined;
+	error: unknown;
+	errorTexts: ResourceErrorTexts;
+	groups: ResourcePageGroup[];
+	/** Shown above all pages. */
+	banner?: ReactNode;
+}) {
+	const pathname = usePathname();
+	const name = resource?.name ?? id;
+	const listPath = resourcePaths[kind];
+	const detailsPath = `${listPath}/$id/details` as const;
+	const sidebarGroups = groups.map((group) => ({
+		...group,
+		pages: group.pages.map((page) => ({ ...page, path: page.to.replace("$id", id) })),
+	}));
+	const current = sidebarGroups
+		.flatMap((group) =>
+			group.pages.map((page) => ({ ...page, title: group.breadcrumbTitle ?? page.title })),
+		)
+		.find((page) => isActivePath(pathname, page.path));
+	const onSubPage = current !== undefined && current.to !== detailsPath;
+
+	return (
+		<SidebarLayout
+			sidebar={sidebarGroups.map((group) => (
+				<PageGroup key={group.title()} title={group.title()} pages={group.pages} />
+			))}
+			breadcrumb={
+				<>
+					<BreadcrumbItem>
+						<BreadcrumbLink render={<Link to={listPath}>{resourceLabels[kind]()}</Link>} />
+					</BreadcrumbItem>
+					<BreadcrumbSeparator />
+					<BreadcrumbItem>
+						{onSubPage ? (
+							<BreadcrumbLink
+								render={
+									<Link to={detailsPath} params={{ id }}>
+										{name}
+									</Link>
+								}
+							/>
+						) : (
+							<BreadcrumbPage>{name}</BreadcrumbPage>
+						)}
+					</BreadcrumbItem>
+					{onSubPage && (
+						<>
+							<BreadcrumbSeparator />
+							<BreadcrumbItem>
+								<BreadcrumbPage>{current.title()}</BreadcrumbPage>
+							</BreadcrumbItem>
+						</>
+					)}
+				</>
+			}
+		>
+			{banner}
+			<ResourceOutlet kind={kind} resource={resource} error={error} texts={errorTexts} />
+		</SidebarLayout>
+	);
+}
+
 type ResourcePage = SidebarPage & {
 	to: Extract<keyof FileRoutesByTo, `/${string}/$id/${string}`>;
 };
@@ -120,7 +213,7 @@ export type ResourceGroup = {
 	children: ResourcePage[];
 };
 
-/** Pages about a single resource. */
+/** For the detail pages that do not use `ResourceDetailLayout` yet. */
 export function ResourceSidebar({ groups, id }: { groups: ResourceGroup[]; id: string }) {
 	return groups.map((group) => (
 		<PageGroup

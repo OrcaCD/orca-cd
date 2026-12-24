@@ -9,22 +9,19 @@ import {
 	Tag,
 	Unplug,
 } from "lucide-react";
-import { useState } from "react";
 import { LogsPanel } from "@/components/logs/logs-panel";
+import { LogsToolbar, useLogsControls } from "@/components/logs/logs-toolbar";
 import { AgentStatusBadge } from "@/components/agents/agent-status-badge";
 import { AgentVersionBadge } from "@/components/agents/agent-version-badge";
 import { EmptyState } from "@/components/empty-state";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { RelativeTime } from "@/components/relative-time";
 import { AgentUpdateButton } from "@/components/agents/agent-update-button";
-import { SearchField } from "@/components/search-field";
 import { SummaryCard } from "@/components/summary-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { AgentStatus, hasAgentLogsCapability, type Agent } from "@/lib/agents";
-import { API_BASE, useFetch } from "@/lib/api";
+import { AgentStatus, hasAgentLogsCapability, type Agent, useAgent } from "@/lib/agents";
+import { API_BASE } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
 
@@ -41,9 +38,7 @@ export const Route = createFileRoute("/_authenticated/agents/$id/details")({
 
 function AgentLogsSection({ agent }: { agent: Agent }) {
 	const { can } = usePermissions();
-	const [filter, setFilter] = useState("");
-	const [follow, setFollow] = useState(true);
-	const debouncedFilter = useDebouncedValue(filter);
+	const controls = useLogsControls();
 
 	const canInspect = can("agent", "inspect", agent.id);
 	const isOffline = agent.status === AgentStatus.Offline;
@@ -58,25 +53,7 @@ function AgentLogsSection({ agent }: { agent: Agent }) {
 					<LogsIcon className="size-4" />
 					{m.monitoringLogs()}
 				</CardTitle>
-				{canStream ? (
-					<div className="flex flex-wrap items-center gap-3">
-						<SearchField
-							value={filter}
-							onChange={setFilter}
-							label={m.monitoringLogsFilter()}
-							placeholder={m.monitoringLogsFilter()}
-							className="w-56"
-						/>
-						<label className="flex items-center gap-2 text-sm">
-							<Switch
-								checked={follow}
-								onCheckedChange={setFollow}
-								aria-label={m.monitoringLogsFollow()}
-							/>
-							{m.monitoringLogsFollow()}
-						</label>
-					</div>
-				) : null}
+				{canStream ? <LogsToolbar controls={controls} /> : null}
 			</CardHeader>
 			<CardContent>
 				{!canInspect ? (
@@ -106,15 +83,10 @@ function AgentLogsSection({ agent }: { agent: Agent }) {
 					/>
 				) : (
 					<LogsPanel
-						streamKey={`agent/${agent.id}`}
-						baseUrl={`${API_BASE}/agents/${agent.id}/logs/stream`}
-						filter={debouncedFilter}
-						follow={follow}
-						onFollowChange={setFollow}
+						streamUrl={`${API_BASE}/agents/${agent.id}/logs/stream`}
+						controls={controls}
 						filterHint={m.agentLogsFilterHint()}
 						emptyText={m.agentLogsEmpty()}
-						unavailableTitle={m.agentLogsUnavailableTitle()}
-						unavailableDescription={m.agentLogsUnavailableDescription()}
 					/>
 				)}
 			</CardContent>
@@ -125,7 +97,7 @@ function AgentLogsSection({ agent }: { agent: Agent }) {
 function AgentDetailsPage() {
 	const { id } = Route.useParams();
 	// Errors are shown by the layout
-	const { data: agent } = useFetch<Agent>(`/agents/${id}`);
+	const { data: agent } = useAgent(id);
 
 	if (!agent) {
 		return (
