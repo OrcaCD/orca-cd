@@ -51,11 +51,11 @@ func useHub(t *testing.T) {
 	t.Helper()
 	nop := zerolog.Nop()
 	websocket.DefaultHub = websocket.NewHub(&nop)
-	previousCalls := agentCalls
-	agentCalls = newCallLimiter()
+	previousCalls := remoteCalls
+	remoteCalls = newCallLimiter()
 	t.Cleanup(func() {
 		websocket.DefaultHub = nil
-		agentCalls = previousCalls
+		remoteCalls = previousCalls
 	})
 }
 
@@ -206,7 +206,7 @@ func TestAgentTools_HideApplicationsWithoutPermission(t *testing.T) {
 
 func TestCallLimiter(t *testing.T) {
 	limiter := newCallLimiter()
-	for range maxAgentCallsPerUser {
+	for range maxRemoteCallsPerUser {
 		if !limiter.acquire("user-1") {
 			t.Fatal("expected a call below the limit to be allowed")
 		}
@@ -223,7 +223,7 @@ func TestCallLimiter(t *testing.T) {
 		t.Error("expected a call to be allowed after another one ended")
 	}
 
-	for range maxAgentCallsPerUser {
+	for range maxRemoteCallsPerUser {
 		limiter.release("user-1")
 	}
 	allowed := 0

@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 type ImageUpdateStatus string
 
@@ -45,6 +48,20 @@ type ApplicationImageUpdate struct {
 }
 
 func (ApplicationImageUpdate) TableName() string { return "application_image_updates" }
+
+// DisplayedStatus shows the image of a service without automatic updates as
+// disabled, unless its check failed, as its other fields are then outdated, or
+// a pull that named the service waits for its release age.
+func (u *ApplicationImageUpdate) DisplayedStatus(app *Application) ImageUpdateStatus {
+	switch u.Status {
+	case ImageUpdateFailed, ImageUpdateWaiting, ImageUpdateBlocked:
+		return u.Status
+	}
+	if slices.Contains(app.AutoUpdateDisabledServices, u.Service) {
+		return ImageUpdateDisabled
+	}
+	return u.Status
+}
 
 // ApplicationImageCheck is the outcome of the last image check of an
 // application, kept apart from its images as a check may find none.
