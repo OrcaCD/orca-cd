@@ -207,34 +207,20 @@ jobs:
         run: pnpm i --frozen-lockfile
         working-directory: ./e2e
 
-      - name: Lint, format, and typecheck E2E
+      - name: Run Linter
         if: ${{ matrix.run_checks }}
+        run: node --run lint
         working-directory: ./e2e
-        run: |
-          log_dir=$(mktemp -d)
-          pids=() titles=()
-          start() {
-            titles+=("$1")
-            shift
-            "$@" > "$log_dir/${#pids[@]}" 2>&1 &
-            pids+=($!)
-          }
-          start "Lint" node --run lint
-          start "Format check" node --run format:check
-          start "Typecheck" node --run typecheck
 
-          failed=0
-          for i in "${!pids[@]}"; do
-            status=0
-            wait "${pids[$i]}" || status=$?
-            echo "::group::${titles[$i]} (exit $status)"
-            cat "$log_dir/$i"
-            echo "::endgroup::"
-            if [[ "$status" -ne 0 ]]; then
-              failed=1
-            fi
-          done
-          exit "$failed"
+      - name: Check Formatting
+        if: ${{ matrix.run_checks }}
+        run: node --run format:check
+        working-directory: ./e2e
+
+      - name: Type Checking
+        if: ${{ matrix.run_checks }}
+        run: node --run typecheck
+        working-directory: ./e2e
 
       - name: Install Playwright Browsers
         run: pnpm exec playwright install --only-shell chromium
