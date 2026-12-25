@@ -534,7 +534,10 @@ func TestOAuthAuthorize_Consent(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
 			t.Fatalf("consent page: invalid JSON: %v", err)
 		}
-		want := []oauthScopeResponse{{"application:read", true}, {"agent:read", false}, {"application:deploy", false}}
+		var want []oauthScopeResponse
+		for _, scope := range mcpScopes {
+			want = append(want, oauthScopeResponse{scope, scope == "application:read"})
+		}
 		if !slices.Equal(page.Scopes, want) {
 			t.Errorf("scopes = %+v, want %+v", page.Scopes, want)
 		}
