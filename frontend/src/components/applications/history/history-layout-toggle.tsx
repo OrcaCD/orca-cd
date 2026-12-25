@@ -1,7 +1,9 @@
 import { ListTree, Table2 } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { toHistoryLayout, type HistoryLayout } from "@/lib/history-layout-preference";
 import { m } from "@/lib/paraglide/messages";
+
+export const historyLayouts = ["timeline", "table"] as const;
+type HistoryLayout = (typeof historyLayouts)[number];
 
 export function HistoryLayoutToggle({
 	layout,
@@ -15,10 +17,10 @@ export function HistoryLayoutToggle({
 			variant="outline"
 			spacing={0}
 			value={[layout]}
-			onValueChange={(value) => {
-				const nextLayout = toHistoryLayout(value[0]);
-				if (nextLayout) {
-					setLayout(nextLayout);
+			onValueChange={([value]) => {
+				const next = historyLayouts.find((choice) => choice === value);
+				if (next) {
+					setLayout(next);
 				}
 			}}
 		>

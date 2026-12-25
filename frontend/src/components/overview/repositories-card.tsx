@@ -1,7 +1,6 @@
 import { RelativeTime } from "@/components/relative-time";
 import { Link } from "@tanstack/react-router";
 import { CircleCheck, GitBranch, RefreshCw } from "lucide-react";
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -13,28 +12,25 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "@/components/ui/toast";
-import { useFetch } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
-import { useCanOnApplicationsOf, usePermissions } from "@/lib/permissions";
-import { syncRepository, type Repository, type RepositorySyncStatus } from "@/lib/repositories";
+import {
+	repositorySyncIndicators,
+	type Repository,
+	type RepositorySyncStatus,
+	useRepositories,
+} from "@/lib/repositories";
 import { cn } from "@/lib/utils";
-import { Metric, OverviewCardHeader } from "@/components/metric-card";
+import { Metric, MetricCardHeader } from "@/components/metric-card";
+import { useRepositoryActions } from "@/components/repositories/repository-actions";
+import { statusDotClass } from "@/lib/status-tone";
 
 const maxListedRepositories = 4;
-
-const syncStatusDotClass: Record<RepositorySyncStatus, string> = {
-	failed: "bg-red-500 dark:bg-red-400",
-	syncing: "bg-blue-500 dark:bg-blue-400 animate-pulse",
-	success: "bg-emerald-500 dark:bg-emerald-400",
-	unknown: "bg-zinc-400",
-};
 
 // Failed repositories first, as they are the ones that need an action.
 const syncStatusOrder: RepositorySyncStatus[] = ["failed", "syncing", "unknown", "success"];
 
 export function RepositoriesCard() {
-	const { data: repositories } = useFetch<Repository[]>("/repositories");
+	const { data: repositories } = useRepositories();
 
 	const synced = repositories?.filter((repo) => repo.syncStatus === "success").length ?? 0;
 	const total = repositories?.length ?? 0;
@@ -49,7 +45,7 @@ export function RepositoriesCard() {
 
 	return (
 		<Card>
-			<OverviewCardHeader
+			<MetricCardHeader
 				icon={GitBranch}
 				title={m.navRepositories()}
 				description={m.overviewRepositoriesDescription()}
@@ -96,24 +92,7 @@ export function RepositoriesCard() {
 }
 
 function RepositoryRow({ repo }: { repo: Repository }) {
-	const [syncing, setSyncing] = useState(false);
-	const { can } = usePermissions();
-	const canOnApplicationsOf = useCanOnApplicationsOf("repositoryId");
-
-	const handleSync = async () => {
-		setSyncing(true);
-		try {
-			await syncRepository(repo.id);
-			toast.add({ type: "success", title: m.syncTriggered() });
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedTriggerSync(),
-			});
-		} finally {
-			setSyncing(false);
-		}
-	};
+	const { canSync, pending, sync } = useRepositoryActions(repo);
 
 	const detail =
 		repo.syncStatus === "failed" && repo.lastSyncError ? (
@@ -129,7 +108,12 @@ function RepositoryRow({ repo }: { repo: Repository }) {
 
 	return (
 		<Item size="xs" className="hover:bg-muted/40">
-			<span className={cn("size-1.5 shrink-0 rounded-full", syncStatusDotClass[repo.syncStatus])} />
+			<span
+				className={cn(
+					"size-1.5 shrink-0 rounded-full",
+					statusDotClass[repositorySyncIndicators[repo.syncStatus].tone],
+				)}
+			/>
 			<ItemContent className="min-w-0">
 				<ItemTitle className="w-full">
 					<Link
@@ -150,18 +134,16 @@ function RepositoryRow({ repo }: { repo: Repository }) {
 					{detail}
 				</ItemDescription>
 			</ItemContent>
-			{repo.syncStatus !== "syncing" &&
-			can("repository", "sync", repo.id) &&
-			canOnApplicationsOf(repo.id, "deploy", repo.appCount) ? (
+			{canSync && repo.syncStatus !== "syncing" ? (
 				<ItemActions>
 					<Button
 						variant="ghost"
 						size="icon-sm"
 						aria-label={m.syncRepository()}
-						disabled={syncing}
-						onClick={handleSync}
+						disabled={pending}
+						onClick={sync}
 					>
-						<RefreshCw className={cn(syncing && "animate-spin")} />
+						<RefreshCw className={cn(pending && "animate-spin")} />
 					</Button>
 				</ItemActions>
 			) : null}

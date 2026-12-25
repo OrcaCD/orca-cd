@@ -56,7 +56,6 @@ export interface EnvRow {
 	isNew: boolean;
 	deleted: boolean;
 	draft?: EnvDraft;
-	// Only checked for variables that are not deleted
 	valueError: EnvValueError | null;
 }
 
@@ -102,11 +101,12 @@ export function buildEnvRows(file: EnvFile, drafts: Record<string, EnvDraft> = {
 
 export function setEnvDraft(
 	drafts: EnvDrafts,
-	path: string,
+	file: EnvFile,
 	key: string,
-	entry: EnvEntry | undefined,
 	draft: EnvDraft | null,
 ): EnvDrafts {
+	const { path } = file;
+	const entry = file.entries.find((saved) => saved.key === key);
 	const isUnchanged =
 		draft !== null &&
 		!draft.delete &&

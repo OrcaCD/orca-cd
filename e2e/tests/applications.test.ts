@@ -590,20 +590,32 @@ test.describe("Deploy an application", () => {
 		await expect(row).toContainText("Succeeded");
 	});
 
+	test("the history follows a deployment without a reload", async ({ page }) => {
+		await gotoApp(page, `/applications/${appId}/history`);
+		const deployments = page.getByRole("listitem").filter({ hasText: "Succeeded" });
+		await expect(deployments).toHaveCount(1);
+
+		expect((await api(page, "POST", `/applications/${appId}/deploy`)).status).toBe(202);
+
+		await expect(deployments).toHaveCount(2, { timeout: 60_000 });
+		await waitForApplication(
+			page,
+			appId,
+			(app) => app.syncStatus === "synced" && app.healthStatus === "healthy",
+		);
+	});
+
 	test("deploy it again manually", async ({ page }) => {
+		const manualDeployments = async () =>
+			(await applicationEvents(page, appId)).filter(
+				(event) => event.source === "manual" && event.status === "succeeded",
+			).length;
+		const before = await manualDeployments();
 		await gotoApp(page, `/applications/${appId}/details`);
 		await page.getByRole("button", { name: "Deploy", exact: true }).click();
 		await expect(page.getByText("Deployment started")).toBeVisible();
 
-		await expect
-			.poll(
-				async () =>
-					(await applicationEvents(page, appId)).filter(
-						(event) => event.source === "manual" && event.status === "succeeded",
-					).length,
-				{ timeout: 60_000 },
-			)
-			.toBe(1);
+		await expect.poll(manualDeployments, { timeout: 60_000 }).toBe(before + 1);
 		await waitForApplication(
 			page,
 			appId,

@@ -9,10 +9,8 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
-import { envValueErrorMessage, validateEnvValue } from "@/lib/application-env";
 import { m } from "@/lib/paraglide/messages";
+import { EnvValueField, envValueMessage } from "./env-value-field";
 
 export function ReplaceEnvSecretDialog({
 	envKey,
@@ -27,12 +25,7 @@ export function ReplaceEnvSecretDialog({
 	const [value, setValue] = useState("");
 	const [submitted, setSubmitted] = useState(false);
 
-	const valueError = validateEnvValue(value);
-	const valueMessage = valueError
-		? envValueErrorMessage(valueError)
-		: submitted && value === ""
-			? m.envErrorValueEmpty()
-			: null;
+	const valueMessage = envValueMessage(value, submitted);
 
 	function handleOpenChange(nextOpen: boolean) {
 		setOpen(nextOpen);
@@ -45,7 +38,7 @@ export function ReplaceEnvSecretDialog({
 	function handleSubmit(e: React.SyntheticEvent) {
 		e.preventDefault();
 		setSubmitted(true);
-		if (valueError || value === "") {
+		if (valueMessage || value === "") {
 			return;
 		}
 		onReplace(value);
@@ -66,20 +59,12 @@ export function ReplaceEnvSecretDialog({
 							<DialogDescription>{m.envReplaceDescription({ key: envKey })}</DialogDescription>
 						</DialogHeader>
 
-						<Field data-invalid={!!valueMessage}>
-							<FieldLabel htmlFor="env-replace-value">{m.envValueLabel()}</FieldLabel>
-							<Textarea
-								id="env-replace-value"
-								className="min-h-9 resize-none font-mono"
-								rows={1}
-								value={value}
-								onChange={(e) => setValue(e.target.value)}
-								autoComplete="off"
-								spellCheck={false}
-								aria-invalid={!!valueMessage}
-							/>
-							{valueMessage && <FieldError>{valueMessage}</FieldError>}
-						</Field>
+						<EnvValueField
+							id="env-replace-value"
+							value={value}
+							onChange={setValue}
+							message={valueMessage}
+						/>
 
 						<DialogFooter>
 							<Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>

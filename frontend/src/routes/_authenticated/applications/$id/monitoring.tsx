@@ -120,5 +120,5 @@ function ContainersError({ error }: { error: unknown }) {
 		);
 	}
 
-	return <ErrorAlert title={m.monitoringLoadFailed()} error={(error as Error).message} />;
+	return <ErrorAlert title={m.monitoringLoadFailed()} error={error} />;
 }

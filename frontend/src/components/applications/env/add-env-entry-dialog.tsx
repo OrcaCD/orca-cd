@@ -19,14 +19,9 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import {
-	envKeyErrorMessage,
-	envValueErrorMessage,
-	validateEnvKey,
-	validateEnvValue,
-} from "@/lib/application-env";
+import { envKeyErrorMessage, validateEnvKey } from "@/lib/application-env";
 import { m } from "@/lib/paraglide/messages";
+import { EnvValueField, envValueMessage } from "./env-value-field";
 
 export function AddEnvEntryDialog({
 	path,
@@ -46,17 +41,12 @@ export function AddEnvEntryDialog({
 	const [submitted, setSubmitted] = useState(false);
 
 	const keyError = validateEnvKey(key);
-	const valueError = validateEnvValue(value);
 	const keyMessage = keyError
 		? envKeyErrorMessage(keyError)
 		: existingKeys.has(key)
 			? m.envErrorKeyExists()
 			: null;
-	const valueMessage = valueError
-		? envValueErrorMessage(valueError)
-		: submitted && value === ""
-			? m.envErrorValueEmpty()
-			: null;
+	const valueMessage = envValueMessage(value, submitted);
 
 	function handleOpenChange(nextOpen: boolean) {
 		setOpen(nextOpen);
@@ -108,20 +98,12 @@ export function AddEnvEntryDialog({
 							{submitted && keyMessage && <FieldError>{keyMessage}</FieldError>}
 						</Field>
 
-						<Field data-invalid={!!valueMessage}>
-							<FieldLabel htmlFor="env-add-value">{m.envValueLabel()}</FieldLabel>
-							<Textarea
-								id="env-add-value"
-								className="min-h-9 resize-none font-mono"
-								rows={1}
-								value={value}
-								onChange={(e) => setValue(e.target.value)}
-								autoComplete="off"
-								spellCheck={false}
-								aria-invalid={!!valueMessage}
-							/>
-							{valueMessage && <FieldError>{valueMessage}</FieldError>}
-						</Field>
+						<EnvValueField
+							id="env-add-value"
+							value={value}
+							onChange={setValue}
+							message={valueMessage}
+						/>
 
 						<FieldLabel htmlFor="env-add-secret">
 							<Field orientation="horizontal">

@@ -5,11 +5,11 @@ import { OverviewDashboard } from "@/components/overview/overview-dashboard";
 import { OnboardingChecklist } from "@/components/overview/onboarding-checklist";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageContainer, PageHeader } from "@/components/page-header";
-import type { Agent } from "@/lib/agents";
-import { useFetch } from "@/lib/api";
-import type { ApplicationListItem } from "@/lib/applications";
+import { useAgents } from "@/lib/agents";
+import { useApplications } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
+import { permissionResources } from "@/lib/roles";
 
 export const Route = createFileRoute("/_authenticated/")({
 	component: OverviewPage,
@@ -23,12 +23,10 @@ export const Route = createFileRoute("/_authenticated/")({
 });
 
 function OverviewPage() {
-	const { data: apps } = useFetch<ApplicationListItem[]>("/applications");
-	const { data: agents } = useFetch<Agent[]>("/agents");
+	const { data: apps } = useApplications();
+	const { data: agents } = useAgents();
 	const { can, canAny } = usePermissions();
-	const hasAccess = (["application", "agent", "repository", "notification"] as const).some(
-		(resource) => canAny(resource, "read"),
-	);
+	const hasAccess = permissionResources.some((resource) => canAny(resource, "read"));
 
 	return (
 		<PageContainer>

@@ -145,6 +145,45 @@ test("an application can be added after image polling was tried with an invalid 
 	expect(await getSettings(page, created!.id)).toMatchObject({ imagePollEnabled: false });
 });
 
+test("opened error details stay with their event when the history grows", async ({ page }) => {
+	const event = (id: string, extra: Record<string, unknown>) => ({
+		id,
+		createdAt: new Date().toISOString(),
+		completedAt: new Date().toISOString(),
+		type: "deployment",
+		source: "manual",
+		status: "succeeded",
+		actorName: null,
+		commitHash: null,
+		commitMessage: null,
+		errorMessage: null,
+		deploymentId: null,
+		deploymentStatus: null,
+		...extra,
+	});
+	const events = [
+		event("event-1", { status: "failed", errorMessage: "port is already allocated" }),
+	];
+	await page.route(`**/api/v1/applications/${appId}/events?*`, (route) =>
+		route.fulfill({ json: { items: events, hasMore: false } }),
+	);
+	await gotoApp(page, `/applications/${appId}/history`);
+	await page.getByRole("button", { name: "Table view" }).click();
+	await page.getByRole("button", { name: "Error details" }).click();
+	const error = page.getByText("port is already allocated");
+	await expect(error).toBeVisible();
+
+	events.unshift(
+		event("event-2", { status: "failed", errorMessage: "another failure", source: "health_check" }),
+	);
+	const sync = await api(page, "POST", `/repositories/${repo.id}/sync`);
+	expect(sync.status, JSON.stringify(sync.body)).toBeLessThan(300);
+
+	await expect(page.getByRole("row").filter({ hasText: "Failed health check" })).toBeVisible();
+	await expect(error).toBeVisible();
+	await expect(page.getByText("another failure")).toHaveCount(0);
+});
+
 test("an unknown application is reported on all of its pages", async ({ page }) => {
 	for (const path of ["details", "history", "settings/general"]) {
 		await gotoApp(page, `/applications/does-not-exist/${path}`);
