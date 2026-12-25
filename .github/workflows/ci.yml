@@ -76,35 +76,48 @@ jobs:
         working-directory: ./frontend
         run: pnpm i --frozen-lockfile
 
-      - name: Run Linter
+      # Lint, format, translations, and Vite build read independent inputs and can run concurrently.
+      # Type checking runs right after because `vite build` generates `src/lib/paraglide`.
+      - name: Lint, format, translations, and build
         working-directory: ./frontend
-        run: node --run lint
+        run: |
+          log_dir=$(mktemp -d)
+          pids=() titles=()
+          start() {
+            titles+=("$1")
+            shift
+            "$@" > "$log_dir/${#pids[@]}" 2>&1 &
+            pids+=($!)
+          }
 
-      - name: Check Formatting
-        working-directory: ./frontend
-        run: node --run format:check
+          start "Run Linter" node --run lint
+          start "Check Formatting" node --run format:check
+          start "Check translations" node --run translations:check
+          start "Build" node --run build
 
-      - name: Build
-        working-directory: ./frontend
-        run: node --run build
+          failed=0
+          for i in "${!pids[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::${titles[$i]} (exit $status)"
+            cat "$log_dir/$i"
+            echo "::endgroup::"
+            if [[ "$status" -ne 0 ]]; then
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       - name: Type Checking
         working-directory: ./frontend
         run: node --run typecheck
 
-      - name: Check translations
-        working-directory: ./frontend
-        run: node --run translations:check
-
-  backend:
+  backend-lint:
+    name: Backend Lint & Proto
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
-      pull-requests: read
-      id-token: write # For Codecov upload
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         name: Checkout code
@@ -118,20 +131,14 @@ jobs:
           go-version: stable
           cache: false
 
-      # Keep race/coverage builds separate from CodeQL's regular builds without
-      # creating another large cache entry for every commit. Only main saves it, as
-      # other branches can read main's caches but not each other's.
-      - name: Restore Go modules and build outputs
-        id: go-cache
+      - name: Restore Go modules
+        id: go-mod-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: backend-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('backend/go.sum') }}
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/go.sum') }}
           restore-keys: |
-            backend-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('backend/go.sum') }}
-            backend-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-
+            go-mod-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install Buf CLI
         uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
@@ -157,45 +164,184 @@ jobs:
             exit 1
           fi
 
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.14.0
-          working-directory: ./backend
-
-      - name: Install gotestsum
-        working-directory: ./backend
-        run: go install gotest.tools/gotestsum@v1.13.0
-
       - name: Verify dependencies
         working-directory: ./backend
         run: |
           go mod tidy -diff
           go mod verify
 
-      - name: Build
+      # Only main saves the linter cache so pull requests do not create redundant cache entries.
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.14.0
+          working-directory: ./backend
+          skip-save-cache: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Build Hub and Agent
         working-directory: ./backend
-        run: go build -tags=nomsgpack -v ./...
+        run: go build -tags=nomsgpack ./cmd/hub ./cmd/agent
+
+      - name: Save Go modules
+        if: ${{ github.ref == 'refs/heads/main' && steps.go-mod-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ steps.go-mod-cache.outputs.cache-primary-key }}
+
+  backend-test:
+    name: Backend Tests (${{ matrix.shard }}/4)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Checkout code
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        name: Set up Go
+        id: go
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Restore Go modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/go.sum') }}
+          restore-keys: |
+            go-mod-${{ runner.os }}-${{ runner.arch }}-
+
+      # Keep race/coverage build outputs separate from CodeQL and lint caches.
+      # Shard 1 compiles the full hub dependency graph (including CGO SQLite), so
+      # saving its cache on main warms all shards without storing 4 separate caches.
+      - name: Restore Go test build cache
+        id: go-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: backend-test-build-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('backend/go.sum') }}
+          restore-keys: |
+            backend-test-build-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-
+
+      - name: Install gotestsum
+        working-directory: ./backend
+        run: go install gotest.tools/gotestsum@v1.13.0
 
       - name: Run Tests
         working-directory: ./backend
-        run: gotestsum -- -tags=nomsgpack,integration -failfast -race -shuffle=on -coverprofile=coverage.txt -covermode=atomic ./...
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mapfile -t all_pkgs < <(go list ./... | sort)
+          pkgs=()
+          rest_idx=0
+          for pkg in "${all_pkgs[@]}"; do
+            case "$pkg" in
+              github.com/OrcaCD/orca-cd/internal/hub/routes)
+                target=1 ;;
+              github.com/OrcaCD/orca-cd/internal/agent/docker|\
+              github.com/OrcaCD/orca-cd/internal/hub/db|\
+              github.com/OrcaCD/orca-cd/internal/hub/applications)
+                target=2 ;;
+              github.com/OrcaCD/orca-cd/cmd/hub|\
+              github.com/OrcaCD/orca-cd/internal/agent|\
+              github.com/OrcaCD/orca-cd/internal/hub/websocket)
+                target=3 ;;
+              *)
+                if (( rest_idx % 3 == 0 )); then
+                  target=3
+                else
+                  target=4
+                fi
+                rest_idx=$((rest_idx + 1)) ;;
+            esac
+            if [[ "$target" == "$SHARD" ]]; then
+              pkgs+=("$pkg")
+            fi
+          done
+          echo "Shard $SHARD running ${#pkgs[@]} packages:"
+          printf '  %s\n' "${pkgs[@]}"
+          gotestsum -- -tags=nomsgpack,integration -failfast -race -shuffle=on -coverprofile="coverage-${SHARD}.txt" -covermode=atomic "${pkgs[@]}"
 
-      - name: Upload coverage
+      - name: Upload shard coverage
         if: ${{ github.event_name != 'merge_group' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          use_oidc: true
-          fail_ci_if_error: true
+          name: backend-coverage-${{ matrix.shard }}
+          path: ./backend/coverage-${{ matrix.shard }}.txt
+          retention-days: 1
 
-      - name: Save Go modules and build outputs
-        if: ${{ github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+      - name: Save Go test build cache
+        if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.go-build-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+          path: ~/.cache/go-build
+          key: ${{ steps.go-build-cache.outputs.cache-primary-key }}
+
+  # Branch protection requires the `backend` check by name. This gate aggregates the
+  # parallel lint and test shards and uploads one combined coverage report to Codecov.
+  backend:
+    if: ${{ always() }}
+    needs: [changes, backend-lint, backend-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write # For Codecov upload
+    steps:
+      - name: Check backend results
+        env:
+          BACKEND: ${{ needs.changes.outputs.backend }}
+          LINT_RESULT: ${{ needs.backend-lint.result }}
+          TEST_RESULT: ${{ needs.backend-test.result }}
+        run: |
+          if [[ "$BACKEND" == "false" && "$LINT_RESULT" == "skipped" && "$TEST_RESULT" == "skipped" ]]; then
+            exit 0
+          fi
+          if [[ "$LINT_RESULT" != "success" || "$TEST_RESULT" != "success" ]]; then
+            echo "Backend checks failed (lint=$LINT_RESULT, test=$TEST_RESULT)"
+            exit 1
+          fi
+
+      - name: Checkout code
+        if: ${{ github.event_name != 'merge_group' && needs.changes.outputs.backend != 'false' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download shard coverage
+        if: ${{ github.event_name != 'merge_group' && needs.changes.outputs.backend != 'false' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: backend-coverage-*
+          path: ${{ runner.temp }}/backend-coverage
+          merge-multiple: true
+
+      - name: Merge coverage profiles
+        if: ${{ github.event_name != 'merge_group' && needs.changes.outputs.backend != 'false' }}
+        run: |
+          {
+            echo "mode: atomic"
+            tail -q -n +2 "$RUNNER_TEMP"/backend-coverage/coverage-*.txt
+          } > backend/coverage.txt
+
+      - name: Upload coverage
+        if: ${{ github.event_name != 'merge_group' && needs.changes.outputs.backend != 'false' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ./backend/coverage.txt
+          use_oidc: true
+          fail_ci_if_error: true
 
   govulncheck:
     name: Govulncheck
@@ -217,13 +363,37 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
           cache: false
 
+      - name: Restore Go modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/go.sum') }}
+          restore-keys: |
+            go-mod-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore govulncheck binary
+        id: govulncheck-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin/govulncheck
+          key: govulncheck-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-v1.10.0
+
       - name: Install govulncheck
+        if: ${{ steps.govulncheck-cache.outputs.cache-hit != 'true' }}
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
       - name: Scan the Hub and Agent
         run: govulncheck -tags=nomsgpack ./cmd/hub ./cmd/agent
+
+      - name: Save govulncheck binary
+        if: ${{ github.ref == 'refs/heads/main' && steps.govulncheck-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin/govulncheck
+          key: ${{ steps.govulncheck-cache.outputs.cache-primary-key }}
