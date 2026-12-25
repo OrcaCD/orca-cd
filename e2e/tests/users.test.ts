@@ -210,6 +210,25 @@ test.describe("Editing users", () => {
 		expect(roleKeys(await findUser(page, email))).toEqual(["user"]);
 	});
 
+	test("an open dialog stays with its user when another user is removed", async ({ page }) => {
+		const removed = await createUser(page);
+		const user = await createUser(page);
+		const next = await createUser(page);
+		const name = `Edited ${uniqueId("shifted")}`;
+		await openUsers(page);
+		await chooseAction(page, user.email, "Edit");
+		const dialog = page.getByRole("dialog", { name: "Edit User" });
+		await fillUserForm(dialog, { name });
+
+		expect((await api(page, "DELETE", `/admin/users/${removed.id}`)).status).toBeLessThan(300);
+		await expect(page.locator("tr", { hasText: removed.email })).toHaveCount(0);
+		await dialog.getByRole("button", { name: "Update User" }).click();
+
+		await expectToast(page, "User updated");
+		expect(await findUser(page, user.email)).toMatchObject({ id: user.id, name });
+		expect(await findUser(page, next.email)).toMatchObject({ id: next.id, name: next.name });
+	});
+
 	test("cancelling keeps the user as it is", async ({ page }) => {
 		const user = await createUser(page);
 		await openUsers(page);

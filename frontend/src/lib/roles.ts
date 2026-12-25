@@ -1,43 +1,12 @@
-import { fetcher } from "./api";
+import { fetcher, useFetch } from "./api";
 import { m } from "@/lib/paraglide/messages";
-
-export type PermissionResource =
-	| "application"
-	| "repository"
-	| "agent"
-	| "notification"
-	| "api_token";
-
-export type PermissionAction =
-	| "read"
-	| "create"
-	| "update"
-	| "delete"
-	| "deploy"
-	| "pull_images"
-	| "rollback"
-	| "sync"
-	| "inspect"
-	| "upgrade";
 
 export type RoleBuiltIn = "admin" | "user";
 
 type UserRoleSource = "manual" | "oidc";
 
-export const permissionResources: PermissionResource[] = [
-	"application",
-	"repository",
-	"agent",
-	"notification",
-	"api_token",
-];
-
-// Resources that are only granted as a whole, not on single items, like
-// creating API tokens.
-export const resourcesWithoutItems: PermissionResource[] = ["api_token"];
-
 // Mirrors models.PermissionActions in the hub
-export const permissionActions: Record<PermissionResource, PermissionAction[]> = {
+const permissions = {
 	application: [
 		"read",
 		"create",
@@ -52,7 +21,18 @@ export const permissionActions: Record<PermissionResource, PermissionAction[]> =
 	agent: ["read", "create", "update", "delete", "inspect", "upgrade"],
 	notification: ["read", "create", "update", "delete"],
 	api_token: ["create"],
-};
+} as const;
+
+export type PermissionResource = keyof typeof permissions;
+export type PermissionAction = (typeof permissions)[PermissionResource][number];
+
+export const permissionResources = Object.keys(permissions) as PermissionResource[];
+export const permissionActions: Record<PermissionResource, readonly PermissionAction[]> =
+	permissions;
+
+// Resources that are only granted as a whole, not on single items, like
+// creating API tokens.
+export const resourcesWithoutItems: PermissionResource[] = ["api_token"];
 
 export interface RolePermission {
 	resource: PermissionResource;
@@ -137,4 +117,8 @@ export function updateRole(id: string, data: UpsertRoleRequest): Promise<Role> {
 
 export async function deleteRole(id: string): Promise<void> {
 	await fetcher(`/admin/roles/${id}`, "DELETE");
+}
+
+export function useRoles() {
+	return useFetch<Role[]>("/admin/roles");
 }

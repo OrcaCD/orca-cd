@@ -46,7 +46,7 @@ export function RoleMembers({
 		}),
 		...oidcMembers
 			.filter((member) => !userIds.includes(member.id))
-			.map((member) => ({ ...member, fromOIDC: true, manual: false })),
+			.map((member) => ({ ...member, fromOIDC: true })),
 	].sort((a, b) => a.name.localeCompare(b.name));
 	const candidates = users?.filter((user) => !userIds.includes(user.id)) ?? [];
 

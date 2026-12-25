@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, CircleCheck, ClipboardCopy, RotateCw, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import ErrorAlert from "@/components/alerts/error-alert";
 import { CardStackSkeleton } from "@/components/resources/collection-states";
 import { DatabaseCard, MaintenanceCard, WorkersCard } from "@/components/diagnostics/detail-cards";
@@ -20,15 +20,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { toast } from "@/components/ui/toast";
+import { useStoredChoice } from "@/hooks/use-stored-choice";
 import { useFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import {
-	buildDiagnosticsAttentionItems,
-	buildDiagnosticsReport,
-	toDiagnosticsAutoRefresh,
-	useDiagnosticsAutoRefresh,
-	type AdminDiagnostics,
-} from "@/lib/diagnostics";
+import type { AdminDiagnostics } from "@/lib/diagnostics";
+import { detectDiagnosticsIssues } from "@/lib/diagnostics-issues";
+import { buildDiagnosticsReport } from "@/lib/diagnostics-report";
+import { useCopied } from "@/hooks/use-copied";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
 import { cn } from "@/lib/utils";
@@ -44,9 +42,15 @@ export const Route = createFileRoute("/_authenticated/admin/diagnostics")({
 	}),
 });
 
+const autoRefreshChoices = ["off", "5s"] as const;
+
 function AdminDiagnosticsPage() {
 	const { auth } = useAuth();
-	const { autoRefresh, setAutoRefresh } = useDiagnosticsAutoRefresh();
+	const [autoRefresh, setAutoRefresh] = useStoredChoice(
+		"orca-diagnostics-auto-refresh",
+		autoRefreshChoices,
+		"off",
+	);
 	const isDemo = Boolean(auth.profile?.demo);
 
 	const { data, error, isLoading, mutate } = useFetch<AdminDiagnostics>("/admin/diagnostics", {
@@ -55,16 +59,8 @@ function AdminDiagnosticsPage() {
 	});
 
 	const [manualRefreshing, setManualRefreshing] = useState(false);
-	const [copied, setCopied] = useState(false);
+	const [copied, markCopied] = useCopied();
 	const [fallbackReport, setFallbackReport] = useState<string | null>(null);
-	const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	useEffect(() => {
-		return () => {
-			if (copyTimeoutRef.current) {
-				clearTimeout(copyTimeoutRef.current);
-			}
-		};
-	}, []);
 
 	const handleManualRefresh = async () => {
 		setManualRefreshing(true);
@@ -82,25 +78,18 @@ function AdminDiagnosticsPage() {
 			return;
 		}
 		const report = buildDiagnosticsReport(data);
-		if (!navigator.clipboard?.writeText) {
-			setFallbackReport(report);
-			return;
-		}
 		try {
+			// Also fails over HTTP, where there is no clipboard.
 			await navigator.clipboard.writeText(report);
 		} catch {
 			setFallbackReport(report);
 			return;
 		}
-		setCopied(true);
-		if (copyTimeoutRef.current) {
-			clearTimeout(copyTimeoutRef.current);
-		}
-		copyTimeoutRef.current = setTimeout(() => setCopied(false), 2000);
+		markCopied();
 		toast.add({ type: "success", title: m.diagnosticsCopySuccess() });
 	};
 
-	const attentionItems = data ? buildDiagnosticsAttentionItems(data) : [];
+	const issues = data ? detectDiagnosticsIssues(data) : [];
 	const refreshFailed = Boolean(error && data);
 	const initialLoading = isLoading && !data;
 	const updatedDate = data ? new Date(data.generatedAt) : null;
@@ -118,7 +107,7 @@ function AdminDiagnosticsPage() {
 							<TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
 							{m.diagnosticsRefreshFailed()}
 						</span>
-					) : data && attentionItems.length === 0 ? (
+					) : data && issues.length === 0 ? (
 						<span className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
 							<CircleCheck className="size-3.5 shrink-0" aria-hidden="true" />
 							{m.diagnosticsNoIssues()}
@@ -146,8 +135,8 @@ function AdminDiagnosticsPage() {
 								disabled={initialLoading}
 								aria-label={m.diagnosticsAutoRefresh()}
 								value={[autoRefresh]}
-								onValueChange={(values) => {
-									const next = toDiagnosticsAutoRefresh(values[0]);
+								onValueChange={([value]) => {
+									const next = autoRefreshChoices.find((choice) => choice === value);
 									if (next) {
 										setAutoRefresh(next);
 									}
@@ -196,10 +185,7 @@ function AdminDiagnosticsPage() {
 				</>
 			) : error && !data ? (
 				<div className="space-y-3">
-					<ErrorAlert
-						title={m.diagnosticsLoadFailed()}
-						error={error instanceof Error ? error.message : undefined}
-					/>
+					<ErrorAlert title={m.diagnosticsLoadFailed()} error={error} />
 					<Button variant="outline" size="sm" onClick={() => void mutate()}>
 						<RotateCw />
 						{m.diagnosticsRetry()}
@@ -207,7 +193,7 @@ function AdminDiagnosticsPage() {
 				</div>
 			) : data ? (
 				<>
-					{attentionItems.length > 0 ? <DiagnosticsAttentionCard items={attentionItems} /> : null}
+					{issues.length > 0 ? <DiagnosticsAttentionCard items={issues} /> : null}
 
 					<QuietConfigNotes data={data} />
 

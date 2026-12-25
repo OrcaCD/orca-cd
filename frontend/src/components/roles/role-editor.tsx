@@ -24,6 +24,7 @@ import {
 import { countGrants, draftKey, toDraft, toRequest, type RoleDraft } from "@/lib/role-draft";
 import type { UserDetail } from "@/lib/users";
 import { m } from "@/lib/paraglide/messages";
+import { toastError } from "@/components/toast-error";
 
 export function RoleEditor({
 	role,
@@ -42,7 +43,6 @@ export function RoleEditor({
 	onDirtyChange: (dirty: boolean) => void;
 }) {
 	const [draft, setDraft] = useState<RoleDraft>(() => toDraft(role));
-	// The saved state the draft is compared with
 	const [baseline, setBaseline] = useState<RoleDraft>(() => toDraft(role));
 	const [saving, setSaving] = useState(false);
 	const [nameError, setNameError] = useState<string | null>(null);
@@ -92,7 +92,7 @@ export function RoleEditor({
 			toast.add({ type: "success", title: role ? m.roleSaved() : m.roleCreated() });
 			onSaved(saved);
 		} catch (err) {
-			toast.add({ type: "error", title: err instanceof Error ? err.message : m.failedSaveRole() });
+			toastError(err, m.failedSaveRole());
 		} finally {
 			setSaving(false);
 		}
@@ -107,10 +107,7 @@ export function RoleEditor({
 			toast.add({ type: "success", title: m.roleDeleted() });
 			onDeleted();
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedDeleteRole(),
-			});
+			toastError(err, m.failedDeleteRole());
 		}
 	}
 
