@@ -16,6 +16,7 @@ import {
 	setStatus,
 	waitForMessages,
 } from "./helpers/receiver-mock.ts";
+import { newAuthenticatedContext } from "./helpers/setup.ts";
 
 const WEBHOOK_NAME = "E2E Webhook Notification";
 const CUSTOM_NAME = "E2E Custom Notification";
@@ -44,7 +45,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async ({ browser }) => {
-	const context = await browser.newContext({ storageState: "playwright/.auth/user.json" });
+	const context = await newAuthenticatedContext(browser);
 	try {
 		const page = await context.newPage();
 		await page.goto(`${APP_URL}/api/v1/health`);
@@ -256,6 +257,7 @@ test.describe("Adding a notification", () => {
 	test("validates the webhook fields", async ({ page }) => {
 		const dialog = await startWizard(page, WEBHOOK_NAME, "Webhook");
 		await toProviderStep(dialog);
+		await expect(dialog.getByText("Webhook URL is required")).toHaveCount(0);
 
 		await submitWizard(dialog);
 		await expect(dialog.getByText("Webhook URL is required")).toBeVisible();
@@ -371,6 +373,7 @@ test.describe("Adding a notification", () => {
 	test("never returns the configuration", async ({ page }) => {
 		await page.goto(`${APP_URL}/api/v1/health`);
 		const { body } = await api(page, "GET", "/notifications");
+		expect(body).not.toEqual([]);
 		const raw = JSON.stringify(body);
 		expect(raw).not.toContain(SECRET_HEADER_VALUE);
 		expect(raw).not.toContain("e2e-secret-token");
@@ -664,6 +667,25 @@ test.describe("Editing a notification", () => {
 		expect((await getNotification(page, WEBHOOK_NAME))!.events.length).toBeGreaterThan(0);
 	});
 
+	test("can be saved after a test was sent without any events", async ({ page }) => {
+		const dialog = await openEditDialog(page, WEBHOOK_NAME);
+		const { events } = (await getNotification(page, WEBHOOK_NAME))!;
+		await deselectAllEvents(dialog);
+		await clearRequests(WEBHOOK_HOOK);
+		await dialog.getByRole("button", { name: "Send test with this template" }).click();
+		await waitForMessages(WEBHOOK_HOOK, 1);
+
+		await dialog.getByRole("tab", { name: /Agents/ }).click();
+		await dialog.getByRole("checkbox", { name: "Back online" }).check();
+		await dialog.getByRole("button", { name: "Save Changes" }).click();
+		await expect(dialog).toHaveCount(0);
+		const updated = (await getNotification(page, WEBHOOK_NAME))!;
+		expect(updated.events).toEqual(["agent.online"]);
+
+		const restored = await api(page, "PUT", `/notifications/${updated.id}`, { ...updated, events });
+		expect(restored.status, JSON.stringify(restored.body)).toBe(200);
+	});
+
 	test("assigns every application", async ({ page }) => {
 		const dialog = await openEditDialog(page, CUSTOM_NAME);
 
@@ -697,7 +719,7 @@ test.describe("Listing and removing notifications", () => {
 
 	test("the table view shows status, type and state", async ({ page }) => {
 		await openNotifications(page);
-		await page.locator("[data-slot='toggle-group-item']").nth(1).click();
+		await page.getByRole("button", { name: "Table view" }).click();
 
 		const webhookRow = page.getByRole("row").filter({ hasText: WEBHOOK_NAME });
 		await expect(webhookRow).toContainText("Success");
@@ -708,8 +730,6 @@ test.describe("Listing and removing notifications", () => {
 		await expect(customRow).toContainText("Custom");
 		await expect(customRow).toContainText("Enabled");
 		await expect(customRow).toContainText(/all applications/i);
-
-		await page.locator("[data-slot='toggle-group-item']").nth(0).click();
 	});
 
 	test("deleting needs a confirmation", async ({ page }) => {

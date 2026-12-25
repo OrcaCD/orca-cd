@@ -1,26 +1,23 @@
 import { useState } from "react";
-import { mutate } from "swr";
-import { Check, Send, WebhookIcon } from "lucide-react";
+import { Check, Send } from "lucide-react";
 import { NotificationStatusBadge } from "@/components/notifications/notification-status-badge";
 import {
-	notificationEventLabels,
-	resourceConfigs,
-} from "@/components/notifications/subscription-fields";
+	NotificationTypeIcon,
+	notificationTypeLabel,
+} from "@/components/notifications/notification-type";
 import UpdateNotificationDialog from "@/components/notifications/update-notification-dialog";
 import { RelativeTime } from "@/components/relative-time";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
-import { API_BASE } from "@/lib/api";
 import {
 	deleteNotification,
 	getNotificationResourceEvents,
-	getNotificationTypeIconPath,
 	notificationResources,
+	refreshNotifications,
 	setNotificationEnabled,
 	testNotification,
 	type Notification,
-	type NotificationResource,
 } from "@/lib/notifications";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
@@ -30,23 +27,9 @@ import {
 	ResourceIdentity,
 	ResourceMenu,
 } from "@/components/resources/resource-actions";
-
-const selectedScopeLabels: Record<NotificationResource, (count: number) => string> = {
-	applications: (count) => m.cardScopeApplications({ count }),
-	agents: (count) => m.cardScopeAgents({ count }),
-	repositories: (count) => m.cardScopeRepositories({ count }),
-};
-
-export function subscriptionScope(notification: Notification, resource: NotificationResource) {
-	const config = resourceConfigs[resource];
-	return notification[config.allKey]
-		? config.all()
-		: selectedScopeLabels[resource](notification[config.idsKey].length);
-}
-
-export function notificationTypeLabel(notification: Notification) {
-	return notification.type.charAt(0).toUpperCase() + notification.type.slice(1);
-}
+import { toastError } from "@/components/toast-error";
+import { useToastAction } from "@/components/use-toast-action";
+import { notificationEventLabels, notificationScope } from "@/lib/notification-resources";
 
 function NotificationDetails({ notification }: { notification: Notification }) {
 	return (
@@ -71,7 +54,7 @@ function NotificationDetails({ notification }: { notification: Notification }) {
 				}
 				return (
 					<section key={resource}>
-						<h3 className="mb-1.5 font-medium">{subscriptionScope(notification, resource)}</h3>
+						<h3 className="mb-1.5 font-medium">{notificationScope(notification, resource)}</h3>
 						<ul className="space-y-1 text-sm text-muted-foreground">
 							{events.map((event) => (
 								<li className="flex items-center gap-2" key={event}>
@@ -89,7 +72,7 @@ function NotificationDetails({ notification }: { notification: Notification }) {
 
 function notificationDetails(notification: Notification) {
 	return {
-		description: `${notificationTypeLabel(notification)} · ${notification.enabled ? m.enabled() : m.disabled()}`,
+		description: `${notificationTypeLabel(notification.type)} · ${notification.enabled ? m.enabled() : m.disabled()}`,
 		content: <NotificationDetails notification={notification} />,
 	};
 }
@@ -106,18 +89,8 @@ export function NotificationIdentity({
 			card={card}
 			name={notification.name}
 			details={notificationDetails(notification)}
-			icon={
-				notification.type === "webhook" ? (
-					<WebhookIcon className="size-5" />
-				) : (
-					<img
-						src={getNotificationTypeIconPath(notification.type)}
-						alt={m.notificationProviderAlt()}
-						className="size-5"
-					/>
-				)
-			}
-			subtitle={card && notificationTypeLabel(notification)}
+			icon={<NotificationTypeIcon type={notification.type} className="size-5" />}
+			subtitle={card && notificationTypeLabel(notification.type)}
 		/>
 	);
 }
@@ -131,13 +104,10 @@ export function EnabledSwitch({ notification }: { notification: Notification }) 
 		setPending(checked);
 		try {
 			await setNotificationEnabled(notification.id, checked);
-			await mutate(`${API_BASE}/notifications`);
+			await refreshNotifications();
 			toast.add({ type: "success", title: m.notificationUpdated() });
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedSaveNotification(),
-			});
+			toastError(err, m.failedSaveNotification());
 		} finally {
 			setPending(null);
 		}
@@ -171,31 +141,21 @@ export function NotificationActions({ notification }: { notification: Notificati
 			const identifier = notification.name.trim() || notification.id;
 			toast.add({ type: "success", title: m.notificationDeleted({ name: identifier }) });
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedDeleteNotification(),
-			});
+			toastError(err, m.failedDeleteNotification());
 		}
 	}
 
-	async function handleTest() {
-		try {
-			await testNotification(notification.id);
-			toast.add({ type: "success", title: m.testNotificationSent() });
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedSendTestNotification(),
-			});
-		}
-	}
+	const test = useToastAction(() => testNotification(notification.id), {
+		success: m.testNotificationSent(),
+		error: m.failedSendTestNotification(),
+	});
 
 	return (
 		<ResourceMenu name={notification.name} details={notificationDetails(notification)}>
 			{canUpdate && (
 				<>
-					<UpdateNotificationDialog notification={notification} asDropdownItem />
-					<DropdownMenuItem onClick={handleTest}>
+					<UpdateNotificationDialog notification={notification} />
+					<DropdownMenuItem onClick={test.run}>
 						<Send />
 						{m.sendTest()}
 					</DropdownMenuItem>

@@ -4,12 +4,12 @@ import {
 	NotificationIdentity,
 	NotificationActions,
 	EnabledSwitch,
-	notificationTypeLabel,
 } from "@/components/notifications/notification-actions";
 import { NotificationStatusBadge } from "@/components/notifications/notification-status-badge";
 import type { Notification } from "@/lib/notifications";
 import { m } from "@/lib/paraglide/messages";
 import { dataTableFeatures } from "@/components/tables/table-features";
+import { notificationTypeLabel } from "@/components/notifications/notification-type";
 
 export const columns: ColumnDef<typeof dataTableFeatures, Notification>[] = [
 	{
@@ -27,7 +27,7 @@ export const columns: ColumnDef<typeof dataTableFeatures, Notification>[] = [
 		id: "type",
 		accessorFn: (row) => row.type,
 		header: m.columnType(),
-		cell: ({ row }) => notificationTypeLabel(row.original),
+		cell: ({ row }) => notificationTypeLabel(row.original.type),
 	},
 	{
 		id: "enabled",
