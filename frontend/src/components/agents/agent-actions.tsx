@@ -5,10 +5,12 @@ import AgentUpdateDialog from "@/components/agents/agent-update-dialog";
 import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { RelativeTime } from "@/components/relative-time";
+import { agentIndicators } from "@/lib/agent-status";
 import { AgentStatus, type Agent } from "@/lib/agents";
 import { usePermissions } from "@/lib/permissions";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { m } from "@/lib/paraglide/messages";
+import { statusDotClass } from "@/lib/status-tone";
 import { cn } from "@/lib/utils";
 import { useAgentDelete } from "./use-agent-delete";
 import { AgentUpdateMenuItem } from "./agent-update-button";
@@ -19,10 +21,19 @@ import {
 } from "@/components/resources/resource-actions";
 
 function ConnectionStatus({ agent }: { agent: Agent }) {
+	const dot = (
+		<span
+			className={cn(
+				"size-2 shrink-0 rounded-full",
+				statusDotClass[agentIndicators[agent.status].tone],
+			)}
+		/>
+	);
+
 	if (agent.status === AgentStatus.Offline) {
 		return (
 			<span className="flex items-center gap-1.5">
-				<span className="size-2 shrink-0 rounded-full bg-red-500" />
+				{dot}
 				<span className="text-red-600 dark:text-red-400">{m.statusOffline()}</span>
 				<span className="truncate">
 					·{" "}
@@ -37,20 +48,11 @@ function ConnectionStatus({ agent }: { agent: Agent }) {
 		);
 	}
 
-	// An agent in the error state is connected to the hub, but cannot reach the Docker daemon.
-	const dockerUnreachable = agent.status === AgentStatus.Error;
 	return (
 		<span className="flex items-center gap-1.5">
-			<span className="relative flex size-2 shrink-0">
-				<span
-					className={cn(
-						"relative inline-flex size-2 rounded-full",
-						dockerUnreachable ? "bg-amber-500" : "bg-emerald-500",
-					)}
-				/>
-			</span>
+			{dot}
 			<span className="text-emerald-700 dark:text-emerald-400">{m.statusOnline()}</span>
-			{dockerUnreachable ? (
+			{agent.status === AgentStatus.Error ? (
 				<InfoTooltip>
 					<InfoTooltipTrigger
 						render={<span />}
