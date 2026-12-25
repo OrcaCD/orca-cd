@@ -1,31 +1,21 @@
 import { useState } from "react";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Input } from "@/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
-import { m } from "@/lib/paraglide/messages";
-import { unitFor, unitSeconds, type ReleaseAgeUnit as Unit } from "@/lib/release-age";
+import { amountIn, unitFor, unitSeconds, type ReleaseAgeUnit as Unit } from "@/lib/release-age";
+import { ReleaseAgeUnitSelect } from "@/components/release-age/release-age-unit-select";
 
-// ReleaseAgeInput edits an age in seconds as a number of hours or days.
 export function ReleaseAgeInput({
 	id,
 	seconds,
 	onChange,
 	onBlur,
-	disabled,
 	invalid,
 }: {
 	id: string;
 	seconds: number;
 	onChange: (seconds: number) => void;
-	onBlur?: () => void;
-	disabled?: boolean;
-	invalid?: boolean;
+	onBlur: () => void;
+	invalid: boolean;
 }) {
 	// The unit picked for the age this input set. When the age changes from
 	// outside, e.g. on Cancel or a change by someone else, the unit follows it.
@@ -34,8 +24,7 @@ export function ReleaseAgeInput({
 		seconds,
 	}));
 	const unit = picked.seconds === seconds ? picked.unit : unitFor(seconds);
-	// Rounded only to hide floating point noise, so the box shows the age that is saved.
-	const amount = Number((seconds / unitSeconds[unit]).toFixed(4));
+	const amount = amountIn(seconds, unit);
 
 	function change(value: number, newUnit: Unit) {
 		const newSeconds = Math.round(value * unitSeconds[newUnit]);
@@ -52,32 +41,15 @@ export function ReleaseAgeInput({
 				step="any"
 				className="w-28 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 				value={amount}
-				disabled={disabled}
 				aria-invalid={invalid}
 				onBlur={onBlur}
 				onChange={(e) => change(Number(e.target.value), unit)}
 			/>
-			<Select
-				items={[
-					{ value: "hours", label: m.releaseAgeUnitHours() },
-					{ value: "days", label: m.releaseAgeUnitDays() },
-				]}
+			<ReleaseAgeUnitSelect
 				value={unit}
-				disabled={disabled}
-				onValueChange={(value: Unit | null) => {
-					if (value) {
-						change(amount, value);
-					}
-				}}
-			>
-				<SelectTrigger className="w-32" aria-label={m.releaseAgeUnit()}>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
-					<SelectItem value="hours">{m.releaseAgeUnitHours()}</SelectItem>
-					<SelectItem value="days">{m.releaseAgeUnitDays()}</SelectItem>
-				</SelectContent>
-			</Select>
+				onChange={(newUnit) => change(amount, newUnit)}
+				className="w-32"
+			/>
 		</ButtonGroup>
 	);
 }

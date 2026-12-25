@@ -1,15 +1,8 @@
-import {
-	BreadcrumbItem,
-	BreadcrumbLink,
-	BreadcrumbSeparator,
-	BreadcrumbPage,
-} from "@/components/ui/breadcrumb";
 import { ComposeWarningsBanner } from "@/components/applications/compose-warnings-banner";
-import { SidebarLayout, ResourceSidebar, type ResourceGroup } from "@/components/sidebar-layout";
-import { useFetch } from "@/lib/api";
-import type { Application } from "@/lib/applications";
+import { ResourceDetailLayout, type ResourcePageGroup } from "@/components/sidebar-layout";
+import { useApplication } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
-import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import {
 	Activity,
 	History,
@@ -25,10 +18,10 @@ export const Route = createFileRoute("/_authenticated/applications/$id")({
 	component: ApplicationsLayout,
 });
 
-const sidebarGroups: ResourceGroup[] = [
+const pageGroups: ResourcePageGroup[] = [
 	{
 		title: () => m.management(),
-		children: [
+		pages: [
 			{
 				title: () => m.details(),
 				icon: Info,
@@ -53,7 +46,8 @@ const sidebarGroups: ResourceGroup[] = [
 	},
 	{
 		title: () => m.settings(),
-		children: [
+		breadcrumbTitle: () => m.settings(),
+		pages: [
 			{
 				title: () => m.general(),
 				icon: Settings,
@@ -80,57 +74,22 @@ const sidebarGroups: ResourceGroup[] = [
 
 function ApplicationsLayout() {
 	const { id } = Route.useParams();
-	const { data: application } = useFetch<Application>(`/applications/${id}`);
-	const pathname = useRouterState({ select: (state) => state.location.pathname });
+	const { data: application, error } = useApplication(id);
 
 	return (
-		<SidebarLayout
-			sidebar={<ResourceSidebar groups={sidebarGroups} id={id} />}
-			breadcrumb={
-				<>
-					<BreadcrumbItem>
-						<BreadcrumbLink
-							render={<Link to="/applications">{m.pageApplications()}</Link>}
-						></BreadcrumbLink>
-					</BreadcrumbItem>
-					<BreadcrumbSeparator />
-					{pathname.includes("/settings") ||
-					pathname.includes("/history") ||
-					pathname.includes("/health") ||
-					pathname.includes("/monitoring") ? (
-						<>
-							<BreadcrumbItem>
-								<BreadcrumbLink
-									render={
-										<Link to="/applications/$id/details" params={{ id }}>
-											{application?.name}
-										</Link>
-									}
-								></BreadcrumbLink>
-							</BreadcrumbItem>
-							<BreadcrumbSeparator />
-							<BreadcrumbItem>
-								<BreadcrumbPage>
-									{pathname.includes("/history")
-										? m.applicationHistory()
-										: pathname.includes("/health")
-											? m.healthTitle()
-											: pathname.includes("/monitoring")
-												? m.monitoringTitle()
-												: m.settings()}
-								</BreadcrumbPage>
-							</BreadcrumbItem>
-						</>
-					) : (
-						<BreadcrumbItem>
-							<BreadcrumbPage>{application?.name}</BreadcrumbPage>
-						</BreadcrumbItem>
-					)}
-				</>
-			}
-		>
-			<ComposeWarningsBanner warnings={application?.warnings} />
-			<Outlet />
-		</SidebarLayout>
+		<ResourceDetailLayout
+			kind="application"
+			id={id}
+			resource={application}
+			error={error}
+			errorTexts={{
+				notFound: m.applicationNotFoundTitle(),
+				notFoundDescription: m.applicationNotFoundDescription(),
+				back: m.applicationBackToApplications(),
+				failed: m.applicationDetailsLoadFailed(),
+			}}
+			groups={pageGroups}
+			banner={<ComposeWarningsBanner warnings={application?.warnings} />}
+		/>
 	);
 }

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check, Plus } from "lucide-react";
 import type { ReactNode } from "react";
-import UpsertApplicationDialog from "@/components/applications/create-application-dialog";
+import CreateApplicationDialog from "@/components/applications/create-application-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -14,12 +14,12 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import type { Agent } from "@/lib/agents";
-import { useFetch } from "@/lib/api";
-import type { Notification } from "@/lib/notifications";
+import { useNotifications } from "@/lib/notifications";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
-import type { Repository } from "@/lib/repositories";
+import { useRepositories } from "@/lib/repositories";
 import { cn } from "@/lib/utils";
+import { useSharedDialog } from "@/hooks/use-shared-dialog";
 
 interface OnboardingStep {
 	key: string;
@@ -31,9 +31,10 @@ interface OnboardingStep {
 
 // Shown instead of the dashboard until the first application exists, if the user can create one.
 export function OnboardingChecklist({ agents }: { agents: Agent[] | undefined }) {
-	const { data: repositories } = useFetch<Repository[]>("/repositories");
-	const { data: notifications } = useFetch<Notification[]>("/notifications");
+	const { data: repositories } = useRepositories();
+	const { data: notifications } = useNotifications();
 	const { can } = usePermissions();
+	const { mainTriggerProps, dialogProps } = useSharedDialog();
 
 	const steps: OnboardingStep[] = [
 		{
@@ -57,7 +58,12 @@ export function OnboardingChecklist({ agents }: { agents: Agent[] | undefined })
 			title: m.overviewOnboardingApplicationTitle(),
 			description: m.overviewOnboardingApplicationDescription(),
 			done: false,
-			action: can("application", "create") && <UpsertApplicationDialog application={null} />,
+			action: can("application", "create") && (
+				<Button {...mainTriggerProps}>
+					<Plus />
+					{m.newApplication()}
+				</Button>
+			),
 		},
 		{
 			key: "notification",
@@ -106,6 +112,7 @@ export function OnboardingChecklist({ agents }: { agents: Agent[] | undefined })
 						);
 					})}
 				</ItemGroup>
+				{can("application", "create") && <CreateApplicationDialog {...dialogProps} />}
 			</CardContent>
 		</Card>
 	);

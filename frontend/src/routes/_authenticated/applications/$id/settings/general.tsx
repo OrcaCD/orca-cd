@@ -1,43 +1,37 @@
+import { AdditionalFilesField } from "@/components/applications/additional-files-field";
 import {
-	AdditionalFilesField,
-	additionalFileDestination,
-} from "@/components/applications/additional-files-field";
+	applicationSchema,
+	sourceListeners,
+	useRepositorySource,
+} from "@/components/applications/application-form";
+import {
+	ApplicationLoader,
+	type LoadedApplicationProps,
+} from "@/components/applications/application-loader";
 import { ComposeFileField } from "@/components/applications/compose-file-field";
+import { useDeployApplication } from "@/components/applications/use-deploy-application";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import {
 	deleteApplication,
-	deployApplication,
 	isManaged,
 	updateApplication,
-	withManagedValues,
 	type Application,
 } from "@/lib/applications";
 import { ManagedSettingHint } from "@/components/applications/managed-setting-hint";
-import { useState } from "react";
 import { toast } from "@/components/ui/toast";
 import { useForm, useStore } from "@tanstack/react-form";
 import {
 	Field,
 	FieldContent,
 	FieldDescription,
-	FieldError,
 	FieldGroup,
 	FieldLabel,
 	FieldTitle,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { useFetch } from "@/lib/api";
-import type { Agent } from "@/lib/agents";
-import type { Repository, RepositoryTreeEntry } from "@/lib/repositories";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { useAgents } from "@/lib/agents";
+import { useRepositories } from "@/lib/repositories";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
 import { Separator } from "@/components/ui/separator";
@@ -51,10 +45,11 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import LucideIconPicker, { type LucideIconName } from "@/components/lucide-icon-picker";
-import { applicationSchema } from "@/components/applications/create-application-dialog";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AppWindow, GitBranch, Rocket, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
+import { toastError } from "@/components/toast-error";
+import { isFieldInvalid, SelectField, TextField, toOptions } from "@/components/form-fields";
 
 export const Route = createFileRoute("/_authenticated/applications/$id/settings/general")({
 	component: GeneralSettingsPage,
@@ -80,61 +75,53 @@ function affectsDeployment(previous: Application, updated: Application): boolean
 	);
 }
 
-async function deploy(id: string) {
-	try {
-		await deployApplication(id);
-		toast.add({ type: "success", title: m.deploymentStarted() });
-	} catch (err) {
-		toast.add({
-			type: "error",
-			title: err instanceof Error ? err.message : m.failedDeployApplication(),
-		});
-	}
+function toFormValues(application: Application) {
+	return {
+		name: application.name,
+		icon: application.icon,
+		repositoryId: application.repositoryId,
+		agentId: application.agentId,
+		branch: application.branch,
+		path: application.path,
+		additionalFilePaths: application.additionalFilePaths,
+		deleteOldImages: application.deleteOldImages,
+		composeSettingsEnabled: application.composeSettingsEnabled,
+	};
 }
 
 function GeneralSettingsPage() {
 	const { id } = Route.useParams();
-	const { data: application, mutate: mutateApplication } = useFetch<Application>(
-		`/applications/${id}`,
+	return (
+		<ApplicationLoader id={id} heights={["h-160", "h-20"]}>
+			{(props) => <GeneralSettings {...props} />}
+		</ApplicationLoader>
 	);
+}
 
+function GeneralSettings({ application, onUpdated }: LoadedApplicationProps) {
+	const { id } = application;
 	const navigate = useNavigate();
 	const { can } = usePermissions();
 	const canUpdate = can("application", "update", id);
+	const canDeploy = can("application", "deploy", id);
 	// A new source or compose project replaces what is deployed
-	const canChangeSource = canUpdate && can("application", "deploy", id);
+	const canChangeSource = canUpdate && canDeploy;
+	const deploy = useDeployApplication(id);
 
-	const [isSubmitting, setIsSubmitting] = useState(false);
-
-	const { data: agents, isLoading: isAgentsLoading } = useFetch<Agent[]>("/agents");
-	const { data: repos, isLoading: isReposLoading } = useFetch<Repository[]>("/repositories");
+	const { data: agents, isLoading: isAgentsLoading } = useAgents();
+	const { data: repos, isLoading: isReposLoading } = useRepositories();
 
 	const form = useForm({
-		defaultValues: {
-			name: application?.name ?? "",
-			icon: application?.icon ?? "",
-			repositoryId: application?.repositoryId ?? "",
-			agentId: application?.agentId ?? "",
-			branch: application?.branch ?? "",
-			path: application?.path ?? "",
-			additionalFilePaths: application?.additionalFilePaths ?? [],
-			imagePollEnabled: application?.imagePollEnabled ?? false,
-			imagePollIntervalSeconds: application?.imagePollIntervalSeconds || 120,
-			deleteOldImages: application?.deleteOldImages ?? false,
-			composeSettingsEnabled: application?.composeSettingsEnabled ?? true,
-		},
+		defaultValues: toFormValues(application),
 		validators: {
 			onSubmit: applicationSchema,
 		},
 		onSubmit: async ({ value }) => {
-			const previous = application!;
-			setIsSubmitting(true);
 			try {
-				const updated = await updateApplication(previous.id, withManagedValues(previous, value));
-				// Update the cache first, otherwise the form falls back to the stale defaults after the reset
-				await mutateApplication(updated, { revalidate: false });
-				form.reset(value);
-				if (affectsDeployment(previous, updated) && can("application", "deploy", id)) {
+				const updated = await updateApplication(application, value);
+				await onUpdated(updated);
+				form.reset(toFormValues(updated));
+				if (affectsDeployment(application, updated) && canDeploy) {
 					const toastId = toast.add({
 						type: "success",
 						title: m.applicationUpdated(),
@@ -144,7 +131,7 @@ function GeneralSettingsPage() {
 							children: m.deploy(),
 							onClick: async () => {
 								toast.close(toastId);
-								await deploy(updated.id);
+								await deploy.run();
 							},
 						},
 					});
@@ -152,71 +139,51 @@ function GeneralSettingsPage() {
 					toast.add({ type: "success", title: m.applicationUpdated() });
 				}
 			} catch (err) {
-				toast.add({
-					type: "error",
-					title: err instanceof Error ? err.message : m.failedSaveApplication(),
-				});
-			} finally {
-				setIsSubmitting(false);
+				toastError(err, m.failedSaveApplication());
 			}
 		},
 	});
 
 	const name = useStore(form.store, (state) => state.values.name);
 	const agentId = useStore(form.store, (state) => state.values.agentId);
-	const movesDeployment =
-		!!application && (name.trim() !== application.name || agentId !== application.agentId);
+	const movesDeployment = name.trim() !== application.name || agentId !== application.agentId;
 	const repositoryId = useStore(form.store, (state) => state.values.repositoryId);
 	const branch = useStore(form.store, (state) => state.values.branch);
 	const composePath = useStore(form.store, (state) => state.values.path);
 	const isPristine = useStore(form.store, (state) => state.isDefaultValue);
+	const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
 
 	// Without read access to the repository, its branches and files can't be loaded
-	const canReadRepository = !!repositoryId && can("repository", "read", repositoryId);
-	const { data: branches, isLoading: isBranchesLoading } = useFetch<string[]>(
-		canReadRepository ? `/repositories/${repositoryId}/branches` : null,
-	);
-
-	const {
-		data: fileTreeEntries,
-		isLoading: isFileTreeLoading,
-		error: fileTreeError,
-	} = useFetch<RepositoryTreeEntry[]>(
-		branch && canChangeSource && canReadRepository
-			? `/repositories/${repositoryId}/tree?branch=${encodeURIComponent(branch)}`
-			: null,
-	);
-
-	// The current agent, repository and branch are shown even when the user can't read them
-	const agentOptions = optionsWithCurrent(agents, application?.agentId, application?.agentName);
-	const repositoryOptions = optionsWithCurrent(
-		repos,
-		application?.repositoryId,
-		application?.repositoryName,
-	);
-	const branchOptions = branches ?? (branch ? [branch] : []);
-
-	const fileSource = {
+	const canReadRepository = can("repository", "read", repositoryId);
+	const { branches, isBranchesLoading, fileSource } = useRepositorySource({
 		repositoryId,
 		branch,
-		entries: fileTreeEntries,
-		isLoading: isFileTreeLoading,
-		loadFailed: Boolean(fileTreeError && !fileTreeEntries),
-	};
+		canListBranches: canReadRepository,
+		canBrowseFiles: canReadRepository && canChangeSource,
+	});
+
+	// The current agent, repository and branch are shown even when the user can't read them
+	const agentOptions = optionsWithCurrent(agents, application.agentId, application.agentName);
+	const repositoryOptions = optionsWithCurrent(
+		repos,
+		application.repositoryId,
+		application.repositoryName,
+	);
+	const branchOptions = (branches ?? (branch ? [branch] : [])).map((name) => ({
+		label: name,
+		value: name,
+	}));
 
 	async function deleteApp() {
 		try {
 			await deleteApplication(id);
 			toast.add({
 				type: "success",
-				title: m.toastApplicationDeleted({ name: application?.name ?? "" }),
+				title: m.toastApplicationDeleted({ name: application.name }),
 			});
 			await navigate({ to: "/applications" });
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.toastDeleteApplicationFailed(),
-			});
+			toastError(err, m.toastDeleteApplicationFailed());
 		}
 	}
 
@@ -242,27 +209,17 @@ function GeneralSettingsPage() {
 						>
 							<div className="grid gap-5 sm:grid-cols-2">
 								<form.Field name="name">
-									{(field) => {
-										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-										return (
-											<Field data-invalid={isInvalid}>
-												<FieldLabel htmlFor={field.name}>{m.name()}</FieldLabel>
-												<Input
-													id={field.name}
-													value={field.state.value}
-													onBlur={field.handleBlur}
-													onChange={(e) => field.handleChange(e.target.value)}
-													placeholder={m.applicationNamePlaceholder()}
-													aria-invalid={isInvalid}
-													disabled={!canChangeSource}
-												/>
-												{isInvalid && <FieldError errors={field.state.meta.errors} />}
-											</Field>
-										);
-									}}
+									{(field) => (
+										<TextField
+											field={field}
+											label={m.name()}
+											placeholder={m.applicationNamePlaceholder()}
+											disabled={!canChangeSource}
+										/>
+									)}
 								</form.Field>
 
-								<form.Field name="icon" validators={{ onSubmit: applicationSchema.shape.icon }}>
+								<form.Field name="icon">
 									{(field) => (
 										<Field>
 											<FieldLabel>{m.icon()}</FieldLabel>
@@ -280,43 +237,17 @@ function GeneralSettingsPage() {
 							</div>
 
 							<form.Field name="agentId">
-								{(field) => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-									return (
-										<Field data-invalid={isInvalid}>
-											<FieldLabel htmlFor="agent-select">{m.columnAgent()}</FieldLabel>
-											<Select
-												name={field.name}
-												value={field.state.value}
-												onValueChange={(value) => {
-													field.handleChange(value ?? "");
-												}}
-												disabled={!canChangeSource}
-												items={agentOptions}
-											>
-												<SelectTrigger
-													id="agent-select"
-													aria-invalid={isInvalid}
-													className="w-full"
-												>
-													<SelectValue placeholder={m.selectAgent()} />
-												</SelectTrigger>
-												<SelectContent>
-													{isAgentsLoading ? (
-														<div className="p-2">{m.loadingDots()}</div>
-													) : (
-														agentOptions.map((option) => (
-															<SelectItem key={option.value} value={option.value}>
-																{option.label}
-															</SelectItem>
-														))
-													)}
-												</SelectContent>
-											</Select>
-											{isInvalid && <FieldError errors={field.state.meta.errors} />}
-										</Field>
-									);
-								}}
+								{(field) => (
+									<SelectField
+										field={field}
+										id="agent-select"
+										label={m.columnAgent()}
+										placeholder={m.selectAgent()}
+										options={agentOptions}
+										isLoading={isAgentsLoading}
+										disabled={!canChangeSource}
+									/>
+								)}
 							</form.Field>
 
 							{movesDeployment && (
@@ -333,118 +264,50 @@ function GeneralSettingsPage() {
 							description={m.applicationSettingsSourceDescription()}
 						>
 							<div className="grid gap-5 sm:grid-cols-2">
-								<form.Field name="repositoryId">
-									{(field) => {
-										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-										return (
-											<Field data-invalid={isInvalid}>
-												<FieldLabel htmlFor="repository-select">{m.repository()}</FieldLabel>
-												<Select
-													name={field.name}
-													value={field.state.value}
-													onValueChange={(value) => {
-														field.handleChange(value ?? "");
-														form.setFieldValue("branch", "");
-														form.setFieldValue("path", "");
-														form.setFieldValue("additionalFilePaths", []);
-													}}
-													disabled={!canChangeSource}
-													items={repositoryOptions}
-												>
-													<SelectTrigger
-														id="repository-select"
-														aria-invalid={isInvalid}
-														className="w-full"
-													>
-														<SelectValue placeholder={m.selectRepository()} />
-													</SelectTrigger>
-													<SelectContent>
-														{isReposLoading ? (
-															<div className="p-2">{m.loadingDots()}</div>
-														) : (
-															repositoryOptions.map((option) => (
-																<SelectItem key={option.value} value={option.value}>
-																	{option.label}
-																</SelectItem>
-															))
-														)}
-													</SelectContent>
-												</Select>
-												{isInvalid && <FieldError errors={field.state.meta.errors} />}
-											</Field>
-										);
-									}}
+								<form.Field
+									name="repositoryId"
+									listeners={{ onChange: sourceListeners.repositoryId }}
+								>
+									{(field) => (
+										<SelectField
+											field={field}
+											id="repository-select"
+											label={m.repository()}
+											placeholder={m.selectRepository()}
+											options={repositoryOptions}
+											isLoading={isReposLoading}
+											disabled={!canChangeSource}
+										/>
+									)}
 								</form.Field>
 
-								<form.Field name="branch">
-									{(field) => {
-										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-										return (
-											<Field data-invalid={isInvalid}>
-												<FieldLabel htmlFor="branch-select">{m.branch()}</FieldLabel>
-												<Select
-													name={field.name}
-													value={field.state.value}
-													onValueChange={(value) => {
-														field.handleChange(value ?? "");
-														form.setFieldValue("path", "");
-														form.setFieldValue("additionalFilePaths", []);
-													}}
-													disabled={!canChangeSource || !repositoryId || isBranchesLoading}
-													items={branchOptions.map((branch) => ({
-														label: branch,
-														value: branch,
-													}))}
-												>
-													<SelectTrigger
-														id="branch-select"
-														aria-invalid={isInvalid}
-														className="w-full"
-													>
-														<SelectValue
-															placeholder={
-																repositoryId ? m.selectBranch() : m.selectRepositoryFirst()
-															}
-														/>
-													</SelectTrigger>
-													<SelectContent>
-														{isBranchesLoading ? (
-															<div className="p-2">{m.loadingBranchesDots()}</div>
-														) : (
-															branchOptions.map((branch) => (
-																<SelectItem key={branch} value={branch}>
-																	{branch}
-																</SelectItem>
-															))
-														)}
-													</SelectContent>
-												</Select>
-												{isInvalid && <FieldError errors={field.state.meta.errors} />}
-											</Field>
-										);
-									}}
+								<form.Field name="branch" listeners={{ onChange: sourceListeners.branch }}>
+									{(field) => (
+										<SelectField
+											field={field}
+											id="branch-select"
+											label={m.branch()}
+											placeholder={repositoryId ? m.selectBranch() : m.selectRepositoryFirst()}
+											options={branchOptions}
+											isLoading={isBranchesLoading}
+											loadingText={m.loadingBranchesDots()}
+											disabled={!canChangeSource || !repositoryId || isBranchesLoading}
+										/>
+									)}
 								</form.Field>
 							</div>
 
-							<form.Field name="path">
-								{(field) => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-									return (
-										<ComposeFileField
-											source={fileSource}
-											value={field.state.value}
-											invalid={isInvalid}
-											errors={field.state.meta.errors}
-											readOnly={!canChangeSource || !canReadRepository}
-											onChange={(path) => {
-												field.handleChange(path);
-												form.setFieldValue("additionalFilePaths", (files) =>
-													files.filter((file) => additionalFileDestination(path, file) !== null),
-												);
-											}}
-										/>
-									);
-								}}
+							<form.Field name="path" listeners={{ onChange: sourceListeners.path }}>
+								{(field) => (
+									<ComposeFileField
+										source={fileSource}
+										value={field.state.value}
+										invalid={isFieldInvalid(field)}
+										errors={field.state.meta.errors}
+										readOnly={!canChangeSource || !canReadRepository}
+										onChange={field.handleChange}
+									/>
+								)}
 							</form.Field>
 							<form.Field name="additionalFilePaths">
 								{(field) => (
@@ -464,15 +327,15 @@ function GeneralSettingsPage() {
 											<FieldContent>
 												<FieldTitle>{m.composeSettings()}</FieldTitle>
 												<FieldDescription>{m.composeSettingsDescription()}</FieldDescription>
-												{application?.composeSettingsDisabledByHub && (
+												{application.composeSettingsDisabledByHub && (
 													<FieldDescription>{m.composeSettingsDisabledByHub()}</FieldDescription>
 												)}
 											</FieldContent>
 											<Switch
 												id={field.name}
-												checked={field.state.value && !application?.composeSettingsDisabledByHub}
+												checked={field.state.value && !application.composeSettingsDisabledByHub}
 												onCheckedChange={(checked) => field.handleChange(checked)}
-												disabled={!canUpdate || !!application?.composeSettingsDisabledByHub}
+												disabled={!canUpdate || application.composeSettingsDisabledByHub}
 											/>
 										</Field>
 									</FieldLabel>
@@ -531,7 +394,7 @@ function GeneralSettingsPage() {
 						<CardDescription>{m.deleteApplicationHint()}</CardDescription>
 						<CardAction className="self-center">
 							<ConfirmationDialog
-								onConfirm={async () => await deleteApp()}
+								onConfirm={deleteApp}
 								triggerProps={{ variant: "destructive" }}
 								triggerText={
 									<>
@@ -576,11 +439,11 @@ function FormSection({
 
 function optionsWithCurrent(
 	items: { id: string; name: string }[] | undefined,
-	currentId: string | undefined,
-	currentName: string | undefined,
+	currentId: string,
+	currentName: string,
 ) {
-	const options = items?.map((item) => ({ label: item.name, value: item.id })) ?? [];
-	if (currentId && currentName && !options.some((option) => option.value === currentId)) {
+	const options = toOptions(items);
+	if (!options.some((option) => option.value === currentId)) {
 		options.push({ label: currentName, value: currentId });
 	}
 	return options;

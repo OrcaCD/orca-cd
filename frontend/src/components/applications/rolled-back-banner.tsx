@@ -1,38 +1,33 @@
 import { RotateCw, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useDeployApplication } from "@/components/applications/use-deploy-application";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
-import {
-	deployApplication,
-	resumeApplicationAutoSync,
-	SyncStatus,
-	type Application,
-} from "@/lib/applications";
+import { useToastAction } from "@/components/use-toast-action";
+import { resumeApplicationAutoSync, SyncStatus, type Application } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
-import { cn } from "@/lib/utils";
+import { cn, shortCommit } from "@/lib/utils";
 
-function shortCommit(commit: string | null | undefined): string {
-	return commit ? commit.slice(0, 7) : "—";
-}
-
-// RolledBackBanner explains that an application runs an earlier deployment
-// than its commit in Git, and offers to deploy the commit again.
 export function RolledBackBanner({ application }: { application: Application }) {
-	const [deploying, setDeploying] = useState(false);
-	const [resuming, setResuming] = useState(false);
+	const deploy = useDeployApplication(application.id);
+	const resume = useToastAction(() => resumeApplicationAutoSync(application.id), {
+		success: m.autoSyncResumed(),
+		error: m.failedResumeAutoSync(),
+	});
 	const { can } = usePermissions();
 
 	if (!application.rolledBackAt) {
 		return null;
 	}
 
-	const desired = shortCommit(application.commit);
+	const desired = shortCommit(application.commit) || "—";
 	// A failed image update is rolled back to the same commit with older images.
 	const imagesRolledBack = application.rolledBackCommit === application.commit;
 	const running = imagesRolledBack
 		? m.rolledBackImages({ commit: desired })
-		: m.rolledBackRunning({ running: shortCommit(application.rolledBackCommit), desired });
+		: m.rolledBackRunning({
+				running: application.rolledBackCommit ? shortCommit(application.rolledBackCommit) : "—",
+				desired,
+			});
 	let autoSync = m.rolledBackAutoSyncSkips({ desired });
 	if (application.autoSyncPaused) {
 		autoSync = m.rolledBackAutoSyncPaused();
@@ -40,39 +35,9 @@ export function RolledBackBanner({ application }: { application: Application }) 
 		autoSync = m.rolledBackAutoSyncWaits();
 	}
 	const description = `${running} ${autoSync}`;
-	const deploymentInProgress = deploying || application.syncStatus === SyncStatus.Syncing;
+	const deploymentInProgress = deploy.pending || application.syncStatus === SyncStatus.Syncing;
 	const canDeploy = can("application", "deploy", application.id);
 	const canResume = application.autoSyncPaused && can("application", "rollback", application.id);
-
-	const handleRetry = async () => {
-		setDeploying(true);
-		try {
-			await deployApplication(application.id);
-			toast.add({ type: "success", title: m.deploymentStarted() });
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedDeployApplication(),
-			});
-		} finally {
-			setDeploying(false);
-		}
-	};
-
-	const handleResume = async () => {
-		setResuming(true);
-		try {
-			await resumeApplicationAutoSync(application.id);
-			toast.add({ type: "success", title: m.autoSyncResumed() });
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedResumeAutoSync(),
-			});
-		} finally {
-			setResuming(false);
-		}
-	};
 
 	return (
 		<div
@@ -97,13 +62,13 @@ export function RolledBackBanner({ application }: { application: Application }) 
 			{canDeploy || canResume ? (
 				<div className="flex shrink-0 flex-wrap gap-2">
 					{canDeploy ? (
-						<Button variant="outline" disabled={deploymentInProgress} onClick={handleRetry}>
+						<Button variant="outline" disabled={deploymentInProgress} onClick={deploy.run}>
 							<RotateCw className={cn(deploymentInProgress && "motion-safe:animate-spin")} />
 							{m.retryDeploy()}
 						</Button>
 					) : null}
 					{canResume ? (
-						<Button variant="outline" disabled={resuming} onClick={handleResume}>
+						<Button variant="outline" disabled={resume.pending} onClick={resume.run}>
 							{m.resumeAutoSync()}
 						</Button>
 					) : null}

@@ -6,38 +6,7 @@ import {
 	RepositoryFileSelection,
 	type RepositoryFileSource,
 } from "@/components/repositories/repository-file-browser";
-
-export const maxAdditionalFiles = 64;
-
-const reserved = new Set([
-	"compose.yaml",
-	"compose.override.yaml",
-	"compose.override.yml",
-	"docker-compose.override.yaml",
-	"docker-compose.override.yml",
-	".env",
-]);
-
-export function additionalFileDestination(composePath: string, repositoryPath: string) {
-	if (!composePath || repositoryPath === composePath || repositoryPath.trim() !== repositoryPath) {
-		return null;
-	}
-	const prefix = composePath.slice(0, composePath.lastIndexOf("/") + 1);
-	if (!repositoryPath.startsWith(prefix)) {
-		return null;
-	}
-	const destination = repositoryPath.slice(prefix.length);
-	const segments = destination.split("/");
-	if (
-		reserved.has(segments[0].toLowerCase()) ||
-		segments.some((segment) => !segment || segment === "." || segment === "..") ||
-		destination.includes("\\") ||
-		destination.includes(":")
-	) {
-		return null;
-	}
-	return destination;
-}
+import { additionalFileDestination, directoryOf, maxAdditionalFiles } from "@/lib/compose-files";
 
 export function AdditionalFilesField({
 	composePath,
@@ -66,7 +35,6 @@ export function AdditionalFilesField({
 		return null;
 	}
 
-	const directory = composePath.slice(0, composePath.lastIndexOf("/") + 1);
 	function removeFile(path: string) {
 		onChange(value.filter((selected) => selected !== path));
 	}
@@ -90,7 +58,7 @@ export function AdditionalFilesField({
 				/>
 				{!readOnly && composePath && (
 					<RepositoryFileBrowser
-						key={JSON.stringify([source.repositoryId, source.branch, directory])}
+						key={JSON.stringify([source.repositoryId, source.branch, directoryOf(composePath)])}
 						files={files}
 						selectedPaths={value}
 						onSelect={(path) =>

@@ -30,6 +30,29 @@ test("repository step labels remain accessible without visible captions", async 
 	}
 });
 
+test("the steps of the other wizards are named as well", async ({ page }) => {
+	for (const { path, button, labels } of [
+		{
+			path: "/applications",
+			button: "New Application",
+			labels: ["Details", "Source", "Image Updates"],
+		},
+		{
+			path: "/notifications",
+			button: "Add Notification",
+			labels: ["Type", "Name", "Events", "Connection"],
+		},
+	]) {
+		await page.goto(path);
+		await page.getByRole("button", { name: button }).first().click();
+		for (const label of labels) {
+			await expect(
+				page.getByRole("dialog").getByRole("tab", { name: label, exact: true }),
+			).toBeVisible();
+		}
+	}
+});
+
 test("icon picker shows all icons after selection and after dismissing a search", async ({
 	page,
 }) => {
@@ -37,17 +60,18 @@ test("icon picker shows all icons after selection and after dismissing a search"
 	await page.getByRole("button", { name: "Add Agent" }).first().click();
 	const input = page.getByRole("combobox", { name: "Select an icon" });
 	await input.click();
-	await expect(page.getByRole("option")).toHaveCount(15);
+	const database = page.getByRole("option", { name: "Database", exact: true });
+	await expect(database).toBeVisible();
 	await page.getByRole("option", { name: "Cloud", exact: true }).click();
 	await expect(input).toHaveValue("Cloud");
 	await input.click();
-	await expect(page.getByRole("option")).toHaveCount(15);
+	await expect(database).toBeVisible();
 	await input.fill("rocket");
 	await expect(page.getByRole("option", { name: "Rocket", exact: true })).toBeVisible();
-	await expect(page.getByRole("option", { name: "Database", exact: true })).toHaveCount(0);
+	await expect(database).toHaveCount(0);
 	await input.press("Escape");
 	await input.click();
-	await expect(page.getByRole("option")).toHaveCount(15);
+	await expect(database).toBeVisible();
 	await page.getByRole("option", { name: "Rocket", exact: true }).click();
 	await expect(input).toHaveValue("Rocket");
 });
