@@ -35,36 +35,17 @@ RUN if [ "$TARGETARCH" != "$BUILDARCH" ]; then \
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 
-# Precompile heavy CGO and third-party dependencies so backend source edits
-# reuse their compiled artifacts from the BuildKit layer cache.
-RUN CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
-    CC=$( [ "$TARGETARCH" = "arm64" ] && echo aarch64-linux-gnu-gcc || echo gcc ) \
-    go build -tags=nomsgpack \
-    github.com/mattn/go-sqlite3 \
-    github.com/aegis-aead/go-libaegis/aegis256 \
-    gorm.io/driver/sqlite \
-    gorm.io/gorm \
-    github.com/gin-gonic/gin \
-    github.com/danielgtaylor/huma/v2 \
-    github.com/go-webauthn/webauthn/webauthn \
-    github.com/ProtonMail/go-crypto/openpgp \
-    github.com/nicholas-fedor/shoutrrr \
-    github.com/modelcontextprotocol/go-sdk/mcp \
-    github.com/compose-spec/compose-go/v2/loader
-
 COPY backend/ .
-
-# Compile OrcaCD packages before introducing VERSION/COMMIT/BUILD_DATE so
-# targets that differ only in build metadata share this layer and only relink.
-RUN CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
-    CC=$( [ "$TARGETARCH" = "arm64" ] && echo aarch64-linux-gnu-gcc || echo gcc ) \
-    go build -tags=nomsgpack -o /dev/null ./cmd/hub
 
 ARG VERSION=dev
 ARG COMMIT=none
 ARG BUILD_DATE=unknown
 
-RUN CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
+# Share the Go build cache across targets in the same BuildKit build (such as
+# E2E agent-update's versioned images) without exporting /root/.cache/go-build
+# into the GHA layer cache.
+RUN --mount=type=cache,id=go-build-hub-${TARGETARCH},target=/root/.cache/go-build,sharing=locked \
+    CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
     CC=$( [ "$TARGETARCH" = "arm64" ] && echo aarch64-linux-gnu-gcc || echo gcc ) \
     go build -tags=nomsgpack \
     -ldflags "-s -w \
