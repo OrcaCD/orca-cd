@@ -3,7 +3,6 @@ import {
 	additionalFileDestination,
 } from "@/components/applications/additional-files-field";
 import { ComposeFileField } from "@/components/applications/compose-file-field";
-import type { RepositoryTreeEntry } from "@/components/repositories/repository-file-browser";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useFetch } from "@/lib/api";
 import type { Agent } from "@/lib/agents";
-import { type Repository } from "@/lib/repositories";
+import type { Repository, RepositoryTreeEntry } from "@/lib/repositories";
 import {
 	Select,
 	SelectContent,

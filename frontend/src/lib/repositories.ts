@@ -1,16 +1,29 @@
 import { fetcher, useFetch } from "./api";
+import { m } from "./paraglide/messages";
+import type { StatusIndicator } from "./status-tone";
 
-export type RepositoryProvider =
-	| "github"
-	| "gitlab"
-	| "generic"
-	| "bitbucket"
-	| "azure_devops"
-	| "gitea";
+export const repositoryProviders = [
+	"github",
+	"gitlab",
+	"gitea",
+	"azure_devops",
+	"bitbucket",
+	"generic",
+] as const;
+export type RepositoryProvider = (typeof repositoryProviders)[number];
+
+export const repositorySyncTypes = ["webhook", "polling", "manual"] as const;
+export type RepositorySyncType = (typeof repositorySyncTypes)[number];
 
 type RepositoryAuthMethod = "none" | "token" | "basic" | "ssh";
-export type RepositorySyncType = "polling" | "webhook" | "manual";
 export type RepositorySyncStatus = "unknown" | "syncing" | "failed" | "success";
+
+export const repositorySyncIndicators: Record<RepositorySyncStatus, StatusIndicator> = {
+	success: { label: () => m.repoSyncStatusSuccess(), tone: "ok" },
+	syncing: { label: () => m.repoSyncStatusSyncing(), tone: "progress" },
+	failed: { label: () => m.repoSyncStatusFailed(), tone: "error" },
+	unknown: { label: () => m.unknown(), tone: "unknown" },
+};
 
 export interface CommitSigningKey {
 	type: "pgp" | "ssh";
@@ -47,24 +60,34 @@ export interface Repository {
 	commitSigningKeys?: CommitSigningKey[];
 }
 
-interface CreateRepositoryRequest {
-	url: string;
-	provider: RepositoryProvider;
-	authMethod: RepositoryAuthMethod;
-	authUser?: string;
-	authToken?: string;
-	syncType: RepositorySyncType;
-	pollingIntervalSeconds?: number;
-	webhookSecret?: string;
+export interface RepositoryTreeEntry {
+	path: string;
+	type: "file" | "dir";
 }
 
-interface UpdateRepositoryRequest {
-	authMethod?: RepositoryAuthMethod;
-	authUser?: string;
+interface RepositoryAuth {
+	authMethod: RepositoryAuthMethod;
 	authToken?: string;
+}
+
+/** The hub also supports other methods, but the UI only offers a token. */
+export function tokenAuth(authToken: string): RepositoryAuth {
+	const token = authToken.trim();
+	return token ? { authMethod: "token", authToken: token } : { authMethod: "none" };
+}
+
+interface TestConnectionRequest extends RepositoryAuth {
+	url: string;
+	provider: RepositoryProvider;
+}
+
+interface CreateRepositoryRequest extends TestConnectionRequest {
+	syncType: RepositorySyncType;
+}
+
+interface UpdateRepositoryRequest extends Partial<RepositoryAuth> {
 	syncType?: RepositorySyncType;
 	pollingIntervalSeconds?: number;
-	webhookSecret?: string;
 	githubActionsOIDCEnabled?: boolean;
 	githubActionsOIDCAllowRepoSync?: boolean;
 	githubActionsOIDCAllowImageSync?: boolean;
@@ -72,14 +95,6 @@ interface UpdateRepositoryRequest {
 	githubActionsOIDCAllowedWorkflows?: string[];
 	requireSignedCommits?: boolean;
 	commitSigningKeys?: string[];
-}
-
-interface TestConnectionRequest {
-	url: string;
-	provider: RepositoryProvider;
-	authMethod: RepositoryAuthMethod;
-	authUser?: string;
-	authToken?: string;
 }
 
 export function createRepository(data: CreateRepositoryRequest): Promise<Repository> {
@@ -106,12 +121,18 @@ export function useRepositories({ enabled = true }: { enabled?: boolean } = {}) 
 	return useFetch<Repository[]>(enabled ? "/repositories" : null);
 }
 
-export function getGitProviderIconPath(provider: RepositoryProvider): string {
-	const iconName = provider === "generic" ? "git" : provider;
-
-	return `/assets/icons/repositories/${iconName}.svg`;
+export function useRepository(id: string | null) {
+	return useFetch<Repository>(id === null ? null : `/repositories/${id}`);
 }
 
-export function getGitProviderIconClass(provider: RepositoryProvider): string {
-	return provider === "github" ? "dark:invert" : "";
+/** Loads nothing without an ID. */
+export function useRepositoryBranches(id: string) {
+	return useFetch<string[]>(id && `/repositories/${id}/branches`);
+}
+
+/** Loads the files of a branch, or nothing without an ID or branch. */
+export function useRepositoryTree(id: string, branch: string) {
+	return useFetch<RepositoryTreeEntry[]>(
+		id && branch && `/repositories/${id}/tree?branch=${encodeURIComponent(branch)}`,
+	);
 }

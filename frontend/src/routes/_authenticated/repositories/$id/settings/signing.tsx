@@ -1,24 +1,22 @@
-// oxlint-disable react/no-children-prop
 import { createFileRoute } from "@tanstack/react-router";
-import { InfoIcon, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useForm } from "@tanstack/react-form";
+import { useForm, useStore } from "@tanstack/react-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Field, FieldError, FieldGroup } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/toast";
-import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import ErrorAlert from "@/components/alerts/error-alert";
-import { updateRepository, type CommitSigningKey, type Repository } from "@/lib/repositories";
-import { useFetch } from "@/lib/api";
+import { updateRepository, type CommitSigningKey, useRepository } from "@/lib/repositories";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
+import { errorMessage } from "@/lib/utils";
+import { SwitchFieldRow } from "@/components/switch-row";
 
 export const Route = createFileRoute("/_authenticated/repositories/$id/settings/signing")({
 	component: RepositorySigningPage,
@@ -27,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/repositories/$id/settings/
 	}),
 });
 
-const MAX_SIGNING_KEY_LENGTH = 32 * 1024;
+const MAX_SIGNING_KEY_KIB = 32;
 const MAX_SIGNING_KEYS = 50;
 
 const signingSchema = z
@@ -49,9 +47,8 @@ const signingSchema = z
 
 function RepositorySigningPage() {
 	const { id } = Route.useParams();
-	const { data: repository, mutate } = useFetch<Repository>(`/repositories/${id}`);
+	const { data: repository, mutate } = useRepository(id);
 
-	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | undefined>();
 	const [newKey, setNewKey] = useState("");
 	const [newKeyError, setNewKeyError] = useState<string | undefined>();
@@ -67,7 +64,6 @@ function RepositorySigningPage() {
 		},
 		validators: { onSubmit: signingSchema },
 		onSubmit: async ({ value }) => {
-			setIsLoading(true);
 			setError(undefined);
 			try {
 				const updated = await updateRepository(id, {
@@ -81,12 +77,11 @@ function RepositorySigningPage() {
 				});
 				toast.add({ type: "success", title: m.repositorySigningUpdated() });
 			} catch (err) {
-				setError(err instanceof Error ? err.message : m.failedUpdateRepository());
-			} finally {
-				setIsLoading(false);
+				setError(errorMessage(err, m.failedUpdateRepository()));
 			}
 		},
 	});
+	const isLoading = useStore(form.store, (state) => state.isSubmitting);
 
 	const resetNewKey = () => {
 		setNewKey("");
@@ -115,32 +110,12 @@ function RepositorySigningPage() {
 
 							<form.Field name="requireSignedCommits">
 								{(field) => (
-									<div className="flex items-center justify-between gap-4">
-										<div className="flex items-center gap-1.5">
-											<Label htmlFor={field.name} className="cursor-pointer">
-												{m.requireSignedCommits()}
-											</Label>
-											<InfoTooltip>
-												<InfoTooltipTrigger
-													type="button"
-													aria-label={m.details()}
-													className="inline-flex min-h-6 min-w-6 items-center justify-center cursor-help"
-												>
-													<InfoIcon
-														aria-hidden="true"
-														className="size-3.5 text-muted-foreground cursor-help"
-													/>
-												</InfoTooltipTrigger>
-												<InfoTooltipContent>{m.requireSignedCommitsTooltip()}</InfoTooltipContent>
-											</InfoTooltip>
-										</div>
-										<Switch
-											id={field.name}
-											checked={field.state.value}
-											onCheckedChange={field.handleChange}
-											disabled={!supported || !canUpdate}
-										/>
-									</div>
+									<SwitchFieldRow
+										field={field}
+										label={m.requireSignedCommits()}
+										info={m.requireSignedCommitsTooltip()}
+										disabled={!supported || !canUpdate}
+									/>
 								)}
 							</form.Field>
 
@@ -152,8 +127,10 @@ function RepositorySigningPage() {
 											const editable = supported && enabled;
 											const addKey = () => {
 												const key = newKey.trim();
-												if (key.length > MAX_SIGNING_KEY_LENGTH) {
-													setNewKeyError(m.validationSigningKeyMaxLength());
+												if (key.length > MAX_SIGNING_KEY_KIB * 1024) {
+													setNewKeyError(
+														m.validationSigningKeyMaxLength({ max: MAX_SIGNING_KEY_KIB }),
+													);
 													return;
 												}
 												if (field.state.value.includes(key)) {

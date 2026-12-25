@@ -1,30 +1,27 @@
-import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, RefreshCw, Settings } from "lucide-react";
-import { getSyncTypeLabel } from "@/components/repositories/repository-sync-type";
+import { GitProviderIcon } from "@/components/repositories/git-provider-icon";
+import { syncTypeLabel } from "@/components/repositories/repository-sync-type";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
 import { m } from "@/lib/paraglide/messages";
-import { useCanOnApplicationsOf, usePermissions } from "@/lib/permissions";
-import {
-	deleteRepository,
-	getGitProviderIconClass,
-	getGitProviderIconPath,
-	syncRepository,
-	type Repository,
-} from "@/lib/repositories";
-import { cn, formatInterval } from "@/lib/utils";
+import { useCanOnApplicationsOf } from "@/hooks/use-can-on-applications-of";
+import { usePermissions } from "@/lib/permissions";
+import { deleteRepository, syncRepository, type Repository } from "@/lib/repositories";
+import { formatInterval } from "@/lib/utils";
 import {
 	DeleteResourceItem,
 	ResourceIdentity,
 	ResourceMenu,
 } from "@/components/resources/resource-actions";
+import { toastError } from "@/components/toast-error";
+import { useToastAction } from "@/components/use-toast-action";
 
 export function getTriggerLabel(repository: Repository): string {
 	if (repository.syncType === "polling" && repository.pollingIntervalSeconds) {
 		return m.cardPollingEvery({ interval: formatInterval(repository.pollingIntervalSeconds) });
 	}
-	return getSyncTypeLabel(repository.syncType);
+	return syncTypeLabel(repository.syncType);
 }
 
 export function RepositoryUrl({ url }: { url: string }) {
@@ -55,10 +52,10 @@ export function RepositoryIdentity({
 			card={card}
 			details={{ to: "/repositories/$id", id: repository.id }}
 			icon={
-				<img
-					src={getGitProviderIconPath(repository.provider)}
+				<GitProviderIcon
+					provider={repository.provider}
 					alt={m.gitProviderAlt()}
-					className={cn("size-5", getGitProviderIconClass(repository.provider))}
+					className="size-5"
 				/>
 			}
 			subtitle={
@@ -75,7 +72,6 @@ export function RepositoryIdentity({
 }
 
 export function useRepositoryActions(repository: Repository) {
-	const [triggering, setTriggering] = useState(false);
 	const { can } = usePermissions();
 	const canOnApplicationsOf = useCanOnApplicationsOf("repositoryId");
 	const canSync =
@@ -84,36 +80,22 @@ export function useRepositoryActions(repository: Repository) {
 	const canDelete =
 		can("repository", "delete", repository.id) &&
 		canOnApplicationsOf(repository.id, "delete", repository.appCount);
-	const pending = triggering || repository.syncStatus === "syncing";
-
-	async function sync() {
-		setTriggering(true);
-		try {
-			await syncRepository(repository.id);
-			toast.add({ type: "success", title: m.syncTriggered() });
-		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedTriggerSync(),
-			});
-		} finally {
-			setTriggering(false);
-		}
-	}
+	const syncAction = useToastAction(() => syncRepository(repository.id), {
+		success: m.syncTriggered(),
+		error: m.failedTriggerSync(),
+	});
+	const pending = syncAction.pending || repository.syncStatus === "syncing";
 
 	async function handleDelete() {
 		try {
 			await deleteRepository(repository.id);
 			toast.add({ type: "success", title: m.repositoryDeleted({ name: repository.name }) });
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedDeleteRepository(),
-			});
+			toastError(err, m.failedDeleteRepository());
 		}
 	}
 
-	return { canSync, pending, sync, canDelete, handleDelete };
+	return { canSync, pending, sync: syncAction.run, canDelete, handleDelete };
 }
 
 export function RepositoryActions({
