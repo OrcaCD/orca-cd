@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -65,6 +66,81 @@ func TestGetApplication_ReturnsComposeAndRecentErrors(t *testing.T) {
 	}
 }
 
+func TestGetApplication_ReturnsSettings(t *testing.T) {
+	setupTestDB(t)
+	app := seedApplication(t, "web")
+	if _, err := gorm.G[models.Application](db.DB).Where("id = ?", app.Id).
+		Select("catch_up_pending", "rollback_enabled", "auto_update_disabled_services").
+		Updates(t.Context(), models.Application{CatchUpPending: true, RollbackEnabled: true, AutoUpdateDisabledServices: []string{"db"}}); err != nil {
+		t.Fatalf("failed to change settings: %v", err)
+	}
+
+	session := connect(t, testUser(), rbac.Admin())
+	var out applicationDetails
+	if errText := callTool(t, session, "get_application", map[string]any{"applicationId": app.Id}, &out); errText != "" {
+		t.Fatalf("get_application failed: %s", errText)
+	}
+	if !out.CatchUpPending || !out.Settings.RollbackEnabled || !slices.Equal(out.Settings.AutoUpdateDisabledServices, []string{"db"}) {
+		t.Errorf("unexpected settings: %+v", out)
+	}
+}
+
+func TestListApplicationEvents_Paginates(t *testing.T) {
+	setupTestDB(t)
+	app := seedApplication(t, "web")
+	other := seedApplication(t, "other")
+	start := time.Now().Add(-time.Hour)
+	for i, commit := range []string{"first", "second", "third"} {
+		event := models.ApplicationEvent{
+			CreatedAt:     start.Add(time.Duration(i) * time.Minute),
+			ApplicationId: app.Id,
+			Type:          models.ApplicationEventDeployment,
+			Source:        models.ApplicationEventSourceManual,
+			Status:        models.ApplicationEventSucceeded,
+			CommitHash:    &commit,
+		}
+		if err := db.DB.Create(&event).Error; err != nil {
+			t.Fatalf("failed to seed event: %v", err)
+		}
+	}
+
+	session := connect(t, testUser(), rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionRead, app.Id)}))
+	tests := []struct {
+		args        map[string]any
+		wantCommits []string
+		wantMore    bool
+	}{
+		{map[string]any{}, []string{"third", "second", "first"}, false},
+		{map[string]any{"limit": 2}, []string{"third", "second"}, true},
+		{map[string]any{"limit": 2, "offset": 2}, []string{"first"}, false},
+	}
+	for _, tt := range tests {
+		tt.args["applicationId"] = app.Id
+		var out applicationEventsOutput
+		if errText := callTool(t, session, "list_application_events", tt.args, &out); errText != "" {
+			t.Fatalf("list_application_events(%v) failed: %s", tt.args, errText)
+		}
+		var commits []string
+		for _, event := range out.Events {
+			commits = append(commits, event.Commit)
+		}
+		if !slices.Equal(commits, tt.wantCommits) || out.HasMore != tt.wantMore {
+			t.Errorf("list_application_events(%v) = %v, %v, want %v, %v", tt.args, commits, out.HasMore, tt.wantCommits, tt.wantMore)
+		}
+	}
+
+	for _, args := range []map[string]any{
+		{"applicationId": app.Id, "limit": 101},
+		{"applicationId": app.Id, "limit": -1},
+		{"applicationId": app.Id, "offset": -1},
+		{"applicationId": other.Id},
+	} {
+		if errText := callTool(t, session, "list_application_events", args, nil); errText == "" {
+			t.Errorf("list_application_events(%v) succeeded, want an error", args)
+		}
+	}
+}
+
 func TestGetApplication_FiltersRetiredWarnings(t *testing.T) {
 	setupTestDB(t)
 	app := seedApplication(t, "web-warnings")
@@ -108,7 +184,7 @@ func TestListAgents(t *testing.T) {
 	if errText := callTool(t, session, "list_agents", map[string]any{}, &out); errText != "" {
 		t.Fatalf("list_agents failed: %s", errText)
 	}
-	if len(out.Agents) != 1 || out.Agents[0].Id != app.AgentId || out.Agents[0].Status != "online" {
+	if len(out.Agents) != 1 || out.Agents[0].Id != app.AgentId || out.Agents[0].Status != "online" || out.Agents[0].VersionStatus != "unknown" {
 		t.Errorf("unexpected agents: %+v", out.Agents)
 	}
 }

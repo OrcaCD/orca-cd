@@ -49,6 +49,7 @@ const instructions = `OrcaCD deploys Docker Compose applications from Git reposi
 - syncStatus tells whether the application runs the compose file of its commit ("synced"), differs from it ("out_of_sync"), is being deployed ("syncing") or is unknown.
 - healthStatus is the health of its containers: "healthy", "degraded", "unhealthy", "stopped" or "unknown".
 - When a deploy fails, get_application returns the error and the recent events of the application.
+- When an application is unhealthy, list_containers shows which container fails and why, and get_application_health shows since when.
 - Changes to an application belong in its Git repository, OrcaCD deploys what is committed there.
 
 To deploy an application, call preview_deploy first and show the user the diff, the changed files and the warnings. Only call deploy_application with its previewId once the user agreed. The deploy is refused when the application changed since the preview.`
@@ -145,6 +146,10 @@ func newServer(c *caller) *mcp.Server {
 	if c.perms.CanAny(models.ResourceApplication, models.ActionRead) {
 		mcp.AddTool(server, listApplicationsTool, guardTool(c.listApplications))
 		mcp.AddTool(server, getApplicationTool, guardTool(c.getApplication))
+		mcp.AddTool(server, listApplicationEventsTool, guardTool(c.listApplicationEvents))
+		mcp.AddTool(server, getApplicationHealthTool, guardTool(c.getApplicationHealth))
+		mcp.AddTool(server, listContainersTool, agentTool(c, c.listContainers))
+		mcp.AddTool(server, getContainerStatsTool, agentTool(c, c.getContainerStats))
 	}
 	if c.perms.CanAny(models.ResourceAgent, models.ActionRead) {
 		mcp.AddTool(server, listAgentsTool, guardTool(c.listAgents))
