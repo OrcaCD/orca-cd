@@ -72,9 +72,63 @@ jobs:
             echo "e2e=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Build the shared hub and agent images once and pass compressed tarballs to every E2E
+  # shard instead of compiling the same Docker images in every runner.
+  build:
+    name: Build E2E Images
+    needs: changes
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.e2e != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build E2E images
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: ./e2e
+          files: docker-compose.e2e.yml
+          targets: hub,agent
+          load: true
+          set: |
+            hub.cache-from=type=gha,scope=e2e-hub
+            agent.cache-from=type=gha,scope=e2e-agent
+
+      - name: Save E2E images
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e-images"
+          docker save orca-hub-e2e-test | zstd -T0 -3 -o "$RUNNER_TEMP/e2e-images/hub.tar.zst" &
+          pid_hub=$!
+          docker save orca-agent-e2e-test | zstd -T0 -3 -o "$RUNNER_TEMP/e2e-images/agent.tar.zst" &
+          pid_agent=$!
+          wait "$pid_hub"
+          wait "$pid_agent"
+
+      - name: Upload hub image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-hub-image
+          path: ${{ runner.temp }}/e2e-images/hub.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload agent image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-agent-image
+          path: ${{ runner.temp }}/e2e-images/agent.tar.zst
+          compression-level: 0
+          retention-days: 1
+
   e2e:
     name: E2E (${{ matrix.name }})
-    needs: changes
+    needs: [changes, build]
     # Runs as well if detecting the changes failed
     if: ${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.e2e != 'false' }}
     runs-on: ubuntu-latest
@@ -83,23 +137,59 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # All tests that need neither the agent nor a hub restart
-          - name: general
-            targets: hub
-            projects: --project=chromium --project=users --project=roles --project=demo --project=cli
-          # These tests restart the hub and share the agent container, so they run one after
-          # another in their own job
-          - name: shared-infrastructure
-            targets: hub,agent
-            projects: --project=agent --project=applications --project=images --project=env
-          - name: agent-update
-            targets: hub,hub-update,agent-update-old,agent-update-new,hub-update-main,agent-update-main-old,agent-update-main-new
-            projects: --project=agent-update
+          - name: general-1
+            needs_agent: false
+            run_checks: false
+            projects: --project=chromium --shard=1/2
+          - name: general-2
+            needs_agent: false
+            run_checks: false
+            projects: --project=chromium --shard=2/2
+          - name: general-extra
+            needs_agent: false
+            run_checks: true
+            projects: --project=users --project=roles --project=demo --project=cli
+          # Each agent-backed suite gets its own runner, hub, and agent container so they run
+          # in parallel while preserving full isolation.
+          - name: applications
+            needs_agent: true
+            run_checks: false
+            projects: --project=applications
+          - name: images
+            needs_agent: true
+            run_checks: false
+            projects: --project=images
+          - name: agent-env
+            needs_agent: true
+            run_checks: false
+            projects: --project=agent --project=env
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Download hub image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-hub-image
+          path: ${{ runner.temp }}/e2e-images
+
+      - name: Download agent image
+        if: ${{ matrix.needs_agent }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-agent-image
+          path: ${{ runner.temp }}/e2e-images
+
+      - name: Load E2E images
+        env:
+          NEEDS_AGENT: ${{ matrix.needs_agent }}
+        run: |
+          zstd -dc "$RUNNER_TEMP/e2e-images/hub.tar.zst" | docker load
+          if [[ "$NEEDS_AGENT" == "true" ]]; then
+            zstd -dc "$RUNNER_TEMP/e2e-images/agent.tar.zst" | docker load
+          fi
 
       - name: Install pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -117,44 +207,38 @@ jobs:
         run: pnpm i --frozen-lockfile
         working-directory: ./e2e
 
-      - name: Run Linter
-        if: ${{ matrix.name == 'general' }}
-        run: node --run lint
+      - name: Lint, format, and typecheck E2E
+        if: ${{ matrix.run_checks }}
         working-directory: ./e2e
+        run: |
+          log_dir=$(mktemp -d)
+          pids=() titles=()
+          start() {
+            titles+=("$1")
+            shift
+            "$@" > "$log_dir/${#pids[@]}" 2>&1 &
+            pids+=($!)
+          }
+          start "Lint" node --run lint
+          start "Format check" node --run format:check
+          start "Typecheck" node --run typecheck
 
-      - name: Check Formatting
-        if: ${{ matrix.name == 'general' }}
-        run: node --run format:check
-        working-directory: ./e2e
-
-      - name: Type Checking
-        if: ${{ matrix.name == 'general' }}
-        run: node --run typecheck
-        working-directory: ./e2e
+          failed=0
+          for i in "${!pids[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::${titles[$i]} (exit $status)"
+            cat "$log_dir/$i"
+            echo "::endgroup::"
+            if [[ "$status" -ne 0 ]]; then
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       - name: Install Playwright Browsers
         run: pnpm exec playwright install --only-shell chromium
         working-directory: ./e2e
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build E2E images
-        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
-        with:
-          source: ./e2e
-          files: docker-compose.e2e.yml
-          targets: ${{ matrix.targets }}
-          load: true
-          set: |
-            hub.cache-from=type=gha,scope=e2e-hub
-            agent.cache-from=type=gha,scope=e2e-agent
-            hub-update.cache-from=type=gha,scope=e2e-hub
-            agent-update-old.cache-from=type=gha,scope=e2e-agent
-            agent-update-new.cache-from=type=gha,scope=e2e-agent
-            hub-update-main.cache-from=type=gha,scope=e2e-hub
-            agent-update-main-old.cache-from=type=gha,scope=e2e-agent
-            agent-update-main-new.cache-from=type=gha,scope=e2e-agent
 
       - name: Run E2E tests
         run: |
@@ -174,10 +258,76 @@ jobs:
           path: ./e2e/playwright-report
           retention-days: 30
 
+  # Starts alongside `build` because agent-update builds its own versioned hub/agent images
+  # and does not use the default hub container or mock servers.
+  agent-update:
+    name: E2E (agent-update)
+    needs: changes
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.e2e != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ./frontend/package.json
+
+      - name: Use Node.js 26.x
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.x
+
+      - name: Install dependencies
+        run: pnpm i --frozen-lockfile
+        working-directory: ./e2e
+
+      - name: Install Playwright Browsers
+        run: pnpm exec playwright install --only-shell chromium
+        working-directory: ./e2e
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build E2E update images
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: ./e2e
+          files: docker-compose.e2e.yml
+          targets: hub-update,agent-update-old,agent-update-new,hub-update-main,agent-update-main-old,agent-update-main-new
+          load: true
+          set: |
+            hub-update.cache-from=type=gha,scope=e2e-hub
+            agent-update-old.cache-from=type=gha,scope=e2e-agent
+            agent-update-new.cache-from=type=gha,scope=e2e-agent
+            hub-update-main.cache-from=type=gha,scope=e2e-hub
+            agent-update-main-old.cache-from=type=gha,scope=e2e-agent
+            agent-update-main-new.cache-from=type=gha,scope=e2e-agent
+
+      - name: Run E2E tests
+        run: node --run test -- --project=agent-update
+        working-directory: ./e2e
+        env:
+          E2E_SKIP_BUILD: "1"
+          E2E_SEPARATE_SHARED_INFRASTRUCTURE: "1"
+          E2E_SKIP_DEFAULT_WEBSERVERS: "1"
+
+      - name: Upload Playwright Report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-agent-update
+          path: ./e2e/playwright-report
+          retention-days: 30
+
   # A skipped matrix is only safe if the path filter explicitly opted out.
   tests:
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [changes, e2e]
+    needs: [changes, build, e2e, agent-update]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -194,6 +344,24 @@ jobs:
             echo "E2E tests finished with result: $RESULT"
             exit 1
           fi
+
+      - name: Check build and agent-update results
+        env:
+          E2E: ${{ needs.changes.outputs.e2e }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          UPDATE_RESULT: ${{ needs.agent-update.result }}
+        run: |
+          for job_result in "build:$BUILD_RESULT" "agent-update:$UPDATE_RESULT"; do
+            name="${job_result%%:*}"
+            result="${job_result#*:}"
+            if [[ "$result" == "skipped" && "$E2E" == "false" ]]; then
+              continue
+            fi
+            if [[ "$result" != "success" ]]; then
+              echo "E2E job $name finished with result: $result"
+              exit 1
+            fi
+          done
 
       - name: Checkout workflows and tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
