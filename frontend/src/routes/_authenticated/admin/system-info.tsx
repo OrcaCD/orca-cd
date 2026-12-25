@@ -22,7 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useFetch } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
-import { CardStackSkeleton } from "@/components/collection-states";
+import { CardStackSkeleton } from "@/components/resources/collection-states";
 
 interface SystemInfo {
 	host: string;

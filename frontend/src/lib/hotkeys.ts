@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useAuth } from "./auth";
 import { usePermissions } from "./permissions";
 import { useTheme } from "@/components/theme-provider";
-import { useThemeTransition } from "@/components/mode-toggle";
+import { useThemeTransition } from "@/components/theme-toggle";
 import { useCallback } from "react";
 
 const HOTKEY_OPTIONS = {

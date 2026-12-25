@@ -26,7 +26,7 @@ import { useFetch } from "@/lib/api";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
 import CopyValueDialog from "@/components/dialogs/copy-value-dialog";
 import CopyButton from "@/components/copy-btn";
-import { UpcomingUpdates } from "@/components/release-age/upcoming-updates";
+import { UpcomingUpdates } from "@/components/applications/updates/upcoming-updates";
 
 const webhookDocsUrl = "https://orcacd.dev/docs/configuration/webhooks";
 

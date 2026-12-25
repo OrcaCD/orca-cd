@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AgentStatus, type Agent } from "@/lib/agents";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
-import { Metric, OverviewCardHeader } from "./overview-card";
+import { Metric, OverviewCardHeader } from "@/components/metric-card";
 
 const maxListedAgents = 3;
 

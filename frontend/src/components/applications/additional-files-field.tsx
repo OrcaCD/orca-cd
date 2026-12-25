@@ -5,7 +5,7 @@ import {
 	RepositoryFileBrowser,
 	RepositoryFileSelection,
 	type RepositoryFileSource,
-} from "./repository-file-browser";
+} from "@/components/repositories/repository-file-browser";
 
 export const maxAdditionalFiles = 64;
 

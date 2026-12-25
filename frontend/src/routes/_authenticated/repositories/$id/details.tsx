@@ -1,17 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppWindow, Clock, KeyRound, RefreshCw } from "lucide-react";
 import ErrorAlert from "@/components/alerts/error-alert";
-import { RepositoryStatusBadge } from "@/components/badges/repository-status-badge";
-import { getSyncTypeIcon } from "@/components/badges/repository-sync-type-badge";
+import { RepositoryStatusBadge } from "@/components/repositories/repository-status-badge";
+import { getSyncTypeIcon } from "@/components/repositories/repository-sync-type";
 import { EmptyState } from "@/components/empty-state";
 import { RelativeTime } from "@/components/relative-time";
 import {
 	getTriggerLabel,
 	RepositoryUrl,
 	useRepositoryActions,
-} from "@/components/resources/repository";
+} from "@/components/repositories/repository-actions";
 import { SummaryCard } from "@/components/summary-card";
-import { columns } from "@/components/tables/applications/columns";
+import { columns } from "@/components/applications/application-columns";
 import { ResourceTable } from "@/components/tables/resource-table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";

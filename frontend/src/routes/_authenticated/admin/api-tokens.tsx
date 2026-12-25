@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
-import { ApiTokensTable } from "@/components/api-tokens-table";
+import { ApiTokensTable } from "@/components/api-tokens/api-tokens-table";
 import { useFetch } from "@/lib/api";
 import { adminApiTokensPath, adminRevokeApiToken, type ApiToken } from "@/lib/api-tokens";
 import { m } from "@/lib/paraglide/messages";

@@ -11,7 +11,10 @@ import { Field, FieldError, FieldGroup } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { updateRepository, type Repository, type RepositorySyncType } from "@/lib/repositories";
-import { SyncTypeRadioGroup, WebhookSetupDetails } from "@/components/dialogs/repository-shared";
+import {
+	SyncTypeRadioGroup,
+	WebhookSetupDetails,
+} from "@/components/repositories/repository-sync-settings";
 import SuccessAlert from "@/components/alerts/success-alert";
 import ErrorAlert from "@/components/alerts/error-alert";
 import { m } from "@/lib/paraglide/messages";

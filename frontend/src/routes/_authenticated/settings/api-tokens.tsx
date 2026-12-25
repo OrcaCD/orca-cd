@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
-import { ApiTokensTable } from "@/components/api-tokens-table";
-import CreateApiTokenDialog from "@/components/dialogs/create-api-token-dialog";
+import { ApiTokensTable } from "@/components/api-tokens/api-tokens-table";
+import CreateApiTokenDialog from "@/components/api-tokens/create-api-token-dialog";
 import { useFetch } from "@/lib/api";
 import { apiTokensPath, revokeApiToken, type ApiToken } from "@/lib/api-tokens";
 import { usePermissions } from "@/lib/permissions";
