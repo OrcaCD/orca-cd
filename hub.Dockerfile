@@ -18,9 +18,6 @@ RUN node --run build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS builder
 
-ARG VERSION=dev
-ARG COMMIT=none
-ARG BUILD_DATE=unknown
 ARG TARGETARCH
 ARG BUILDARCH
 
@@ -38,7 +35,34 @@ RUN if [ "$TARGETARCH" != "$BUILDARCH" ]; then \
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 
+# Precompile heavy CGO and third-party dependencies so backend source edits
+# reuse their compiled artifacts from the BuildKit layer cache.
+RUN CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
+    CC=$( [ "$TARGETARCH" = "arm64" ] && echo aarch64-linux-gnu-gcc || echo gcc ) \
+    go build -tags=nomsgpack \
+    github.com/mattn/go-sqlite3 \
+    github.com/aegis-aead/go-libaegis/aegis256 \
+    gorm.io/driver/sqlite \
+    gorm.io/gorm \
+    github.com/gin-gonic/gin \
+    github.com/danielgtaylor/huma/v2 \
+    github.com/go-webauthn/webauthn/webauthn \
+    github.com/ProtonMail/go-crypto/openpgp \
+    github.com/nicholas-fedor/shoutrrr \
+    github.com/modelcontextprotocol/go-sdk/mcp \
+    github.com/compose-spec/compose-go/v2/loader
+
 COPY backend/ .
+
+# Compile OrcaCD packages before introducing VERSION/COMMIT/BUILD_DATE so
+# targets that differ only in build metadata share this layer and only relink.
+RUN CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
+    CC=$( [ "$TARGETARCH" = "arm64" ] && echo aarch64-linux-gnu-gcc || echo gcc ) \
+    go build -tags=nomsgpack -o /dev/null ./cmd/hub
+
+ARG VERSION=dev
+ARG COMMIT=none
+ARG BUILD_DATE=unknown
 
 RUN CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
     CC=$( [ "$TARGETARCH" = "arm64" ] && echo aarch64-linux-gnu-gcc || echo gcc ) \
