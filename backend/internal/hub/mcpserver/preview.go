@@ -93,6 +93,7 @@ func (c *caller) validPreview(application *models.Application, previewID string)
 
 func (c *caller) previewMAC(application *models.Application, issued string) []byte {
 	composeHash := sha256.Sum256([]byte(application.ComposeFile.String()))
+	filesHash := sha256.Sum256([]byte(application.AdditionalFiles))
 	rolledBackAt := ""
 	if application.RolledBackAt != nil {
 		rolledBackAt = application.RolledBackAt.UTC().Format(time.RFC3339Nano)
@@ -107,6 +108,8 @@ func (c *caller) previewMAC(application *models.Application, issued string) []by
 		strconv.FormatBool(application.DeleteOldImages),
 		application.Commit,
 		base64.RawURLEncoding.EncodeToString(composeHash[:]),
+		// The selected files can change without a new commit.
+		base64.RawURLEncoding.EncodeToString(filesHash[:]),
 		deref(application.CurrentDeploymentId),
 		rolledBackAt,
 	}
