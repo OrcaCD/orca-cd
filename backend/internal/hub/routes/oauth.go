@@ -48,6 +48,9 @@ var mcpScopes = []models.APITokenScope{
 	models.NewAPITokenScope(models.ResourceAgent, models.ActionRead),
 	models.NewAPITokenScope(models.ResourceAgent, models.ActionInspect),
 	models.NewAPITokenScope(models.ResourceApplication, models.ActionDeploy),
+	models.NewAPITokenScope(models.ResourceApplication, models.ActionPullImages),
+	models.NewAPITokenScope(models.ResourceRepository, models.ActionRead),
+	models.NewAPITokenScope(models.ResourceRepository, models.ActionSync),
 	models.NewAPITokenScope(models.ResourceNotification, models.ActionRead),
 	models.NewAPITokenScope(models.ResourceNotification, models.ActionUpdate),
 }

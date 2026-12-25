@@ -139,11 +139,7 @@ func (c *caller) deployApplication(ctx context.Context, _ *mcp.CallToolRequest, 
 		return nil, deployApplicationOutput{}, errPreviewMismatch
 	}
 
-	err = applications.Deploy(ctx, application, applications.SyncOrigin{
-		Source:      models.ApplicationEventSourceManual,
-		ActorUserID: &c.user.Id,
-		ActorName:   &c.user.Name,
-	})
+	err = applications.Deploy(ctx, application, c.origin())
 	if err != nil {
 		if errors.Is(err, application_deployer.ErrAgentOffline) {
 			return nil, deployApplicationOutput{}, errors.New("agent is offline; cannot deploy application. Call preview_deploy again to retry once it is online")
