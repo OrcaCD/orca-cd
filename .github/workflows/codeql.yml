@@ -10,10 +10,15 @@ on:
   schedule:
     - cron: '42 4 * * 3' # Every Wednesday at 4:42am
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: 'ubuntu-latest'
+    timeout-minutes: 15
     permissions:
       security-events: write
       packages: read
@@ -68,7 +73,7 @@ jobs:
     - name: Build Go code
       working-directory: ./backend
       if: matrix.build-mode == 'manual' && matrix.language == 'go'
-      run: go build -o bin/hub ./cmd/hub && go build -o bin/agent ./cmd/agent
+      run: mkdir -p bin && go build -tags=nomsgpack -o bin/ ./cmd/hub ./cmd/agent
       env:
         CGO_ENABLED: 1
 
