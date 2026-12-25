@@ -96,15 +96,11 @@ jobs:
         working-directory: ./frontend
         run: node --run translations:check
 
-  backend:
+  backend-lint:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
-      pull-requests: read
-      id-token: write # For Codecov upload
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         name: Checkout code
@@ -118,20 +114,14 @@ jobs:
           go-version: stable
           cache: false
 
-      # Keep race/coverage builds separate from CodeQL's regular builds without
-      # creating another large cache entry for every commit. Only main saves it, as
-      # other branches can read main's caches but not each other's.
-      - name: Restore Go modules and build outputs
-        id: go-cache
+      - name: Restore Go modules
+        id: go-mod-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: backend-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('backend/go.sum') }}
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/go.sum') }}
           restore-keys: |
-            backend-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('backend/go.sum') }}
-            backend-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-
+            go-mod-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install Buf CLI
         uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
@@ -157,25 +147,76 @@ jobs:
             exit 1
           fi
 
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.14.0
-          working-directory: ./backend
-
-      - name: Install gotestsum
-        working-directory: ./backend
-        run: go install gotest.tools/gotestsum@v1.13.0
-
       - name: Verify dependencies
         working-directory: ./backend
         run: |
           go mod tidy -diff
           go mod verify
 
+      # Only main saves the linter cache so pull requests do not create redundant cache entries.
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.14.0
+          working-directory: ./backend
+          skip-save-cache: ${{ github.ref != 'refs/heads/main' }}
+
       - name: Build
         working-directory: ./backend
-        run: go build -tags=nomsgpack -v ./...
+        run: go build -tags=nomsgpack ./cmd/hub ./cmd/agent
+
+      - name: Save Go modules
+        if: ${{ github.ref == 'refs/heads/main' && steps.go-mod-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ steps.go-mod-cache.outputs.cache-primary-key }}
+
+  backend-test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write # For Codecov upload
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Checkout code
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        name: Set up Go
+        id: go
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Restore Go modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/go.sum') }}
+          restore-keys: |
+            go-mod-${{ runner.os }}-${{ runner.arch }}-
+
+      # Keep race/coverage builds separate from CodeQL's regular builds without
+      # creating another large cache entry for every commit. Only main saves it, as
+      # other branches can read main's caches but not each other's.
+      - name: Restore Go test build outputs
+        id: go-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: backend-test-build-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('backend/go.sum') }}
+          restore-keys: |
+            backend-test-build-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-
+
+      - name: Install gotestsum
+        working-directory: ./backend
+        run: go install gotest.tools/gotestsum@v1.13.0
 
       - name: Run Tests
         working-directory: ./backend
@@ -188,14 +229,12 @@ jobs:
           use_oidc: true
           fail_ci_if_error: true
 
-      - name: Save Go modules and build outputs
-        if: ${{ github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+      - name: Save Go test build outputs
+        if: ${{ github.ref == 'refs/heads/main' && steps.go-build-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+          path: ~/.cache/go-build
+          key: ${{ steps.go-build-cache.outputs.cache-primary-key }}
 
   govulncheck:
     name: Govulncheck
@@ -217,13 +256,37 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
           cache: false
 
+      - name: Restore Go modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/go.sum') }}
+          restore-keys: |
+            go-mod-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore govulncheck binary
+        id: govulncheck-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin/govulncheck
+          key: govulncheck-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.go.outputs.go-version }}-v1.10.0
+
       - name: Install govulncheck
+        if: ${{ steps.govulncheck-cache.outputs.cache-hit != 'true' }}
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
       - name: Scan the Hub and Agent
         run: govulncheck -tags=nomsgpack ./cmd/hub ./cmd/agent
+
+      - name: Save govulncheck binary
+        if: ${{ github.ref == 'refs/heads/main' && steps.govulncheck-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin/govulncheck
+          key: ${{ steps.govulncheck-cache.outputs.cache-primary-key }}
