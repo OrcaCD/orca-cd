@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import {
-	EmptyState,
 	ResourceGrid,
 	ResourceGridSkeleton,
 	ResourceTableSkeleton,
@@ -36,9 +36,8 @@ function NotificationsPage() {
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	// The list replaces the empty state as soon as a notification exists, the dialog has to stay.
 	const {
-		fallbackRef: addNotificationRef,
+		mainTriggerProps: addNotificationMainTrigger,
 		triggerProps: addNotificationTrigger,
-		openFrom: openAddNotification,
 		dialogProps: addNotificationDialog,
 	} = useSharedDialog();
 	const { can } = usePermissions();
@@ -66,11 +65,7 @@ function NotificationsPage() {
 				description={m.notificationsPageDescription()}
 				actions={
 					canCreate && (
-						<Button
-							{...addNotificationTrigger}
-							ref={addNotificationRef}
-							onClick={openAddNotification}
-						>
+						<Button {...addNotificationMainTrigger}>
 							<Plus />
 							{m.addNotification()}
 						</Button>
@@ -82,8 +77,8 @@ function NotificationsPage() {
 			<div className="space-y-4">
 				{(data?.length !== 0 || searchQuery.length > 0) && (
 					<ResourceToolbar
-						viewMode={viewMode}
-						setViewMode={setViewMode}
+						layout={viewMode}
+						setLayout={setViewMode}
 						value={searchQuery}
 						onChange={setSearchQuery}
 						inputRef={searchInputRef}
@@ -105,7 +100,7 @@ function NotificationsPage() {
 						description={m.noNotificationsYetDescription()}
 						action={
 							canCreate && (
-								<Button {...addNotificationTrigger} onClick={openAddNotification}>
+								<Button {...addNotificationTrigger}>
 									<Plus />
 									{m.addNotification()}
 								</Button>

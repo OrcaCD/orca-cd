@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { AlertTriangle } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useLogStream } from "@/hooks/use-log-stream";
 import {
 	filterLines,
@@ -15,6 +16,7 @@ import type { StreamStatus } from "@/lib/event-stream";
 import { loadHighlighter } from "@/lib/highlighter";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
+import type { LogsControls } from "./logs-toolbar";
 
 const ESTIMATED_ROW_HEIGHT = 20;
 const BOTTOM_THRESHOLD = 24;
@@ -124,33 +126,21 @@ function statusLabel(status: StreamStatus, endReason: string | null): string {
 }
 
 export function LogsPanel({
-	streamKey,
-	baseUrl,
+	streamUrl,
 	runId = "",
-	filter,
-	follow,
-	onFollowChange,
+	controls: { filter: filterInput, follow, setFollow },
 	filterHint,
 	emptyText,
-	unavailableTitle,
-	unavailableDescription,
 }: {
-	streamKey: string;
-	baseUrl: string;
+	streamUrl: string;
+	/** Changes when the source restarts, which continues an ended stream. */
 	runId?: string;
-	filter: string;
-	follow: boolean;
-	onFollowChange: (follow: boolean) => void;
-	filterHint?: string;
-	emptyText?: string;
-	unavailableTitle?: string;
-	unavailableDescription?: string;
+	controls: LogsControls;
+	filterHint: string;
+	emptyText: string;
 }) {
-	const { lines, dropped, status, endReason, endError } = useLogStream({
-		streamKey,
-		baseUrl,
-		runId,
-	});
+	const { lines, dropped, status, endReason, endError } = useLogStream({ streamUrl, runId });
+	const filter = useDebouncedValue(filterInput);
 	const visibleLines = useMemo(() => filterLines(lines, filter), [lines, filter]);
 	const filtering = filter.trim() !== "";
 
@@ -193,7 +183,7 @@ export function LogsPanel({
 			element.scrollTop < previous.top &&
 			element.scrollHeight >= previous.height
 		) {
-			onFollowChange(false);
+			setFollow(false);
 		}
 	};
 
@@ -201,7 +191,7 @@ export function LogsPanel({
 		lines.length > 0
 			? m.monitoringLogsNoMatches()
 			: status === "ended"
-				? (emptyText ?? m.monitoringLogsEmpty())
+				? emptyText
 				: m.monitoringLogsWaiting();
 
 	if (lines.length === 0 && status === "ended" && endReason === "unavailable") {
@@ -209,8 +199,8 @@ export function LogsPanel({
 			<EmptyState
 				icon={AlertTriangle}
 				tone="destructive"
-				title={unavailableTitle ?? m.agentLogsUnavailableTitle()}
-				description={endError ?? unavailableDescription ?? m.agentLogsUnavailableDescription()}
+				title={m.agentLogsUnavailableTitle()}
+				description={endError ?? m.agentLogsUnavailableDescription()}
 			/>
 		);
 	}
@@ -255,7 +245,7 @@ export function LogsPanel({
 						/>
 						{statusLabel(status, endReason)}
 					</span>
-					{filtering ? <span>{filterHint ?? m.monitoringLogsFilterHint()}</span> : null}
+					{filtering ? <span>{filterHint}</span> : null}
 				</div>
 				{dropped > 0 ? (
 					<span className="text-amber-600 dark:text-amber-400">

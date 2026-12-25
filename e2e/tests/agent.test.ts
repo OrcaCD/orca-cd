@@ -369,23 +369,19 @@ test.describe("Agent details and logs", () => {
 		await expect(logs).toContainText("connected to hub", { timeout: 30_000 });
 
 		const filter = page.getByRole("searchbox", { name: "Filter logs" });
+		await filter.fill("no line contains this");
+		await expect(logs).not.toContainText("connected to hub");
 		await filter.fill("connected to hub");
 		await expect(logs).toContainText("connected to hub");
-		await filter.press("Escape");
 
 		// Navigate back and open the same agent from the table view
 		await gotoApp(page, "/agents");
-		const layoutToggle = page.locator("[data-slot='toggle-group-item']");
-		await layoutToggle.nth(1).click();
+		await page.getByRole("button", { name: "Table view" }).click();
 		const row = page.getByRole("row", { name: new RegExp(AGENT_NAME) });
 		await expect(row).toBeVisible();
 		await row.getByRole("link", { name: AGENT_NAME }).click();
 		await expect(page).toHaveURL(new RegExp(`/agents/${agentId}/details$`));
 		await expect(logs).toContainText("connected to hub", { timeout: 30_000 });
-
-		// Restore grid layout for subsequent tests
-		await gotoApp(page, "/agents");
-		await layoutToggle.nth(0).click();
 	});
 
 	test("requires the agent:inspect permission to stream logs", async ({ page, browser }) => {

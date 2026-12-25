@@ -1,6 +1,6 @@
-import useSWR from "swr";
+import useSWR, { mutate } from "swr";
 import type { HealthStatus } from "./applications";
-import { fetcher, useFetch } from "./api";
+import { API_BASE, fetcher, useFetch } from "./api";
 
 interface ContainerPort {
 	ip: string;
@@ -52,21 +52,42 @@ export interface ContainerInfo {
 const CONTAINER_REFRESH_INTERVAL = 10_000;
 
 // A string key on purpose: live application updates refetch everything below /applications.
+const containersPath = (applicationId: string) => `/applications/${applicationId}/containers`;
+
+/** Full URL of a container, for streams and downloads the browser requests on its own. */
+export function containerUrl(applicationId: string, containerId: string): string {
+	return `${API_BASE}${containersPath(applicationId)}/${containerId}`;
+}
+
+interface ContainersResponse {
+	containers: ContainerInfo[];
+}
+
 export function useApplicationContainers(applicationId: string) {
-	return useFetch<{ containers: ContainerInfo[] }>(`/applications/${applicationId}/containers`, {
+	return useFetch<ContainersResponse>(containersPath(applicationId), {
 		refreshInterval: CONTAINER_REFRESH_INTERVAL,
 	});
 }
 
-export function getApplicationContainers(applicationId: string) {
-	return fetcher<{ containers: ContainerInfo[] }>(`/applications/${applicationId}/containers`);
+/** Loads the containers and updates everything that shows them. */
+export async function refreshApplicationContainers(
+	applicationId: string,
+): Promise<ContainerInfo[]> {
+	const response = await fetcher<ContainersResponse>(containersPath(applicationId));
+	await mutate(API_BASE + containersPath(applicationId), response, { revalidate: false });
+	return response.containers;
+}
+
+/** Lets the pages that show the containers load them again. */
+export function revalidateApplicationContainers(applicationId: string): Promise<unknown> {
+	return mutate(API_BASE + containersPath(applicationId));
 }
 
 export function useContainerInspect(applicationId: string, container: ContainerInfo) {
 	return useSWR(
 		["container-inspect", applicationId, container.id, container.startedAt] as const,
 		([, id, containerId]) =>
-			fetcher<{ inspectJson: string }>(`/applications/${id}/containers/${containerId}/inspect`),
+			fetcher<{ inspectJson: string }>(`${containersPath(id)}/${containerId}/inspect`),
 		{ revalidateOnFocus: false, revalidateOnReconnect: false },
 	);
 }

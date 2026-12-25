@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { deployApplication } from "@/lib/applications";
 import { AgentStatus } from "@/lib/agents";
 import { m } from "@/lib/paraglide/messages";
+import { statusDotClass } from "@/lib/status-tone";
 import { usePermissions } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { getStatusIndicator, type AttentionItem } from "@/lib/fleet";
@@ -74,7 +75,7 @@ function AttentionRow({ item }: { item: AttentionItem }) {
 				<div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 md:w-72 md:shrink-0">
 					<span className="truncate text-sm font-medium">{app.name}</span>
 					<span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-						<span className={cn("size-1.5 rounded-full", status.dotClass)} />
+						<span className={cn("size-1.5 rounded-full", statusDotClass[status.tone])} />
 						{status.label()}
 					</span>
 					{app.rolledBackAt ? (

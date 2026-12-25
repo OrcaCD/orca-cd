@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
 	ArrowRight,
@@ -7,7 +6,6 @@ import {
 	ChevronDown,
 	CircleCheck,
 	CopyIcon,
-	ExternalLink,
 	OctagonAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -27,10 +25,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from "@/components/ui/code-block";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
-import { useFetch } from "@/lib/api";
 import type { SharedDialogProps } from "@/hooks/use-shared-dialog";
-import { AgentStatus, type Agent, type AgentWithTokenResponse } from "@/lib/agents";
+import { AgentStatus, type Agent, type AgentWithTokenResponse, useAgent } from "@/lib/agents";
 import { m } from "@/lib/paraglide/messages";
+import { useCopied } from "@/hooks/use-copied";
+import { DocsLink } from "@/components/docs-link";
 
 const agentEnvDocsUrl = "https://orcacd.dev/docs/configuration/env-variables#agent";
 
@@ -86,19 +85,11 @@ function SetupStep({ index, label, state }: { index: number; label: string; stat
 }
 
 function CopyButtons({ composeFile, authToken }: { composeFile: string; authToken: string }) {
-	const [copied, setCopied] = useState(false);
-
-	useEffect(() => {
-		if (!copied) {
-			return;
-		}
-		const timeout = setTimeout(() => setCopied(false), 2000);
-		return () => clearTimeout(timeout);
-	}, [copied]);
+	const [copied, markCopied] = useCopied();
 
 	const copy = async (value: string) => {
 		await navigator.clipboard.writeText(value);
-		setCopied(true);
+		markCopied();
 	};
 
 	return (
@@ -170,11 +161,11 @@ export default function AgentSetupDialog({
 	agent: AgentWithTokenResponse | null;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-	onOpenChangeComplete?: (open: boolean) => void;
-	finalFocus?: SharedDialogProps["finalFocus"];
+	onOpenChangeComplete: (open: boolean) => void;
+	finalFocus: SharedDialogProps["finalFocus"];
 }) {
 	// The SSE connection revalidates this as soon as the agent connects.
-	const { data: liveAgent } = useFetch<Agent>(open && agent ? `/agents/${agent.id}` : null);
+	const { data: liveAgent } = useAgent(open && agent ? agent.id : null);
 	const status = liveAgent?.status ?? agent?.status ?? AgentStatus.Offline;
 	const isConnected = status !== AgentStatus.Offline;
 
@@ -236,15 +227,7 @@ export default function AgentSetupDialog({
 									))}
 								</CodeBlockContent>
 							</CodeBlock>
-							<a
-								href={agentEnvDocsUrl}
-								target="_blank"
-								rel="noopener noreferrer"
-								className="inline-flex w-fit items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-							>
-								{m.agentSetupMoreOptions()}
-								<ExternalLink className="size-3" aria-hidden="true" />
-							</a>
+							<DocsLink href={agentEnvDocsUrl}>{m.agentSetupMoreOptions()}</DocsLink>
 						</div>
 
 						<div
