@@ -76,44 +76,27 @@ jobs:
         working-directory: ./frontend
         run: pnpm i --frozen-lockfile
 
-      # Lint, format, translations, and Vite build read independent inputs and can run concurrently.
-      # Type checking runs right after because `vite build` generates `src/lib/paraglide`.
-      - name: Lint, format, translations, and build
+      - name: Run Linter
         working-directory: ./frontend
-        run: |
-          log_dir=$(mktemp -d)
-          pids=() titles=()
-          start() {
-            titles+=("$1")
-            shift
-            "$@" > "$log_dir/${#pids[@]}" 2>&1 &
-            pids+=($!)
-          }
+        run: node --run lint
 
-          start "Run Linter" node --run lint
-          start "Check Formatting" node --run format:check
-          start "Check translations" node --run translations:check
-          start "Build" node --run build
+      - name: Check Formatting
+        working-directory: ./frontend
+        run: node --run format:check
 
-          failed=0
-          for i in "${!pids[@]}"; do
-            status=0
-            wait "${pids[$i]}" || status=$?
-            echo "::group::${titles[$i]} (exit $status)"
-            cat "$log_dir/$i"
-            echo "::endgroup::"
-            if [[ "$status" -ne 0 ]]; then
-              failed=1
-            fi
-          done
-          exit "$failed"
+      - name: Build
+        working-directory: ./frontend
+        run: node --run build
 
       - name: Type Checking
         working-directory: ./frontend
         run: node --run typecheck
 
+      - name: Check translations
+        working-directory: ./frontend
+        run: node --run translations:check
+
   backend-lint:
-    name: Backend Lint & Proto
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
@@ -178,7 +161,7 @@ jobs:
           working-directory: ./backend
           skip-save-cache: ${{ github.ref != 'refs/heads/main' }}
 
-      - name: Build Hub and Agent
+      - name: Build
         working-directory: ./backend
         run: go build -tags=nomsgpack ./cmd/hub ./cmd/agent
 
@@ -190,15 +173,14 @@ jobs:
           key: ${{ steps.go-mod-cache.outputs.cache-primary-key }}
 
   backend-test:
-    name: Backend Tests (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write # For Codecov upload
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         name: Checkout code
@@ -220,10 +202,10 @@ jobs:
           restore-keys: |
             go-mod-${{ runner.os }}-${{ runner.arch }}-
 
-      # Keep race/coverage build outputs separate from CodeQL and lint caches.
-      # Shard 1 compiles the full hub dependency graph (including CGO SQLite), so
-      # saving its cache on main warms all shards without storing 4 separate caches.
-      - name: Restore Go test build cache
+      # Keep race/coverage builds separate from CodeQL's regular builds without
+      # creating another large cache entry for every commit. Only main saves it, as
+      # other branches can read main's caches but not each other's.
+      - name: Restore Go test build outputs
         id: go-build-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -238,110 +220,21 @@ jobs:
 
       - name: Run Tests
         working-directory: ./backend
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          mapfile -t all_pkgs < <(go list ./... | sort)
-          pkgs=()
-          rest_idx=0
-          for pkg in "${all_pkgs[@]}"; do
-            case "$pkg" in
-              github.com/OrcaCD/orca-cd/internal/hub/routes)
-                target=1 ;;
-              github.com/OrcaCD/orca-cd/internal/agent/docker|\
-              github.com/OrcaCD/orca-cd/internal/hub/db|\
-              github.com/OrcaCD/orca-cd/internal/hub/applications)
-                target=2 ;;
-              github.com/OrcaCD/orca-cd/cmd/hub|\
-              github.com/OrcaCD/orca-cd/internal/agent|\
-              github.com/OrcaCD/orca-cd/internal/hub/websocket)
-                target=3 ;;
-              *)
-                if (( rest_idx % 3 == 0 )); then
-                  target=3
-                else
-                  target=4
-                fi
-                rest_idx=$((rest_idx + 1)) ;;
-            esac
-            if [[ "$target" == "$SHARD" ]]; then
-              pkgs+=("$pkg")
-            fi
-          done
-          echo "Shard $SHARD running ${#pkgs[@]} packages:"
-          printf '  %s\n' "${pkgs[@]}"
-          gotestsum -- -tags=nomsgpack,integration -failfast -race -shuffle=on -coverprofile="coverage-${SHARD}.txt" -covermode=atomic "${pkgs[@]}"
+        run: gotestsum -- -tags=nomsgpack,integration -failfast -race -shuffle=on -coverprofile=coverage.txt -covermode=atomic ./...
 
-      - name: Upload shard coverage
+      - name: Upload coverage
         if: ${{ github.event_name != 'merge_group' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          name: backend-coverage-${{ matrix.shard }}
-          path: ./backend/coverage-${{ matrix.shard }}.txt
-          retention-days: 1
+          use_oidc: true
+          fail_ci_if_error: true
 
-      - name: Save Go test build cache
-        if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.go-build-cache.outputs.cache-hit != 'true' }}
+      - name: Save Go test build outputs
+        if: ${{ github.ref == 'refs/heads/main' && steps.go-build-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/go-build
           key: ${{ steps.go-build-cache.outputs.cache-primary-key }}
-
-  # Branch protection requires the `backend` check by name. This gate aggregates the
-  # parallel lint and test shards and uploads one combined coverage report to Codecov.
-  backend:
-    if: ${{ always() }}
-    needs: [changes, backend-lint, backend-test]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-      id-token: write # For Codecov upload
-    steps:
-      - name: Check backend results
-        env:
-          BACKEND: ${{ needs.changes.outputs.backend }}
-          LINT_RESULT: ${{ needs.backend-lint.result }}
-          TEST_RESULT: ${{ needs.backend-test.result }}
-        run: |
-          if [[ "$BACKEND" == "false" && "$LINT_RESULT" == "skipped" && "$TEST_RESULT" == "skipped" ]]; then
-            exit 0
-          fi
-          if [[ "$LINT_RESULT" != "success" || "$TEST_RESULT" != "success" ]]; then
-            echo "Backend checks failed (lint=$LINT_RESULT, test=$TEST_RESULT)"
-            exit 1
-          fi
-
-      - name: Checkout code
-        if: ${{ github.event_name != 'merge_group' && needs.changes.outputs.backend != 'false' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Download shard coverage
-        if: ${{ github.event_name != 'merge_group' && needs.changes.outputs.backend != 'false' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: backend-coverage-*
-          path: ${{ runner.temp }}/backend-coverage
-          merge-multiple: true
-
-      - name: Merge coverage profiles
-        if: ${{ github.event_name != 'merge_group' && needs.changes.outputs.backend != 'false' }}
-        run: |
-          {
-            echo "mode: atomic"
-            tail -q -n +2 "$RUNNER_TEMP"/backend-coverage/coverage-*.txt
-          } > backend/coverage.txt
-
-      - name: Upload coverage
-        if: ${{ github.event_name != 'merge_group' && needs.changes.outputs.backend != 'false' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          files: ./backend/coverage.txt
-          use_oidc: true
-          fail_ci_if_error: true
 
   govulncheck:
     name: Govulncheck
