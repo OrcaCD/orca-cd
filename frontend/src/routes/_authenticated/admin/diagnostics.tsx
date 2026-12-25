@@ -198,7 +198,7 @@ function AdminDiagnosticsPage() {
 				<div className="space-y-3">
 					<ErrorAlert
 						title={m.diagnosticsLoadFailed()}
-						description={error instanceof Error ? error.message : undefined}
+						error={error instanceof Error ? error.message : undefined}
 					/>
 					<Button variant="outline" size="sm" onClick={() => void mutate()}>
 						<RotateCw />

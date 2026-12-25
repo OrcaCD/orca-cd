@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 
 test("Dashboard", async ({ page }) => {
+	// Other tests add applications meanwhile
+	await page.route("**/api/v1/applications", (route) => route.fulfill({ json: [] }));
 	await page.goto("/");
 
 	await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();

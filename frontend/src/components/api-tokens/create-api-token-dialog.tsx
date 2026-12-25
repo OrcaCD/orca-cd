@@ -1,7 +1,7 @@
-// oxlint-disable react/no-children-prop
+import { TextField } from "@/components/form-fields";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { useForm } from "@tanstack/react-form";
+import { useForm, useStore } from "@tanstack/react-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +24,6 @@ import {
 	FieldSet,
 	FieldTitle,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -43,14 +42,16 @@ import {
 } from "@/lib/api-tokens";
 import { useAuth } from "@/lib/auth";
 import { usePermissions } from "@/lib/permissions";
-import { actionLabels, resourceLabels } from "@/lib/role-draft";
+import { actionLabels, resourceLabels } from "@/lib/permission-labels";
 import { m } from "@/lib/paraglide/messages";
+import { toastError } from "@/components/toast-error";
+import { toggled } from "@/lib/utils";
 
 const expiryOptions = [
-	{ value: "7", days: 7, label: () => m.apiTokenExpiryDays({ days: 7 }) },
-	{ value: "30", days: 30, label: () => m.apiTokenExpiryDays({ days: 30 }) },
-	{ value: "90", days: 90, label: () => m.apiTokenExpiryDays({ days: 90 }) },
-	{ value: "365", days: 365, label: () => m.apiTokenExpiryOneYear() },
+	{ value: "7", label: () => m.apiTokenExpiryDays({ days: 7 }) },
+	{ value: "30", label: () => m.apiTokenExpiryDays({ days: 30 }) },
+	{ value: "90", label: () => m.apiTokenExpiryDays({ days: 90 }) },
+	{ value: "365", label: () => m.apiTokenExpiryOneYear() },
 ];
 
 const apiTokenSchema = z.object({
@@ -119,9 +120,7 @@ function ApiTokenForm({
 }) {
 	const { auth } = useAuth();
 	const permissions = usePermissions();
-	const isAdmin = auth.profile?.isAdmin ?? false;
 	const grantable = grantableApiTokenScopes(permissions);
-	const [isSubmitting, setIsSubmitting] = useState(false);
 
 	const form = useForm({
 		defaultValues: {
@@ -131,7 +130,6 @@ function ApiTokenForm({
 		},
 		validators: { onSubmit: apiTokenSchema },
 		onSubmit: async ({ value }) => {
-			setIsSubmitting(true);
 			try {
 				const expiresAt = new Date();
 				expiresAt.setDate(expiresAt.getDate() + Number(value.expiryDays));
@@ -144,15 +142,11 @@ function ApiTokenForm({
 				onCreated(created.token);
 				onClose();
 			} catch (err) {
-				toast.add({
-					type: "error",
-					title: err instanceof Error ? err.message : m.failedCreateApiToken(),
-				});
-			} finally {
-				setIsSubmitting(false);
+				toastError(err, m.failedCreateApiToken());
 			}
 		},
 	});
+	const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
 
 	return (
 		<form
@@ -162,29 +156,18 @@ function ApiTokenForm({
 			}}
 		>
 			<FieldGroup>
-				<form.Field
-					name="name"
-					children={(field) => {
-						const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-						return (
-							<Field data-invalid={isInvalid}>
-								<Label htmlFor={field.name}>{m.name()}</Label>
-								<Input
-									id={field.name}
-									value={field.state.value}
-									onBlur={field.handleBlur}
-									onChange={(e) => field.handleChange(e.target.value)}
-									placeholder={m.apiTokenNamePlaceholder()}
-									autoFocus
-								/>
-								{isInvalid && <FieldError errors={field.state.meta.errors} />}
-							</Field>
-						);
-					}}
-				/>
-				<form.Field
-					name="expiryDays"
-					children={(field) => (
+				<form.Field name="name">
+					{(field) => (
+						<TextField
+							field={field}
+							label={m.name()}
+							placeholder={m.apiTokenNamePlaceholder()}
+							autoFocus
+						/>
+					)}
+				</form.Field>
+				<form.Field name="expiryDays">
+					{(field) => (
 						<Field>
 							<Label htmlFor={field.name}>{m.apiTokenExpiry()}</Label>
 							<Select
@@ -208,17 +191,10 @@ function ApiTokenForm({
 							</Select>
 						</Field>
 					)}
-				/>
-				<form.Field
-					name="scopes"
-					children={(field) => {
+				</form.Field>
+				<form.Field name="scopes">
+					{(field) => {
 						const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-						const toggle = (scope: ApiTokenScope, checked: boolean) =>
-							field.handleChange(
-								checked
-									? [...field.state.value, scope]
-									: field.state.value.filter((s) => s !== scope),
-							);
 						// The admin scope already allows everything, so the others are shown as
 						// included and aren't sent with it
 						const hasAdmin = field.state.value.includes("admin");
@@ -229,7 +205,7 @@ function ApiTokenForm({
 								{/* The negative margin moves a scrollbar that is always shown into the
 								    dialog's padding, away from the scopes */}
 								<div className="-mr-3 flex max-h-72 flex-col gap-4 overflow-y-auto pr-3">
-									{isAdmin && (
+									{auth.isAdmin && (
 										<FieldLabel htmlFor="api-token-scope-admin">
 											<Field orientation="horizontal">
 												<Checkbox
@@ -259,7 +235,9 @@ function ApiTokenForm({
 																id={id}
 																checked={hasAdmin || field.state.value.includes(scope)}
 																disabled={hasAdmin}
-																onCheckedChange={(checked) => toggle(scope, checked === true)}
+																onCheckedChange={() =>
+																	field.handleChange(toggled(field.state.value, scope))
+																}
 															/>
 															<Label htmlFor={id} className="font-normal">
 																{actionLabels[action]()}
@@ -275,7 +253,7 @@ function ApiTokenForm({
 							</FieldSet>
 						);
 					}}
-				/>
+				</form.Field>
 
 				<div className="flex gap-2 pt-2">
 					<Button type="submit" disabled={isSubmitting}>

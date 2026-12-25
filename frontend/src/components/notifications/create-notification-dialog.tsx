@@ -633,7 +633,7 @@ function NotificationProviderStepContent({
 		<>
 			<NotificationProviderFields form={form} />
 			<p className="text-sm text-muted-foreground">{m.notificationTestBeforeSaveNote()}</p>
-			{error && <ErrorAlert title={m.failedSaveNotification()} description={error} />}
+			{error && <ErrorAlert title={m.failedSaveNotification()} error={error} />}
 		</>
 	);
 }

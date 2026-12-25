@@ -26,7 +26,7 @@ function RootComponent() {
 	return (
 		<>
 			<HeadContent />
-			<ThemeProvider defaultTheme="dark" storageKey="orca-theme">
+			<ThemeProvider>
 				<TooltipProvider>
 					<div className="min-h-screen bg-background">
 						{showNavbar && <AppHeader />}

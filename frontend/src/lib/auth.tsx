@@ -140,3 +140,8 @@ export function useAuth(): AuthContextValue {
 export async function updateProfile(data: { name: string; email: string }): Promise<void> {
 	await fetcher(`/auth/profile`, "PUT", data);
 }
+
+/** Other users are managed by their OIDC provider, and nobody can change the demo user. */
+export function canEditProfile(profile: Profile | null): boolean {
+	return profile !== null && profile.isLocal && !profile.demo;
+}

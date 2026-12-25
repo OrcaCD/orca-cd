@@ -588,7 +588,7 @@ function RepositorySyncPage() {
 										const unchanged = !!repository && !hasSyncFormChanged(values, repository);
 										return (
 											<>
-												{error && <ErrorAlert description={error} />}
+												{error && <ErrorAlert error={error} />}
 												{canUpdate && (
 													<div className="flex flex-wrap gap-2 pt-2">
 														<Button type="submit" disabled={isLoading || unchanged || !repository}>

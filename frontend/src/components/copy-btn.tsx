@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCopied } from "@/hooks/use-copied";
 import { Button } from "@/components/ui/button";
 import { CheckIcon, ClipboardIcon } from "lucide-react";
 import { m } from "@/lib/paraglide/messages";
@@ -10,12 +10,11 @@ export default function CopyButton({
 	text: string;
 	title?: string;
 }) {
-	const [copied, setCopied] = useState(false);
+	const [copied, markCopied] = useCopied();
 
 	const handleCopy = async () => {
 		await navigator.clipboard.writeText(text);
-		setCopied(true);
-		setTimeout(() => setCopied(false), 2000);
+		markCopied();
 	};
 
 	return (

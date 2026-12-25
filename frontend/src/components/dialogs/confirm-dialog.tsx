@@ -15,27 +15,23 @@ import type { VariantProps } from "class-variance-authority";
 import { m } from "@/lib/paraglide/messages";
 
 interface ConfirmationDialogProps {
-	triggerText?: string | React.ReactNode;
+	triggerText: React.ReactNode;
 	title?: string;
 	description?: string;
 	confirmText?: string;
-	cancelText?: string;
 	onConfirm: () => void;
 	triggerProps?: VariantProps<typeof buttonVariants>;
 	asDropdownItem?: boolean;
-	dropdownItemVariant?: "default" | "destructive";
 }
 
 export default function ConfirmationDialog({
-	triggerText = m.confirmAction(),
+	triggerText,
 	title = m.areYouSure(),
 	description = m.confirmDialogDefaultDescription(),
 	confirmText = m.confirmProceed(),
-	cancelText = m.cancel(),
 	onConfirm,
 	triggerProps = { variant: "outline" },
 	asDropdownItem = false,
-	dropdownItemVariant = "destructive",
 }: ConfirmationDialogProps) {
 	const [open, setOpen] = useState(false);
 
@@ -50,7 +46,7 @@ export default function ConfirmationDialog({
 				nativeButton={!asDropdownItem}
 				render={
 					asDropdownItem ? (
-						<DropdownMenuItem variant={dropdownItemVariant}>{triggerText}</DropdownMenuItem>
+						<DropdownMenuItem variant="destructive">{triggerText}</DropdownMenuItem>
 					) : (
 						<Button {...triggerProps}>{triggerText}</Button>
 					)
@@ -71,7 +67,7 @@ export default function ConfirmationDialog({
 						onClick={() => setOpen(false)}
 						className="w-full sm:w-auto"
 					>
-						{cancelText}
+						{m.cancel()}
 					</Button>
 					<Button
 						type="button"

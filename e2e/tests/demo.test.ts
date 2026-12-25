@@ -36,8 +36,10 @@ test.describe("signed out", () => {
 		await page.goto("/login");
 
 		await expect(page).toHaveTitle(/Login/);
+		const explore = page.getByRole("button", { name: "Explore demo", exact: true });
+		await expect(explore).toBeVisible();
 		await expect(page.locator("input[type=password]")).toHaveCount(0);
-		await page.getByRole("button", { name: "Explore demo", exact: true }).click();
+		await explore.click();
 		await page.waitForURL("/");
 
 		await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();

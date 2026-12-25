@@ -68,7 +68,8 @@ export class ApiError extends Error {
 	}
 }
 
-async function fetchWrapper<JSON = any>(input: RequestInfo, init?: RequestInit): Promise<JSON> {
+/** Fetches from any origin, the hub is reached with `fetcher` and `useFetch`. */
+export async function fetchJson<JSON = any>(input: RequestInfo, init?: RequestInit): Promise<JSON> {
 	const res = await fetch(input, { ...init });
 	if (!res.ok) {
 		const body = await res
@@ -88,14 +89,11 @@ export async function fetcher<JSON extends Record<string, any> | void = any>(
 	url: string,
 	method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
 	data?: Record<string, any>,
-	additionalHeaders?: Record<string, string>,
 ) {
 	const requestURL = url.startsWith(`${API_BASE}/`) ? url : API_BASE + url;
-	return await fetchWrapper<JSON>(requestURL, {
+	return await fetchJson<JSON>(requestURL, {
 		method,
-		headers: data
-			? { "Content-Type": "application/json", ...additionalHeaders }
-			: additionalHeaders,
+		headers: data ? { "Content-Type": "application/json" } : undefined,
 		body: data ? JSON.stringify(data) : undefined,
 	});
 }
@@ -104,6 +102,5 @@ export const useFetch = <JSON extends Record<string, any> = any>(
 	url: string | null,
 	config?: SWRConfiguration,
 ) => {
-	const requestURL = url && !/^https?:\/\//.test(url) ? API_BASE + url : url;
-	return useSWR<JSON>(requestURL, fetchWrapper, config);
+	return useSWR<JSON>(url && API_BASE + url, fetchJson, config);
 };

@@ -1,20 +1,21 @@
-// oxlint-disable react/no-children-prop
+import { TextField } from "@/components/form-fields";
 import { createFileRoute, redirect, useNavigate, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { Field, FieldError, FieldGroup } from "@/components/ui/field";
+import { Field, FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { z } from "zod";
-import { useForm } from "@tanstack/react-form";
+import { useForm, useStore } from "@tanstack/react-form";
 import { toast } from "@/components/ui/toast";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { fetcher } from "@/lib/api";
 import { getSetupStatus } from "@/lib/setup";
 import { m } from "@/lib/paraglide/messages";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import { AuthErrorBanner, AuthLayout, authControlClass } from "@/components/auth/auth-layout";
 import { registerPasskey, passkeyErrorMessage, passkeysSupported } from "@/lib/passkeys";
+import { userProfileSchema } from "@/components/users/user-schema";
 
 export const Route = createFileRoute("/register")({
 	beforeLoad: ({ context }) => {
@@ -56,17 +57,23 @@ function RegisterComponent() {
 	);
 }
 
-const SETUP_CODE_HASH_PARAM = "setup-code";
+/** Reads a code from a link like `/register#setup-code=…`. */
+function linkedCode(param: "setup-code" | "enrollment-code"): string {
+	return new URLSearchParams(window.location.hash.slice(1)).get(param)?.trim() ?? "";
+}
+
+/** The code is a secret, so it does not stay in the address bar. */
+function removeLinkedCode() {
+	history.replaceState(null, "", window.location.pathname + window.location.search);
+}
 
 async function verifyLinkedSetupCode(): Promise<string | null> {
-	const setupCode = new URLSearchParams(window.location.hash.slice(1))
-		.get(SETUP_CODE_HASH_PARAM)
-		?.trim();
+	const setupCode = linkedCode("setup-code");
 	if (!setupCode) {
 		return null;
 	}
 
-	history.replaceState(null, "", window.location.pathname + window.location.search);
+	removeLinkedCode();
 	await fetcher("/auth/setup/verify", "POST", { setupCode });
 	return setupCode;
 }
@@ -91,7 +98,7 @@ function SetupCodeForm({ onVerified }: { onVerified: (setupCode: string) => void
 				await fetcher("/auth/setup/verify", "POST", { setupCode });
 				onVerified(setupCode);
 			} catch (err) {
-				setSubmitError(err instanceof Error ? err.message : m.toastSetupCodeVerificationFailed());
+				setSubmitError(errorMessage(err, m.toastSetupCodeVerificationFailed()));
 			} finally {
 				setIsLoading(false);
 			}
@@ -113,7 +120,7 @@ function SetupCodeForm({ onVerified }: { onVerified: (setupCode: string) => void
 					onVerified(setupCode);
 				}
 			} catch (err) {
-				setSubmitError(err instanceof Error ? err.message : m.toastSetupCodeVerificationFailed());
+				setSubmitError(errorMessage(err, m.toastSetupCodeVerificationFailed()));
 			} finally {
 				setIsLoading(false);
 			}
@@ -137,33 +144,21 @@ function SetupCodeForm({ onVerified }: { onVerified: (setupCode: string) => void
 				}}
 			>
 				<FieldGroup>
-					<form.Field
-						name="setupCode"
-						children={(field) => {
-							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-							return (
-								<Field data-invalid={isInvalid}>
-									<Label htmlFor={field.name}>{m.setupCode()}</Label>
-									<Input
-										id={field.name}
-										name={field.name}
-										value={field.state.value}
-										onBlur={field.handleBlur}
-										onChange={(e) => field.handleChange(e.target.value)}
-										type="text"
-										placeholder="XXXX-XXXX-XXXX-XXXX"
-										className={cn(authControlClass, "font-mono uppercase")}
-										required
-										autoComplete="off"
-										autoCapitalize="characters"
-										spellCheck={false}
-										autoFocus
-									/>
-									{isInvalid && <FieldError errors={field.state.meta.errors} />}
-								</Field>
-							);
-						}}
-					/>
+					<form.Field name="setupCode">
+						{(field) => (
+							<TextField
+								field={field}
+								label={m.setupCode()}
+								placeholder="XXXX-XXXX-XXXX-XXXX"
+								className={cn(authControlClass, "font-mono uppercase")}
+								required
+								autoComplete="off"
+								autoCapitalize="characters"
+								spellCheck={false}
+								autoFocus
+							/>
+						)}
+					</form.Field>
 					<Field>
 						<Button type="submit" className={cn(authControlClass, "w-full")} disabled={isLoading}>
 							{isLoading ? m.verifyingSetupCode() : m.next()}
@@ -179,36 +174,24 @@ function SetupCodeForm({ onVerified }: { onVerified: (setupCode: string) => void
 function RegisterAccountForm({ setupCode }: { setupCode: string }) {
 	const navigate = useNavigate();
 	const { refreshAuth } = useAuth();
-	const [isLoading, setIsLoading] = useState(false);
 	const [submitError, setSubmitError] = useState<string | null>(null);
-
-	const registerSchema = z.object({
-		name: z
-			.string()
-			.trim()
-			.min(3, m.validationNameMinLength())
-			.max(64, m.validationNameMaxLength()),
-		email: z.email(m.validationInvalidEmail()).trim(),
-	});
 
 	const form = useForm({
 		defaultValues: { name: "", email: "" },
-		validators: { onSubmit: registerSchema },
+		validators: { onSubmit: userProfileSchema },
 		onSubmit: async ({ value }) => {
-			setIsLoading(true);
 			setSubmitError(null);
 			try {
-				await registerPasskey({ name: value.name, email: value.email, setupCode });
+				await registerPasskey({ ...value, setupCode });
 				await refreshAuth();
 				toast.add({ type: "success", title: m.toastAccountCreated() });
 				await navigate({ to: "/" });
 			} catch (err) {
 				setSubmitError(passkeyErrorMessage(err));
-			} finally {
-				setIsLoading(false);
 			}
 		},
 	});
+	const isLoading = useStore(form.store, (state) => state.isSubmitting);
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -226,55 +209,32 @@ function RegisterAccountForm({ setupCode }: { setupCode: string }) {
 				}}
 			>
 				<FieldGroup>
-					<form.Field
-						name="name"
-						children={(field) => {
-							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-							return (
-								<Field data-invalid={isInvalid}>
-									<Label htmlFor={field.name}>{m.name()}</Label>
-									<Input
-										className={authControlClass}
-										id={field.name}
-										name={field.name}
-										value={field.state.value}
-										onBlur={field.handleBlur}
-										onChange={(e) => field.handleChange(e.target.value)}
-										type="text"
-										placeholder={m.adminNamePlaceholder()}
-										required
-										autoComplete="name"
-										autoFocus
-									/>
-									{isInvalid && <FieldError errors={field.state.meta.errors} />}
-								</Field>
-							);
-						}}
-					/>
-					<form.Field
-						name="email"
-						children={(field) => {
-							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-							return (
-								<Field data-invalid={isInvalid}>
-									<Label htmlFor={field.name}>{m.email()}</Label>
-									<Input
-										className={authControlClass}
-										id={field.name}
-										name={field.name}
-										value={field.state.value}
-										onBlur={field.handleBlur}
-										onChange={(e) => field.handleChange(e.target.value)}
-										type="email"
-										placeholder={m.emailPlaceholder()}
-										required
-										autoComplete="email"
-									/>
-									{isInvalid && <FieldError errors={field.state.meta.errors} />}
-								</Field>
-							);
-						}}
-					/>
+					<form.Field name="name">
+						{(field) => (
+							<TextField
+								field={field}
+								label={m.name()}
+								className={authControlClass}
+								placeholder={m.adminNamePlaceholder()}
+								required
+								autoComplete="name"
+								autoFocus
+							/>
+						)}
+					</form.Field>
+					<form.Field name="email">
+						{(field) => (
+							<TextField
+								field={field}
+								label={m.email()}
+								className={authControlClass}
+								type="email"
+								placeholder={m.emailPlaceholder()}
+								required
+								autoComplete="email"
+							/>
+						)}
+					</form.Field>
 					<Field>
 						<Button
 							type="submit"
@@ -295,15 +255,12 @@ function RegisterAccountForm({ setupCode }: { setupCode: string }) {
 function EnrollmentForm() {
 	const navigate = useNavigate();
 	const { refreshAuth } = useAuth();
-	const [code, setCode] = useState(
-		() => new URLSearchParams(window.location.hash.slice(1)).get("enrollment-code") ?? "",
-	);
+	const [code, setCode] = useState(() => linkedCode("enrollment-code"));
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	useEffect(() => {
-		const token = new URLSearchParams(window.location.hash.slice(1)).get("enrollment-code");
-		if (token) {
-			history.replaceState(null, "", window.location.pathname + window.location.search);
+		if (linkedCode("enrollment-code")) {
+			removeLinkedCode();
 		}
 	}, []);
 	async function enroll(event: React.FormEvent<HTMLFormElement>) {

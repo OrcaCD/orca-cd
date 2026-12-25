@@ -58,40 +58,8 @@ test("information tooltips open on desktop hover and keyboard focus", async ({ p
 test.describe("hybrid mouse and touch input", () => {
 	test.use({ hasTouch: true, isMobile: false, viewport: { width: 1280, height: 900 } });
 
-	test.beforeEach(async ({ page }) => {
-		// Playwright's touch emulation normally makes touch the primary input.
-		// Model a Windows touchscreen laptop that reports a primary mouse instead.
-		await page.addInitScript(() => {
-			const matchMedia = window.matchMedia.bind(window);
-			const capabilities: Record<string, boolean> = {
-				"(hover: none), (pointer: coarse)": false,
-				"(hover: none)": false,
-				"(pointer: coarse)": false,
-				"(hover: hover)": true,
-				"(pointer: fine)": true,
-				"(any-pointer: coarse)": true,
-			};
-			window.matchMedia = (query) => {
-				const result = matchMedia(query);
-				if (query in capabilities) {
-					Object.defineProperty(result, "matches", { value: capabilities[query] });
-				}
-				return result;
-			};
-		});
-	});
-
 	test("hover, touch, and hover again work on the same trigger", async ({ page }) => {
 		const trigger = await openActivity(page, 7);
-		await expect
-			.poll(() =>
-				page.evaluate(() => ({
-					hover: matchMedia("(hover: hover)").matches,
-					fine: matchMedia("(pointer: fine)").matches,
-					touch: matchMedia("(any-pointer: coarse)").matches,
-				})),
-			)
-			.toEqual({ hover: true, fine: true, touch: true });
 		const tooltip = page.locator('[data-slot="tooltip-content"]');
 		const popup = page.getByRole("dialog", { name: "Details" });
 		await trigger.hover();

@@ -8,6 +8,7 @@ import {
 } from "@simplewebauthn/browser";
 import { fetcher } from "./api";
 import { m } from "@/lib/paraglide/messages";
+import { errorMessage } from "@/lib/utils";
 
 export interface Passkey {
 	id: string;
@@ -29,7 +30,7 @@ export function passkeyErrorMessage(error: unknown): string {
 			return m.passkeyCancelled();
 		}
 	}
-	return error instanceof Error ? error.message : m.passkeyFailed();
+	return errorMessage(error, m.passkeyFailed());
 }
 
 function requireSupport() {
@@ -48,12 +49,10 @@ export async function loginWithPasskey(): Promise<void> {
 	await fetcher("/auth/passkeys/login/finish", "POST", response);
 }
 
-export async function registerPasskey(data: {
-	name?: string;
-	email?: string;
-	setupCode?: string;
-	enrollmentToken?: string;
-}): Promise<void> {
+/** The first user registers with the setup code, the others with a code an admin gave them. */
+export async function registerPasskey(
+	data: { name: string; email: string; setupCode: string } | { enrollmentToken: string },
+): Promise<void> {
 	requireSupport();
 	const optionsJSON = await fetcher<PublicKeyCredentialCreationOptionsJSON>(
 		"/auth/passkeys/register/begin",

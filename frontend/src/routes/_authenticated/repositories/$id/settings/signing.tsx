@@ -110,7 +110,7 @@ function RepositorySigningPage() {
 					>
 						<FieldGroup className="max-w-xl">
 							{repository && !supported && (
-								<ErrorAlert description={m.commitSigningUnsupportedProvider()} />
+								<ErrorAlert error={m.commitSigningUnsupportedProvider()} />
 							)}
 
 							<form.Field name="requireSignedCommits">
@@ -233,7 +233,7 @@ function RepositorySigningPage() {
 								)}
 							</form.Subscribe>
 
-							{error && <ErrorAlert description={error} />}
+							{error && <ErrorAlert error={error} />}
 							<form.Subscribe selector={(state) => state.isDefaultValue}>
 								{(unchanged) =>
 									canUpdate && (

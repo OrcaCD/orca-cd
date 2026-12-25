@@ -15,40 +15,45 @@ import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
 import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { RelativeTime } from "@/components/relative-time";
 import { useNow } from "@/hooks/use-now";
-import { apiTokenScopeLabel, type ApiToken } from "@/lib/api-tokens";
+import { allApiTokens, type ApiToken, apiTokenScopeLabel, ownApiTokens } from "@/lib/api-tokens";
 import { useAuth } from "@/lib/auth";
 import { m } from "@/lib/paraglide/messages";
+import { useFetch } from "@/lib/api";
+import { toast } from "@/components/ui/toast";
+import { toastError } from "@/components/toast-error";
 
 // The body of a card listing API tokens. The rows span the whole card and the
 // outer cells line up with the card header.
 export function ApiTokensTable({
-	tokens,
-	error,
-	isLoading,
-	onRevoke,
-	showOwner = false,
+	allUsers = false,
 }: {
-	tokens: ApiToken[] | undefined;
-	error: unknown;
-	isLoading: boolean;
-	onRevoke: (token: ApiToken) => void;
-	showOwner?: boolean;
+	/** Lists the tokens of all users, for admins, instead of the own ones. */
+	allUsers?: boolean;
 }) {
-	if (isLoading || error || tokens?.length === 0) {
+	const { path, revoke } = allUsers ? allApiTokens : ownApiTokens;
+	const { data: tokens, error } = useFetch<ApiToken[]>(path);
+
+	async function handleRevoke(id: string) {
+		try {
+			await revoke(id);
+			toast.add({ type: "success", title: m.apiTokenRevoked() });
+		} catch (err) {
+			toastError(err, m.failedRevokeApiToken());
+		}
+	}
+
+	if (!tokens?.length) {
 		return (
 			<CardContent>
-				{isLoading && <CardStackSkeleton label={m.loadingApiTokens()} heights={["h-24"]} />}
-				{error instanceof Error && (
-					<ErrorAlert title={m.apiTokensLoadFailed()} description={error.message} />
-				)}
-				{tokens?.length === 0 && (
+				{tokens ? (
 					<p className="py-6 text-center text-muted-foreground">{m.noApiTokens()}</p>
+				) : error ? (
+					<ErrorAlert title={m.apiTokensLoadFailed()} error={error} />
+				) : (
+					<CardStackSkeleton label={m.loadingApiTokens()} heights={["h-24"]} />
 				)}
 			</CardContent>
 		);
-	}
-	if (!tokens) {
-		return null;
 	}
 
 	return (
@@ -56,7 +61,7 @@ export function ApiTokensTable({
 			<TableHeader>
 				<TableRow>
 					<TableHead className="pl-(--card-spacing)">{m.name()}</TableHead>
-					{showOwner && <TableHead>{m.apiTokenOwner()}</TableHead>}
+					{allUsers && <TableHead>{m.apiTokenOwner()}</TableHead>}
 					<TableHead className="w-full">{m.apiTokenScopes()}</TableHead>
 					<TableHead>{m.apiTokenExpires()}</TableHead>
 					<TableHead>{m.apiTokenLastUsed()}</TableHead>
@@ -70,8 +75,8 @@ export function ApiTokensTable({
 					<ApiTokenRow
 						key={token.id}
 						token={token}
-						showOwner={showOwner}
-						onRevoke={() => onRevoke(token)}
+						showOwner={allUsers}
+						onRevoke={() => void handleRevoke(token.id)}
 					/>
 				))}
 			</TableBody>
