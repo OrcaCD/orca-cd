@@ -888,6 +888,8 @@ func TestStreamManager_SendFailureStopsTheStream(t *testing.T) {
 		t.Fatal("a failing connection must stop the stream")
 	}
 	waitForStreamCount(t, m, 0)
+	// The failed StreamEnd is logged after the stream is removed, and other tests replace Log.
+	m.wg.Wait()
 }
 
 func TestHandleServerMessage_RoutesStreamMessages(t *testing.T) {
