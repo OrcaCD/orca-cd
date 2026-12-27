@@ -51,6 +51,14 @@ RUN CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
 
 FROM gcr.io/distroless/base-nossl-debian13:nonroot
 
+LABEL org.opencontainers.image.title="OrcaCD Hub" \
+    org.opencontainers.image.description="GitOps control plane for Docker Compose" \
+    org.opencontainers.image.url="https://orcacd.dev" \
+    org.opencontainers.image.documentation="https://orcacd.dev" \
+    org.opencontainers.image.source="https://github.com/OrcaCD/orca-cd" \
+    org.opencontainers.image.vendor="OrcaCD" \
+    org.opencontainers.image.licenses="MIT"
+
 WORKDIR /app
 
 COPY --from=builder --chown=nonroot:nonroot /bin/hub /app/hub

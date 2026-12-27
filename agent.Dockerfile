@@ -35,6 +35,14 @@ RUN CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
 # Changing to nonroot user would complicate setup for users with minimal security benefits
 FROM gcr.io/distroless/base-nossl-debian13:latest
 
+LABEL org.opencontainers.image.title="OrcaCD Agent" \
+    org.opencontainers.image.description="Docker host deployment agent for OrcaCD" \
+    org.opencontainers.image.url="https://orcacd.dev" \
+    org.opencontainers.image.documentation="https://orcacd.dev" \
+    org.opencontainers.image.source="https://github.com/OrcaCD/orca-cd" \
+    org.opencontainers.image.vendor="OrcaCD" \
+    org.opencontainers.image.licenses="MIT"
+
 WORKDIR /app
 
 COPY --from=builder /bin/agent /app/agent
