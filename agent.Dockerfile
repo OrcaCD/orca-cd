@@ -1,8 +1,5 @@
 FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS builder
 
-ARG VERSION=dev
-ARG COMMIT=none
-ARG BUILD_DATE=unknown
 ARG TARGETARCH
 ARG BUILDARCH
 
@@ -22,7 +19,15 @@ RUN go mod download
 
 COPY backend/ .
 
-RUN CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
+ARG VERSION=dev
+ARG COMMIT=none
+ARG BUILD_DATE=unknown
+
+# Share the Go build cache across targets in the same BuildKit build (such as
+# E2E agent-update's versioned images) without exporting /root/.cache/go-build
+# into the GHA layer cache.
+RUN --mount=type=cache,id=go-build-agent-${TARGETARCH},target=/root/.cache/go-build,sharing=locked \
+    CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH \
     CC=$( [ "$TARGETARCH" = "arm64" ] && echo aarch64-linux-gnu-gcc || echo gcc ) \
     go build \
     -ldflags "-s -w \
