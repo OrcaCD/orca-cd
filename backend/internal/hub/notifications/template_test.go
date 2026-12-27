@@ -185,3 +185,65 @@ func TestPreviewMessageTemplate(t *testing.T) {
 		t.Errorf("error = %v, want an invalid template", err)
 	}
 }
+
+func TestApplyMessageTemplates(t *testing.T) {
+	newNotification := func() *models.Notification {
+		return &models.Notification{
+			ApplicationMessageTemplate: new(crypto.EncryptedString("old {{.Application}}")),
+			AgentMessageTemplate:       new(crypto.EncryptedString("old {{.Agent}}")),
+			RepositoryMessageTemplate:  new(crypto.EncryptedString("old {{.Repository}}")),
+		}
+	}
+
+	notification := newNotification()
+	columns, err := ApplyMessageTemplates(notification, MessageTemplates{Applications: new(" new {{.Application}} "), Agents: new("")})
+	if err != nil {
+		t.Fatalf("ApplyMessageTemplates() error = %v", err)
+	}
+	if want := []any{"application_message_template", "agent_message_template"}; !slices.Equal(columns, want) {
+		t.Errorf("columns = %v, want %v", columns, want)
+	}
+	if got := notification.ApplicationMessageTemplate; got == nil || got.String() != "new {{.Application}}" {
+		t.Errorf("application template = %v, want the trimmed new one", got)
+	}
+	if notification.AgentMessageTemplate != nil {
+		t.Errorf("agent template = %q, want it reset", notification.AgentMessageTemplate.String())
+	}
+	if got := notification.RepositoryMessageTemplate; got == nil || got.String() != "old {{.Repository}}" {
+		t.Errorf("repository template = %v, want it kept", got)
+	}
+
+	notification = newNotification()
+	columns, err = ApplyMessageTemplates(notification, MessageTemplates{Repositories: new("{{.Nope}}")})
+	if !errors.Is(err, ErrInvalidMessageTemplate) || !strings.HasPrefix(err.Error(), "repositories: ") || columns != nil {
+		t.Errorf("ApplyMessageTemplates() = %v, %v, want an error naming the resource", columns, err)
+	}
+	if got := notification.RepositoryMessageTemplate; got == nil || got.String() != "old {{.Repository}}" {
+		t.Errorf("repository template = %v, want it kept after an error", got)
+	}
+}
+
+func TestTestMessage(t *testing.T) {
+	notification := &models.Notification{ApplicationMessageTemplate: new(crypto.EncryptedString("stored {{.Application}}"))}
+	tests := []struct {
+		name     string
+		resource Resource
+		draft    *string
+		want     string
+		wantErr  error
+	}{
+		{"stored template", ResourceApplications, nil, "stored example-app", nil},
+		{"draft replaces the stored template", ResourceApplications, new("draft {{.Application}}"), "draft example-app", nil},
+		{"empty draft means the default text", ResourceApplications, new(""), "", nil},
+		{"no template means the default text", ResourceAgents, nil, "", nil},
+		{"invalid draft", ResourceApplications, new("{{.Nope}}"), "", ErrInvalidMessageTemplate},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := TestMessage(notification, tt.resource, tt.draft)
+			if got != tt.want || !errors.Is(err, tt.wantErr) {
+				t.Errorf("TestMessage() = %q, %v, want %q, %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}

@@ -20,6 +20,7 @@ func TestTargets_ReadableBy(t *testing.T) {
 		{"other application", models.Notification{Applications: []models.Application{{Id: appID}, {Id: otherID}}}, "application: app-2"},
 		{"all applications", models.Notification{AllApplications: true}, "all applications"},
 		{"agent", models.Notification{Agents: []models.Agent{{Id: "agent-1"}}}, "agent: agent-1"},
+		{"repository", models.Notification{Repositories: []models.Repository{{Id: "repo-1"}}}, "repository: repo-1"},
 		{"all repositories", models.Notification{AllRepositories: true}, "all repositorys"},
 	}
 	for _, tt := range tests {
