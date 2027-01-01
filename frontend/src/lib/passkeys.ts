@@ -7,6 +7,7 @@ import {
 	type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import { fetcher } from "./api";
+import { PASSKEY_LOGIN, rememberLogin } from "./login";
 import { m } from "@/lib/paraglide/messages";
 
 export interface Passkey {
@@ -20,14 +21,22 @@ export function passkeysSupported(): boolean {
 	return window.isSecureContext && browserSupportsWebAuthn();
 }
 
+// The user or the browser refused the request
+export function isPasskeyCancelled(error: unknown): boolean {
+	return (
+		error instanceof WebAuthnError &&
+		(error.name === "NotAllowedError" || error.name === "AbortError")
+	);
+}
+
 export function passkeyErrorMessage(error: unknown): string {
 	if (error instanceof WebAuthnError) {
 		if (error.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED") {
 			return m.passkeyAlreadyRegistered();
 		}
-		if (error.name === "NotAllowedError" || error.name === "AbortError") {
-			return m.passkeyCancelled();
-		}
+	}
+	if (isPasskeyCancelled(error)) {
+		return m.passkeyCancelled();
 	}
 	return error instanceof Error ? error.message : m.passkeyFailed();
 }
@@ -46,6 +55,7 @@ export async function loginWithPasskey(): Promise<void> {
 	);
 	const response = await startAuthentication({ optionsJSON });
 	await fetcher("/auth/passkeys/login/finish", "POST", response);
+	rememberLogin(PASSKEY_LOGIN);
 }
 
 export async function registerPasskey(data: {
@@ -62,6 +72,7 @@ export async function registerPasskey(data: {
 	);
 	const response = await startRegistration({ optionsJSON });
 	await fetcher("/auth/passkeys/register/finish", "POST", response);
+	rememberLogin(PASSKEY_LOGIN);
 }
 
 export async function addPasskey(name: string): Promise<void> {

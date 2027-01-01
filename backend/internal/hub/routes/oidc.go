@@ -46,7 +46,8 @@ func OIDCAuthorizeHandler(c *gin.Context) {
 
 	authURL, encryptedState, err := oidc.StartAuth(c.Request.Context(), &provider, OIDCAppURL)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start authentication"})
+		oidcLog.Error().Err(err).Str("providerId", provider.Id).Msg("failed to start an OIDC login")
+		c.Redirect(http.StatusFound, "/login?error=authentication_failed")
 		return
 	}
 

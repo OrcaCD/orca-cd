@@ -2,6 +2,7 @@ import useSWR, { type SWRConfiguration } from "swr";
 import { m } from "@/lib/paraglide/messages";
 
 export const API_BASE = "/api/v1";
+export const PROFILE_URL = `${API_BASE}/auth/profile`;
 
 // Plain text body returned by the hub for blocked requests in demo mode
 const DEMO_BLOCKED_MESSAGE = "This action is not allowed in demo mode.";
@@ -68,9 +69,21 @@ export class ApiError extends Error {
 	}
 }
 
+let unauthorizedHandler: (() => void) | undefined;
+
+// Called when a request is rejected with 401, except for loading the profile,
+// which the handler does itself.
+export function setUnauthorizedHandler(handler: (() => void) | undefined): void {
+	unauthorizedHandler = handler;
+}
+
 async function fetchWrapper<JSON = any>(input: RequestInfo, init?: RequestInit): Promise<JSON> {
 	const res = await fetch(input, { ...init });
 	if (!res.ok) {
+		const loadsProfile = input === PROFILE_URL && (init?.method ?? "GET") === "GET";
+		if (res.status === 401 && !loadsProfile) {
+			unauthorizedHandler?.();
+		}
 		const body = await res
 			.clone()
 			.json()

@@ -26,7 +26,7 @@ var defaultCookieConfig = CookieConfig{
 	Name:     AuthCookieName,
 	Path:     "/",
 	Domain:   "",
-	MaxAge:   int(tokenExpiry / time.Second),
+	MaxAge:   int(authCookieLifetime / time.Second),
 	Secure:   true,
 	HttpOnly: true,
 	SameSite: http.SameSiteStrictMode,

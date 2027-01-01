@@ -1,6 +1,10 @@
 package middleware
 
 import (
+	"cmp"
+	"crypto/hkdf"
+	"crypto/sha512"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -19,6 +23,7 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog/seclogtest"
 	"github.com/OrcaCD/orca-cd/internal/hub/sse"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/rs/zerolog"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -194,6 +199,65 @@ func TestRequireAuth_RejectsOutdatedTokenVersion(t *testing.T) {
 	}
 	if !events.Has(seclog.TokenRejected, "revoked_token") {
 		t.Error("expected a token_rejected security event")
+	}
+}
+
+func TestRequireAuth_TellsExpiredFromRevokedSessions(t *testing.T) {
+	const day = 24 * time.Hour
+	tests := map[string]struct {
+		age          time.Duration
+		tokenVersion int64
+		subject      string
+		issuer       string
+		expired      bool
+	}{
+		"expired":                     {age: day + time.Minute, expired: true},
+		"expired for weeks":           {age: 20 * day, expired: true},
+		"expired longer than cookies": {age: 40 * day},
+		"revoked before it expired":   {age: day + time.Minute, tokenVersion: 1},
+		"user deleted":                {age: day + time.Minute, subject: "deleted"},
+		"expired and another issuer":  {age: day + time.Minute, issuer: "https://evil.example.com"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			setupAuthTest(t, &models.User{Id: "user-123", Name: "admin", Email: "admin@example.com"})
+			key, err := hkdf.Key(sha512.New, []byte("test-secret-that-is-long-enough-32chars"), nil, "JWT_HMAC_KEY", 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			issuedAt := time.Now().Add(-tt.age)
+			token, err := jwt.NewWithClaims(jwt.SigningMethodHS512, jwt.MapClaims{
+				"iss": cmp.Or(tt.issuer, "http://localhost:8080"),
+				"sub": cmp.Or(tt.subject, "user-123"),
+				"aud": []string{"user"},
+				"iat": issuedAt.Unix(),
+				"nbf": issuedAt.Unix(),
+				"exp": issuedAt.Add(day).Unix(),
+				"ver": tt.tokenVersion,
+			}).SignedString(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			router := gin.New()
+			router.GET("/protected", RequireAuth(), func(c *gin.Context) {
+				c.JSON(http.StatusOK, gin.H{})
+			})
+			w := serveWithToken(router, http.MethodGet, "/protected", token)
+
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("expected 401, got %d: %s", w.Code, w.Body.String())
+			}
+			var body struct {
+				Reason string `json:"reason"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if expired := body.Reason == SessionExpiredReason; expired != tt.expired {
+				t.Errorf("expired = %t, want %t: %s", expired, tt.expired, w.Body.String())
+			}
+		})
 	}
 }
 

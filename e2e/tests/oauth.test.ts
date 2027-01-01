@@ -175,4 +175,21 @@ test.describe("OAuth consent page", () => {
 		expect(params.get("state")).toBe(STATE);
 		await exchangeCode(client, params.get("code") ?? "");
 	});
+
+	test("returns to the request when the session ends on the consent page", async ({
+		page,
+		browser,
+	}) => {
+		const user = await createActiveUser(page, browser, { roleIds: [ADMIN_ROLE_ID] });
+		const client = await registerClient();
+
+		await gotoApp(user.page, authorizePath(client));
+		await expect(consentHeading(user.page, client)).toBeVisible();
+		await user.context.clearCookies();
+		await user.page.getByRole("button", { name: "Allow", exact: true }).click();
+
+		await user.page.waitForURL("/login");
+		await user.page.getByRole("button", { name: "Sign in with a passkey" }).click();
+		await expect(consentHeading(user.page, client)).toBeVisible();
+	});
 });

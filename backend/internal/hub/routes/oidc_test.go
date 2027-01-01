@@ -5,9 +5,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/db"
+	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
 	"github.com/OrcaCD/orca-cd/internal/hub/seclog/seclogtest"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 func TestOIDCCallbackHandler_ErrorParam(t *testing.T) {
@@ -101,5 +104,28 @@ func TestOIDCAuthorizeHandler_ProviderNotFound(t *testing.T) {
 
 	if w.Code != http.StatusNotFound {
 		t.Errorf("expected 404, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestOIDCAuthorizeHandler_ProviderUnreachable(t *testing.T) {
+	setupTestDB(t)
+
+	provider := models.OIDCProvider{Name: "Unreachable", IssuerURL: "http://127.0.0.1:1", ClientId: "client", Enabled: true}
+	if err := gorm.G[models.OIDCProvider](db.DB).Create(t.Context(), &provider); err != nil {
+		t.Fatalf("failed to create the provider: %v", err)
+	}
+
+	router := gin.New()
+	router.GET("/api/v1/auth/oidc/:id/authorize", OIDCAuthorizeHandler)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/"+provider.Id+"/authorize", nil)
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusFound {
+		t.Fatalf("expected 302, got %d: %s", w.Code, w.Body.String())
+	}
+	if location := w.Header().Get("Location"); location != "/login?error=authentication_failed" {
+		t.Errorf("unexpected redirect to %q", location)
 	}
 }

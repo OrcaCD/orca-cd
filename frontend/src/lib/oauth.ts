@@ -41,11 +41,7 @@ export function oauthErrorRedirect(error: unknown): string | null {
 	return null;
 }
 
-const LOGIN_REDIRECT_KEY = "orca-login-redirect";
 const OAUTH_AUTHORIZE_PATH = "/oauth/authorize";
-// How long the consent page waits for the user to log in. A login after that
-// goes to the start page, not to a request the user gave up on.
-const LOGIN_REDIRECT_LIFETIME_MS = 10 * 60 * 1000;
 
 // The query of the consent page as the client sent it. The router rewrites the
 // URL when it starts (numbers, quotes and repeated parameters change), so it is
@@ -59,43 +55,8 @@ export function oauthAuthorizeQuery(): string {
 	return initialAuthorizeQuery;
 }
 
-// Remembers the consent page while the user logs in. Session storage outlives
-// the redirects of an OIDC login, but not the tab.
-export function rememberLoginRedirect() {
-	try {
-		sessionStorage.setItem(
-			LOGIN_REDIRECT_KEY,
-			JSON.stringify({ url: `${OAUTH_AUTHORIZE_PATH}?${initialAuthorizeQuery}`, at: Date.now() }),
-		);
-	} catch {
-		// Without storage, the user starts over from the client
-	}
-}
-
-// Returns the page to go back to after logging in, once. Only the consent page
-// is allowed, so the value can't send the user anywhere else.
-export function takeLoginRedirect(): string | null {
-	let stored: unknown;
-	try {
-		const raw = sessionStorage.getItem(LOGIN_REDIRECT_KEY);
-		sessionStorage.removeItem(LOGIN_REDIRECT_KEY);
-		stored = raw ? JSON.parse(raw) : null;
-	} catch {
-		return null;
-	}
-	if (
-		typeof stored === "object" &&
-		stored !== null &&
-		"url" in stored &&
-		"at" in stored &&
-		typeof stored.url === "string" &&
-		typeof stored.at === "number" &&
-		stored.url.startsWith(`${OAUTH_AUTHORIZE_PATH}?`) &&
-		Date.now() - stored.at < LOGIN_REDIRECT_LIFETIME_MS
-	) {
-		return stored.url;
-	}
-	return null;
+export function consentPageUrl(): string {
+	return `${OAUTH_AUTHORIZE_PATH}?${initialAuthorizeQuery}`;
 }
 
 // Parses a URL the hub sent. It accepts some the browser can't parse, such as

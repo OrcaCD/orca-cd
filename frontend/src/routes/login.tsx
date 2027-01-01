@@ -1,17 +1,30 @@
-import { createFileRoute, redirect, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Fingerprint } from "lucide-react";
 import { z } from "zod";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import type { AuthProviderInfo } from "@/lib/oidc";
 import { API_BASE, fetcher } from "@/lib/api";
+import {
+	hasLastLogin,
+	PASSKEY_LOGIN,
+	renewLoginRedirect,
+	setPendingLogin,
+	takeLastLogin,
+	takeLoginRedirect,
+} from "@/lib/login";
 import { getSetupStatus } from "@/lib/setup";
 import { m } from "@/lib/paraglide/messages";
 import { AuthErrorBanner, AuthLayout, authControlClass } from "@/components/auth/auth-layout";
 import { cn } from "@/lib/utils";
-import { loginWithPasskey, passkeyErrorMessage, passkeysSupported } from "@/lib/passkeys";
+import {
+	isPasskeyCancelled,
+	loginWithPasskey,
+	passkeyErrorMessage,
+	passkeysSupported,
+} from "@/lib/passkeys";
 
 const loginSearchSchema = z.object({
 	error: z.string().optional(),
@@ -46,6 +59,10 @@ function getLoginErrorMessage(error?: string): string | null {
 	}
 
 	return getOidcErrorMessages()[error];
+}
+
+function authorizeUrl(provider: AuthProviderInfo): string {
+	return `${API_BASE}/auth/oidc/${provider.id}/authorize`;
 }
 
 export const Route = createFileRoute("/login")({
@@ -101,14 +118,71 @@ function LoginForm({
 	demo: boolean;
 	loginErrorMessage: string | null;
 }) {
-	const navigate = useNavigate();
-	const { refreshAuth } = useAuth();
+	const { auth, refreshAuth, checkSessionExpired } = useAuth();
 	const [isLoading, setIsLoading] = useState(false);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 	const supported = passkeysSupported();
 	const hasProviders = providers.length > 0;
 
-	async function login() {
+	const manualLoginStarted = useRef(false);
+
+	useEffect(() => {
+		// Another tab may have logged in as well
+		if (auth.isAuthenticated) {
+			renewLoginRedirect();
+			// Loading the page drops everything that was cached for the last user
+			window.location.replace(takeLoginRedirect() ?? "/");
+		}
+	}, [auth.isAuthenticated]);
+
+	function rememberProviderLogin(provider: AuthProviderInfo) {
+		renewLoginRedirect();
+		setPendingLogin(provider.id);
+	}
+
+	const loginAutomatically = useEffectEvent(async () => {
+		if (loginErrorMessage || !auth.sessionEnded || !hasLastLogin()) {
+			return;
+		}
+		// The hub is asked again, as another tab may have logged in while this one
+		// waited for the focus
+		if (!(await checkSessionExpired()) || manualLoginStarted.current) {
+			return;
+		}
+		const method = takeLastLogin();
+		if (method === PASSKEY_LOGIN) {
+			if (localAuthEnabled && supported) {
+				await login({ automatic: true });
+			}
+			return;
+		}
+		const provider = providers.find(({ id }) => id === method);
+		if (provider) {
+			rememberProviderLogin(provider);
+			window.location.assign(authorizeUrl(provider));
+		}
+	});
+
+	useEffect(() => {
+		if (loginErrorMessage) {
+			setPendingLogin(null);
+		}
+	}, [loginErrorMessage]);
+
+	useEffect(() => {
+		// Browsers reject passkey requests of a page without focus, and nobody is
+		// there to answer them
+		if (document.hasFocus()) {
+			void loginAutomatically();
+			return;
+		}
+		const onFocus = () => void loginAutomatically();
+		window.addEventListener("focus", onFocus, { once: true });
+		return () => window.removeEventListener("focus", onFocus);
+	}, []);
+
+	async function login({ automatic = false } = {}) {
+		manualLoginStarted.current ||= !automatic;
 		setIsLoading(true);
 		setSubmitError(null);
 		try {
@@ -118,9 +192,11 @@ function LoginForm({
 				await loginWithPasskey();
 			}
 			await refreshAuth();
-			await navigate({ to: "/" });
 		} catch (error) {
-			setSubmitError(passkeyErrorMessage(error));
+			// Some browsers only allow passkey requests after a click
+			if (!automatic || !isPasskeyCancelled(error)) {
+				setSubmitError(passkeyErrorMessage(error));
+			}
 		} finally {
 			setIsLoading(false);
 		}
@@ -142,7 +218,7 @@ function LoginForm({
 					<Button
 						className={cn(authControlClass, "w-full")}
 						disabled={isLoading || (!demo && !supported)}
-						onClick={login}
+						onClick={() => login()}
 					>
 						<Fingerprint data-icon="inline-start" />
 						{isLoading ? m.loggingIn() : demo ? m.exploreDemo() : m.signInWithPasskey()}
@@ -172,7 +248,13 @@ function LoginForm({
 							className={cn(authControlClass, "w-full")}
 							nativeButton={false}
 							render={
-								<a href={`${API_BASE}/auth/oidc/${provider.id}/authorize`}>
+								<a
+									href={authorizeUrl(provider)}
+									onClick={() => {
+										manualLoginStarted.current = true;
+										rememberProviderLogin(provider);
+									}}
+								>
 									{m.continueWith({ providerName: provider.name })}
 								</a>
 							}

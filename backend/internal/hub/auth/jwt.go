@@ -18,15 +18,20 @@ import (
 )
 
 var (
-	jwtKey      []byte
-	issuer      string
-	userParser  *jwt.Parser
-	agentParser *jwt.Parser
+	jwtKey     []byte
+	issuer     string
+	userParser *jwt.Parser
+	// expiredUserParser also accepts tokens that expired while their cookie lives on
+	expiredUserParser *jwt.Parser
+	agentParser       *jwt.Parser
 )
 
 const (
 	tokenExpiry = 24 * time.Hour
-	jwtKeySize  = 64 // HS512 key length in bytes, at least the SHA-512 output size (RFC 7518 section 3.2)
+	// The cookie outlives its token, so the hub can tell an expired session from
+	// a missing or revoked one. An expired token grants nothing.
+	authCookieLifetime = 30 * 24 * time.Hour
+	jwtKeySize         = 64 // HS512 key length in bytes, at least the SHA-512 output size (RFC 7518 section 3.2)
 )
 
 // UserClaims only identify the session. Profile data such as the role is loaded from the
@@ -55,7 +60,7 @@ func initJWT(appSecret, appURL string) error {
 	jwtKey = key
 	issuer = appURL
 
-	userParser = jwt.NewParser(
+	userOptions := []jwt.ParserOption{
 		jwt.WithIssuer(appURL),
 		jwt.WithExpirationRequired(),
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS512.Alg()}),
@@ -63,7 +68,9 @@ func initJWT(appSecret, appURL string) error {
 		jwt.WithNotBeforeRequired(),
 		jwt.WithStrictDecoding(),
 		jwt.WithAudience("user"),
-	)
+	}
+	userParser = jwt.NewParser(userOptions...)
+	expiredUserParser = jwt.NewParser(append(userOptions, jwt.WithLeeway(authCookieLifetime))...)
 
 	agentParser = jwt.NewParser(
 		jwt.WithIssuer(appURL),
@@ -99,7 +106,18 @@ func GenerateUserTokenWithPicture(user *models.User, picture string) (string, er
 }
 
 func ValidateUserToken(tokenString string) (*UserClaims, error) {
-	token, err := userParser.ParseWithClaims(tokenString, &UserClaims{}, func(*jwt.Token) (any, error) {
+	return parseUserToken(userParser, tokenString)
+}
+
+// ParseExpiredUserToken returns the claims of a token that ValidateUserToken
+// rejected with jwt.ErrTokenExpired, if nothing else is wrong with it. The
+// claims only tell whose session expired and must not authenticate anyone.
+func ParseExpiredUserToken(tokenString string) (*UserClaims, error) {
+	return parseUserToken(expiredUserParser, tokenString)
+}
+
+func parseUserToken(parser *jwt.Parser, tokenString string) (*UserClaims, error) {
+	token, err := parser.ParseWithClaims(tokenString, &UserClaims{}, func(*jwt.Token) (any, error) {
 		return jwtKey, nil
 	})
 

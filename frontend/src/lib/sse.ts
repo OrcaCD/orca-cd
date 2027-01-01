@@ -1,7 +1,5 @@
 import { mutate } from "swr";
-import { API_BASE } from "./api";
-
-const PROFILE_URL = `${API_BASE}/auth/profile`;
+import { API_BASE, PROFILE_URL } from "./api";
 
 let es: EventSource | undefined = undefined;
 
