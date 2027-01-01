@@ -21,6 +21,15 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
+var (
+	// mcpReadTools are the tools of the application:read scope.
+	mcpReadTools = []string{
+		"get_application", "get_application_health", "get_container_stats", "list_application_events", "list_applications", "list_containers",
+	}
+	// mcpOtherTools need another scope a client can ask for.
+	mcpOtherTools = []string{"deploy_application", "list_agents", "preview_deploy"}
+)
+
 // The scopes of an API token decide which tools the MCP endpoint offers, even
 // when the user's role allows more.
 func TestMCPEndpoint_ToolsFollowTokenScopes(t *testing.T) {
@@ -54,7 +63,7 @@ func TestMCPEndpoint_ToolsFollowTokenScopes(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
 	}
-	if names, want := mcpToolNames(t, w), []string{"get_application", "list_applications"}; !slices.Equal(names, want) {
+	if names, want := mcpToolNames(t, w), mcpReadTools; !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}
 }

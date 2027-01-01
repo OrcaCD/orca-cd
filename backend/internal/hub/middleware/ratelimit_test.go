@@ -245,3 +245,15 @@ func TestRateLimitPerUser_DoesNotNormalizeIPKeys(t *testing.T) {
 		t.Errorf("repeated first key: expected 429, got %d", code)
 	}
 }
+
+func TestKeyLimiter_LimitsEachKey(t *testing.T) {
+	limiter := NewKeyLimiter(time.Hour, 2)
+	for i, want := range []bool{true, true, false} {
+		if got := limiter.Allow("user-1"); got != want {
+			t.Errorf("call %d: Allow() = %v, want %v", i+1, got, want)
+		}
+	}
+	if !limiter.Allow("user-2") {
+		t.Error("expected another key to have its own limit")
+	}
+}

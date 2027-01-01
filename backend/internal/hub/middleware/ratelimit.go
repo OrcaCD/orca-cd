@@ -93,6 +93,21 @@ func (rl *rateLimiter) cleanupStaleLocked(now time.Time) {
 	rl.lastSweep = now
 }
 
+// KeyLimiter is a token bucket per key, for limits that depend on more than
+// the route, which the middlewares can't see.
+type KeyLimiter struct {
+	rl *rateLimiter
+}
+
+// NewKeyLimiter refills a token per interval, up to burst.
+func NewKeyLimiter(interval time.Duration, burst int) *KeyLimiter {
+	return &KeyLimiter{rl: newRateLimiter(rate.Every(interval), burst)}
+}
+
+func (l *KeyLimiter) Allow(key string) bool {
+	return l.rl.get(key).Allow()
+}
+
 // RateLimit returns a per-IP token-bucket rate limiting middleware.
 // interval is the time between token refills; burst is the maximum burst size.
 func RateLimit(interval time.Duration, burst int) gin.HandlerFunc {
