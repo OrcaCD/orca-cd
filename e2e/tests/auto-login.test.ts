@@ -77,6 +77,7 @@ async function revokeSession(page: Page) {
 	const token = await getSessionToken(page);
 	expect((await api(page, "POST", "/auth/logout-all")).status).toBe(200);
 	await setSessionToken(page, token);
+	return token;
 }
 
 /** An open page notices the end of its session, which would race with the next navigation */
@@ -304,28 +305,26 @@ test.describe("no automatic login", () => {
 		await expectStaysSignedOut(user.page, attempts);
 	});
 
-	test("after the session was revoked", async ({ browser }) => {
-		const user = await createActiveUser(admin, browser);
-		await revokeSession(user.page);
-		await closeApp(user.page);
+	for (const { name, restored } of [
+		{ name: "after the session was revoked", restored: (token: string) => token },
+		{
+			name: "after the session was revoked and expired before the next visit",
+			restored: expired,
+		},
+	]) {
+		test(name, async ({ browser }) => {
+			const user = await createActiveUser(admin, browser);
+			const token = await revokeSession(user.page);
+			// The hub clears the cookie if the open page still sends a request with it
+			await closeApp(user.page);
+			await setSessionToken(user.page, restored(token));
 
-		const attempts = recordLoginAttempts(user.page);
-		await user.page.goto("/applications");
-		await user.page.waitForURL("/login");
-		await expectStaysSignedOut(user.page, attempts);
-	});
-
-	test("after the session was revoked and expired before the next visit", async ({ browser }) => {
-		const user = await createActiveUser(admin, browser);
-		await revokeSession(user.page);
-		await closeApp(user.page);
-		await expireSession(user.page);
-
-		const attempts = recordLoginAttempts(user.page);
-		await user.page.goto("/applications");
-		await user.page.waitForURL("/login");
-		await expectStaysSignedOut(user.page, attempts);
-	});
+			const attempts = recordLoginAttempts(user.page);
+			await user.page.goto("/applications");
+			await user.page.waitForURL("/login");
+			await expectStaysSignedOut(user.page, attempts);
+		});
+	}
 
 	test("after signing out everywhere with an expired session", async ({ browser }) => {
 		const user = await createActiveUser(admin, browser);
