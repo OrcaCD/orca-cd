@@ -17,12 +17,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useFetch } from "@/lib/api";
 import { apiTokenScopeLabel, type ApiTokenScope } from "@/lib/api-tokens";
 import { useAuth } from "@/lib/auth";
+import { rememberLoginRedirect } from "@/lib/login";
 import {
 	answerOAuthAuthorizationRequest,
 	oauthAuthorizeQuery,
+	oauthAuthorizeUrl,
 	oauthErrorRedirect,
 	parseOAuthRedirect,
-	rememberLoginRedirect,
 	type OAuthAuthorizationRequest,
 } from "@/lib/oauth";
 import { m } from "@/lib/paraglide/messages";
@@ -33,7 +34,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/oauth/authorize")({
 	beforeLoad: ({ context }) => {
 		if (!context.auth.isAuthenticated) {
-			rememberLoginRedirect();
+			rememberLoginRedirect(oauthAuthorizeUrl());
 			throw redirect({ to: "/login" });
 		}
 	},

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
-import { API_BASE, fetcher, useFetch } from "./api";
+import { API_BASE, ApiError, fetcher, PROFILE_PATH, setUnauthorizedHandler, useFetch } from "./api";
+import { forgetLogin } from "./login";
 import { connect, disconnect } from "./sse";
 import type { PermissionAction, PermissionResource, UserRole } from "./roles";
 
@@ -7,6 +8,8 @@ const AUTH_BROADCAST_CHANNEL = "orca-auth";
 
 export interface AuthState {
 	isAuthenticated: boolean;
+	// The hub rejected the session, as opposed to the user signing out
+	sessionEnded: boolean;
 	isLoading: boolean;
 	isAdmin: boolean;
 	profile: Profile | null;
@@ -41,9 +44,18 @@ export interface Profile {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-	const { data, isLoading, mutate } = useFetch<Profile>("/auth/profile", {
+	const {
+		data: cachedProfile,
+		error,
+		isLoading,
+		mutate,
+	} = useFetch<Profile>(PROFILE_PATH, {
 		shouldRetryOnError: false,
 	});
+
+	// SWR keeps the last profile when a request fails
+	const sessionEnded = error instanceof ApiError && error.status === 401;
+	const data = sessionEnded ? undefined : cachedProfile;
 
 	const isDemo = data?.demo ?? false;
 
@@ -52,9 +64,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 			isLoading,
 			profile: data || null,
 			isAuthenticated: !!data,
+			sessionEnded,
 			isAdmin: data?.isAdmin ?? false,
 		}),
-		[isLoading, data],
+		[isLoading, data, sessionEnded],
 	);
 
 	const refreshAuth = useCallback(async () => {
@@ -73,6 +86,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		}
 		return disconnect;
 	}, [isLoading, isDemo, auth.isAuthenticated, refreshAuth]);
+
+	useEffect(() => {
+		if (!auth.isAuthenticated) {
+			return;
+		}
+		// The profile tells whether the session ended or only that request was rejected
+		setUnauthorizedHandler(() => void refreshAuth());
+		return () => setUnauthorizedHandler(undefined);
+	}, [auth.isAuthenticated, refreshAuth]);
 
 	const channelRef = useRef<BroadcastChannel | null>(null);
 	const prevAuthRef = useRef<boolean | null>(null);
@@ -107,17 +129,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 		if (prevAuthRef.current !== auth.isAuthenticated) {
 			prevAuthRef.current = auth.isAuthenticated;
-			channelRef.current?.postMessage({ type: auth.isAuthenticated ? "login" : "logout" });
+			// Other tabs notice an ended session on their own
+			if (!auth.sessionEnded) {
+				channelRef.current?.postMessage({ type: auth.isAuthenticated ? "login" : "logout" });
+			}
 		}
-	}, [isLoading, auth.isAuthenticated]);
+	}, [isLoading, auth.isAuthenticated, auth.sessionEnded]);
 
 	const logout = useCallback(async () => {
+		forgetLogin();
 		await fetch(`${API_BASE}/auth/logout`, { method: "POST" });
 		await mutate(undefined, false);
 	}, [mutate]);
 
 	const logoutEverywhere = useCallback(async () => {
 		await fetcher(`/auth/logout-all`, "POST");
+		forgetLogin();
 		await mutate(undefined, false);
 	}, [mutate]);
 

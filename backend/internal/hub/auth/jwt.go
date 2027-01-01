@@ -25,6 +25,7 @@ var (
 )
 
 const (
+	// SESSION_LIFETIME_MS in frontend/src/lib/login.ts has to match
 	tokenExpiry = 24 * time.Hour
 	jwtKeySize  = 64 // HS512 key length in bytes, at least the SHA-512 output size (RFC 7518 section 3.2)
 )

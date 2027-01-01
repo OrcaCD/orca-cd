@@ -3,10 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Fingerprint } from "lucide-react";
 import { z } from "zod";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import type { AuthProviderInfo } from "@/lib/oidc";
 import { API_BASE, fetcher } from "@/lib/api";
+import { expiredLoginMethod, PASSKEY_LOGIN, rememberLogin } from "@/lib/login";
 import { getSetupStatus } from "@/lib/setup";
 import { m } from "@/lib/paraglide/messages";
 import { AuthErrorBanner, AuthLayout, authControlClass } from "@/components/auth/auth-layout";
@@ -46,6 +47,10 @@ function getLoginErrorMessage(error?: string): string | null {
 	}
 
 	return getOidcErrorMessages()[error];
+}
+
+function authorizeUrl(provider: AuthProviderInfo): string {
+	return `${API_BASE}/auth/oidc/${provider.id}/authorize`;
 }
 
 export const Route = createFileRoute("/login")({
@@ -102,13 +107,50 @@ function LoginForm({
 	loginErrorMessage: string | null;
 }) {
 	const navigate = useNavigate();
-	const { refreshAuth } = useAuth();
+	const { auth, refreshAuth } = useAuth();
 	const [isLoading, setIsLoading] = useState(false);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 	const supported = passkeysSupported();
 	const hasProviders = providers.length > 0;
 
-	async function login() {
+	useEffect(() => {
+		// Another tab may have logged in as well
+		if (auth.isAuthenticated) {
+			void navigate({ to: "/" });
+		}
+	}, [auth.isAuthenticated, navigate]);
+
+	const loginAutomatically = useEffectEvent(() => {
+		if (loginErrorMessage) {
+			return;
+		}
+		const method = expiredLoginMethod();
+		if (method === PASSKEY_LOGIN) {
+			if (localAuthEnabled && supported) {
+				void login({ automatic: true });
+			}
+			return;
+		}
+		const provider = providers.find(({ id }) => id === method);
+		if (provider) {
+			rememberLogin(provider.id);
+			window.location.assign(authorizeUrl(provider));
+		}
+	});
+
+	useEffect(() => {
+		// Browsers reject passkey requests of a page without focus, and nobody is
+		// there to answer them
+		if (document.hasFocus()) {
+			loginAutomatically();
+			return;
+		}
+		const onFocus = () => loginAutomatically();
+		window.addEventListener("focus", onFocus, { once: true });
+		return () => window.removeEventListener("focus", onFocus);
+	}, []);
+
+	async function login({ automatic = false } = {}) {
 		setIsLoading(true);
 		setSubmitError(null);
 		try {
@@ -118,9 +160,11 @@ function LoginForm({
 				await loginWithPasskey();
 			}
 			await refreshAuth();
-			await navigate({ to: "/" });
 		} catch (error) {
-			setSubmitError(passkeyErrorMessage(error));
+			// Some browsers only allow passkey requests after a click
+			if (!automatic) {
+				setSubmitError(passkeyErrorMessage(error));
+			}
 		} finally {
 			setIsLoading(false);
 		}
@@ -142,7 +186,7 @@ function LoginForm({
 					<Button
 						className={cn(authControlClass, "w-full")}
 						disabled={isLoading || (!demo && !supported)}
-						onClick={login}
+						onClick={() => login()}
 					>
 						<Fingerprint data-icon="inline-start" />
 						{isLoading ? m.loggingIn() : demo ? m.exploreDemo() : m.signInWithPasskey()}
@@ -172,7 +216,7 @@ function LoginForm({
 							className={cn(authControlClass, "w-full")}
 							nativeButton={false}
 							render={
-								<a href={`${API_BASE}/auth/oidc/${provider.id}/authorize`}>
+								<a href={authorizeUrl(provider)} onClick={() => rememberLogin(provider.id)}>
 									{m.continueWith({ providerName: provider.name })}
 								</a>
 							}

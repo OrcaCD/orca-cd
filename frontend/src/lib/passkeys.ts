@@ -7,6 +7,7 @@ import {
 	type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import { fetcher } from "./api";
+import { PASSKEY_LOGIN, rememberLogin } from "./login";
 import { m } from "@/lib/paraglide/messages";
 
 export interface Passkey {
@@ -40,6 +41,7 @@ function requireSupport() {
 
 export async function loginWithPasskey(): Promise<void> {
 	requireSupport();
+	rememberLogin(PASSKEY_LOGIN);
 	const optionsJSON = await fetcher<PublicKeyCredentialRequestOptionsJSON>(
 		"/auth/passkeys/login/begin",
 		"POST",
@@ -62,6 +64,7 @@ export async function registerPasskey(data: {
 	);
 	const response = await startRegistration({ optionsJSON });
 	await fetcher("/auth/passkeys/register/finish", "POST", response);
+	rememberLogin(PASSKEY_LOGIN);
 }
 
 export async function addPasskey(name: string): Promise<void> {
