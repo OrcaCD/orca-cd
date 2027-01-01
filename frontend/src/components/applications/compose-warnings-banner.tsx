@@ -1,4 +1,4 @@
-import WarningAlert from "@/components/alerts/warning-alert";
+import { StatusAlert } from "@/components/alerts/status-alert";
 import type { ApplicationWarning } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 
@@ -49,12 +49,12 @@ export function ComposeWarningsBanner({ warnings }: { warnings?: ApplicationWarn
 	}
 
 	return (
-		<WarningAlert title={m.applicationWarningsTitle()}>
+		<StatusAlert tone="warning" title={m.applicationWarningsTitle()}>
 			<ul className="list-disc space-y-1 pl-4">
 				{items.map((item) => (
 					<li key={item.key}>{item.message}</li>
 				))}
 			</ul>
-		</WarningAlert>
+		</StatusAlert>
 	);
 }

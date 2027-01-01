@@ -3,6 +3,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { updateServiceAutoUpdate, type Application } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
+import { toastError } from "@/components/toast-error";
 
 export function ServiceAutoUpdateSwitch({
 	applicationId,
@@ -33,10 +34,7 @@ export function ServiceAutoUpdateSwitch({
 						},
 			);
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedSaveApplication(),
-			});
+			toastError(err, m.failedSaveApplication());
 		} finally {
 			setSaving(false);
 		}

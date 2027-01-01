@@ -4,19 +4,13 @@ import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/component
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Input } from "@/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { updateServiceReleaseAge, type Application } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import {
+	amountIn,
 	formatReleaseAge,
 	maxReleaseAgeSeconds,
 	unitFor,
@@ -24,10 +18,8 @@ import {
 	type ReleaseAgeUnit,
 } from "@/lib/release-age";
 import { cn } from "@/lib/utils";
-
-function amountIn(seconds: number, unit: ReleaseAgeUnit): string {
-	return String(Number((seconds / unitSeconds[unit]).toFixed(4)));
-}
+import { toastError } from "@/components/toast-error";
+import { ReleaseAgeUnitSelect } from "@/components/release-age/release-age-unit-select";
 
 function useSaveServiceReleaseAge(
 	applicationId: string,
@@ -47,10 +39,7 @@ function useSaveServiceReleaseAge(
 			});
 			return true;
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedSaveApplication(),
-			});
+			toastError(err, m.failedSaveApplication());
 			return false;
 		} finally {
 			setSaving(false);
@@ -60,9 +49,7 @@ function useSaveServiceReleaseAge(
 	return { saving, save };
 }
 
-// ServiceReleaseAgeSwitch turns waiting for the minimum release age of a
-// service off, which only admins can. It is meant for images the users build
-// themselves, which the hub can't tell apart from others.
+// Meant for images the users build themselves, which the hub can't tell apart from others.
 export function ServiceReleaseAgeSwitch({
 	applicationId,
 	service,
@@ -93,9 +80,6 @@ export function ServiceReleaseAgeSwitch({
 	);
 }
 
-// ServiceReleaseAge edits the minimum release age of a service in place.
-// An empty age uses the default of the application. Only admins can set it
-// below the global minimum.
 export function ServiceReleaseAge({
 	applicationId,
 	service,
@@ -122,7 +106,7 @@ export function ServiceReleaseAge({
 	const { saving, save: saveSeconds } = useSaveServiceReleaseAge(applicationId, service, onUpdated);
 
 	const off = override === 0;
-	const text = draft ?? (override === undefined || off ? "" : amountIn(override, unit));
+	const text = draft ?? (override === undefined || off ? "" : String(amountIn(override, unit)));
 	const error = draft === null ? undefined : validate(draft, unit);
 
 	function validate(value: string, valueUnit: ReleaseAgeUnit): string | undefined {
@@ -182,7 +166,7 @@ export function ServiceReleaseAge({
 							min={0}
 							step="any"
 							className="w-16 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-							placeholder={off ? "" : amountIn(appAge, unit)}
+							placeholder={off ? "" : String(amountIn(appAge, unit))}
 							value={text}
 							disabled={saving || disabled || off}
 							aria-invalid={error !== undefined}
@@ -198,32 +182,19 @@ export function ServiceReleaseAge({
 								}
 							}}
 						/>
-						<Select
-							items={[
-								{ value: "hours", label: m.releaseAgeUnitHours() },
-								{ value: "days", label: m.releaseAgeUnitDays() },
-							]}
+						<ReleaseAgeUnitSelect
 							value={unit}
 							disabled={saving || disabled || off}
-							onValueChange={(value: ReleaseAgeUnit | null) => {
-								if (!value) {
-									return;
-								}
-								setUnit(value);
+							className="w-24"
+							menuRef={unitMenuRef}
+							onChange={(newUnit) => {
+								setUnit(newUnit);
 								// Without a draft the saved age is only shown in the other unit.
 								if (draft !== null) {
-									void save(draft, value);
+									void save(draft, newUnit);
 								}
 							}}
-						>
-							<SelectTrigger className="w-24" aria-label={m.releaseAgeUnit()}>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent ref={unitMenuRef}>
-								<SelectItem value="hours">{m.releaseAgeUnitHours()}</SelectItem>
-								<SelectItem value="days">{m.releaseAgeUnitDays()}</SelectItem>
-							</SelectContent>
-						</Select>
+						/>
 					</ButtonGroup>
 				</TooltipTrigger>
 				<TooltipContent>{error}</TooltipContent>

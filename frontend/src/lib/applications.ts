@@ -43,15 +43,15 @@ export interface Application {
 	warnings: ApplicationWarning[];
 	releaseAge: ReleaseAgeSettings;
 	autoUpdate: AutoUpdateSettings;
-	// managedSettings come from x-orcacd in the compose file and can only be changed there.
+	// Set by x-orcacd in the compose file, so they can only be changed there.
 	managedSettings: ManagedSetting[];
-	// composeSettingsEnabled applies x-orcacd of the compose file to the application.
+	// Whether x-orcacd of the compose file is applied.
 	composeSettingsEnabled: boolean;
-	// composeSettingsDisabledByHub means DISABLE_COMPOSE_SETTINGS turned x-orcacd off for all applications.
+	// DISABLE_COMPOSE_SETTINGS turned x-orcacd off for all applications.
 	composeSettingsDisabledByHub: boolean;
 }
 
-// ManagedSetting is the path of a setting in the application, like "rollback.enabled".
+// The path of the setting in the application.
 export type ManagedSetting =
 	| "icon"
 	| "imagePollEnabled"
@@ -67,8 +67,8 @@ export type ManagedSetting =
 	| `releaseAge.serviceOverrides.${string}`
 	| `autoUpdate.services.${string}`;
 
-export function isManaged(application: Application | undefined, setting: ManagedSetting): boolean {
-	return application?.managedSettings.includes(setting) ?? false;
+export function isManaged(application: Application, setting: ManagedSetting): boolean {
+	return application.managedSettings.includes(setting);
 }
 
 interface ReleaseAgeSettings {
@@ -184,81 +184,74 @@ export enum HealthStatus {
 	Unknown = "unknown",
 }
 
-interface CreateApplicationRequest {
-	name: string;
-	icon: string;
-	repositoryId: string;
-	agentId: string;
-	branch: string;
-	path: string;
-	additionalFilePaths?: string[];
-	imagePollEnabled: boolean;
-	imagePollIntervalSeconds: number;
-	deleteOldImages: boolean;
-	composeSettingsEnabled?: boolean;
-}
+type ApplicationRequest = Pick<
+	Application,
+	| "name"
+	| "icon"
+	| "repositoryId"
+	| "agentId"
+	| "branch"
+	| "path"
+	| "additionalFilePaths"
+	| "imagePollEnabled"
+	| "imagePollIntervalSeconds"
+	| "deleteOldImages"
+	| "composeSettingsEnabled"
+>;
 
-interface UpdateApplicationRequest {
-	name: string;
-	icon: string;
-	repositoryId: string;
-	agentId: string;
-	branch: string;
-	path: string;
-	additionalFilePaths?: string[];
-	imagePollEnabled: boolean;
-	imagePollIntervalSeconds: number;
-	deleteOldImages: boolean;
-	composeSettingsEnabled?: boolean;
-}
-
-interface DeployApplicationResponse {
-	message: string;
-}
-
-export function createApplication(data: CreateApplicationRequest): Promise<Application> {
+export function createApplication(data: ApplicationRequest): Promise<Application> {
 	return fetcher<Application>("/applications", "POST", data);
 }
 
-export function updateApplication(
-	id: string,
-	data: UpdateApplicationRequest,
-): Promise<Application> {
-	return fetcher<Application>(`/applications/${id}`, "PUT", data);
+// Settings that x-orcacd manages keep their current value, which a sync may have changed after
+// the form was opened. The hub rejects requests that change them.
+function applyUnmanaged<T extends object>(
+	application: Application,
+	current: T,
+	changes: Partial<T>,
+	prefix: "" | "rollback." = "",
+): T {
+	const unmanaged = Object.entries(changes).filter(
+		([key]) => !isManaged(application, `${prefix}${key}` as ManagedSetting),
+	);
+	return { ...current, ...Object.fromEntries(unmanaged) };
 }
 
-const updateRequestSettings = [
-	"icon",
-	"imagePollEnabled",
-	"imagePollIntervalSeconds",
-	"deleteOldImages",
-] as const;
-
-// withManagedValues sends the current values of the settings that x-orcacd
-// manages, which a sync may have changed after the form was opened.
-export function withManagedValues(
+/** Changes only the given values. The hub replaces all of them, so the others are sent as they are. */
+export function updateApplication(
 	application: Application,
-	data: UpdateApplicationRequest,
-): UpdateApplicationRequest {
-	const result = { ...data };
-	for (const setting of updateRequestSettings) {
-		if (isManaged(application, setting)) {
-			Object.assign(result, { [setting]: application[setting] });
-		}
-	}
-	return result;
+	changes: Partial<ApplicationRequest>,
+): Promise<Application> {
+	const current: ApplicationRequest = {
+		name: application.name,
+		icon: application.icon,
+		repositoryId: application.repositoryId,
+		agentId: application.agentId,
+		branch: application.branch,
+		path: application.path,
+		additionalFilePaths: application.additionalFilePaths,
+		imagePollEnabled: application.imagePollEnabled,
+		imagePollIntervalSeconds: application.imagePollIntervalSeconds,
+		deleteOldImages: application.deleteOldImages,
+		composeSettingsEnabled: application.composeSettingsEnabled,
+	};
+	return fetcher<Application>(
+		`/applications/${application.id}`,
+		"PUT",
+		applyUnmanaged(application, current, changes),
+	);
 }
 
 export function deleteApplication(id: string): Promise<void> {
 	return fetcher(`/applications/${id}`, "DELETE");
 }
 
-export function deployApplication(id: string): Promise<DeployApplicationResponse> {
-	return fetcher<DeployApplicationResponse>(`/applications/${id}/deploy`, "POST");
+export function deployApplication(id: string): Promise<void> {
+	return fetcher(`/applications/${id}/deploy`, "POST");
 }
 
-export function pullApplicationImages(id: string): Promise<DeployApplicationResponse> {
-	return fetcher<DeployApplicationResponse>(`/applications/${id}/pull-images`, "POST");
+export function pullApplicationImages(id: string): Promise<void> {
+	return fetcher(`/applications/${id}/pull-images`, "POST");
 }
 
 export type ServiceAction = "start" | "restart" | "stop";
@@ -267,8 +260,8 @@ export function runServiceAction(
 	id: string,
 	action: ServiceAction,
 	services: string[],
-): Promise<{ message: string }> {
-	return fetcher<{ message: string }>(`/applications/${id}/services/${action}`, "POST", {
+): Promise<void> {
+	return fetcher(`/applications/${id}/services/${action}`, "POST", {
 		services,
 	});
 }
@@ -286,25 +279,26 @@ export function revokeImageWebhook(id: string): Promise<void> {
 	return fetcher(`/applications/${id}/image-webhook`, "DELETE");
 }
 
-export function rollbackApplication(
-	id: string,
-	deploymentId: string,
-): Promise<DeployApplicationResponse> {
-	return fetcher<DeployApplicationResponse>(
-		`/applications/${id}/deployments/${deploymentId}/rollback`,
-		"POST",
+export function rollbackApplication(id: string, deploymentId: string): Promise<void> {
+	return fetcher(`/applications/${id}/deployments/${deploymentId}/rollback`, "POST");
+}
+
+export function resumeApplicationAutoSync(id: string): Promise<void> {
+	return fetcher(`/applications/${id}/resume-auto-sync`, "POST");
+}
+
+export function updateRollbackSettings(
+	application: Application,
+	settings: RollbackSettings,
+): Promise<Application> {
+	return fetcher<Application>(
+		`/applications/${application.id}/rollback/settings`,
+		"PUT",
+		applyUnmanaged(application, application.rollback, settings, "rollback."),
 	);
 }
 
-export function resumeApplicationAutoSync(id: string): Promise<DeployApplicationResponse> {
-	return fetcher<DeployApplicationResponse>(`/applications/${id}/resume-auto-sync`, "POST");
-}
-
-export function updateRollbackSettings(id: string, data: RollbackSettings): Promise<Application> {
-	return fetcher<Application>(`/applications/${id}/rollback/settings`, "PUT", data);
-}
-
-// updateServiceReleaseAge overrides the minimum release age of one compose service, null removes the override.
+/** `null` removes the override. */
 export function updateServiceReleaseAge(
 	id: string,
 	service: string,
@@ -331,4 +325,8 @@ export function updateServiceAutoUpdate(
 
 export function useApplications() {
 	return useFetch<ApplicationListItem[]>("/applications");
+}
+
+export function useApplication(id: string) {
+	return useFetch<Application>(`/applications/${id}`);
 }

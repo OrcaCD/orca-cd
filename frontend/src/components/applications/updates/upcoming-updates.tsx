@@ -32,9 +32,9 @@ import {
 	ImageUpdateStatus,
 	imageVersionLabel,
 	usesGlobalMinimum,
-	type GlobalReleaseAgeSettings,
 	type ImageUpdate,
 	type ImageUpdates,
+	useGlobalReleaseAge,
 } from "@/lib/release-age";
 import { cn } from "@/lib/utils";
 
@@ -42,27 +42,24 @@ export function UpcomingUpdates({
 	application,
 	onUpdated,
 }: {
-	application: Application | undefined;
+	application: Application;
 	onUpdated: (application: Application) => Promise<unknown>;
 }) {
-	const { data: global, error: globalError } =
-		useFetch<GlobalReleaseAgeSettings>("/settings/release-age");
+	const { data: global, error: globalError } = useGlobalReleaseAge();
 	const { data: updates, error: updatesError } = useFetch<ImageUpdates>(
-		application ? `/applications/${application.id}/image-updates` : null,
+		`/applications/${application.id}/image-updates`,
 	);
 	const { can } = usePermissions();
 	const { auth } = useAuth();
-	const canOverride =
-		application !== undefined && can("application", "pull_images", application.id);
+	const canOverride = can("application", "pull_images", application.id);
 
 	const loadError = updatesError ?? globalError;
-	const policy =
-		application && global
-			? {
-					age: effectiveMinimumSeconds(application, global),
-					inherited: usesGlobalMinimum(application, global),
-				}
-			: undefined;
+	const policy = global
+		? {
+				age: effectiveMinimumSeconds(application, global),
+				inherited: usesGlobalMinimum(application, global),
+			}
+		: undefined;
 
 	return (
 		<Card>
@@ -90,13 +87,12 @@ export function UpcomingUpdates({
 				{updates?.checkError && (
 					<ErrorAlert title={m.upcomingUpdatesCheckFailed()} error={updates.checkError} />
 				)}
-				{loadError ? (
-					<ErrorAlert
-						title={m.upcomingUpdatesLoadFailed()}
-						error={loadError instanceof Error ? loadError.message : undefined}
-					/>
-				) : !application || !updates || !policy || !global ? (
-					<Skeleton className="h-32 w-full" />
+				{!updates || !policy || !global ? (
+					loadError ? (
+						<ErrorAlert title={m.upcomingUpdatesLoadFailed()} error={loadError} />
+					) : (
+						<Skeleton className="h-32 w-full" />
+					)
 				) : updates.images.length === 0 ? (
 					<EmptyUpdates
 						checked={updates.checkedAt !== null}
@@ -129,6 +125,14 @@ export function UpcomingUpdates({
 									const autoUpdateOff = application.autoUpdate.disabledServices.includes(
 										image.service,
 									);
+									const releaseAge = {
+										applicationId: application.id,
+										service: image.service,
+										override: application.releaseAge.serviceOverrides[image.service],
+										isAdmin: auth.isAdmin,
+										disabled: !canOverride || managed,
+										onUpdated,
+									};
 									return (
 										<TableRow key={image.service}>
 											<TableCell className={cn(autoUpdateOff && "opacity-60")}>
@@ -162,26 +166,14 @@ export function UpcomingUpdates({
 											</TableCell>
 											<TableCell className="whitespace-normal">
 												<ServiceReleaseAge
-													applicationId={application.id}
-													service={image.service}
-													override={application.releaseAge.serviceOverrides[image.service]}
+													{...releaseAge}
 													appAge={policy.age}
 													globalAge={global.minimumSeconds}
-													isAdmin={auth.profile?.isAdmin ?? false}
-													disabled={!canOverride || managed}
-													onUpdated={onUpdated}
 												/>
 												{managed && <ManagedSettingHint />}
 											</TableCell>
 											<TableCell>
-												<ServiceReleaseAgeSwitch
-													applicationId={application.id}
-													service={image.service}
-													override={application.releaseAge.serviceOverrides[image.service]}
-													isAdmin={auth.profile?.isAdmin ?? false}
-													disabled={!canOverride || managed}
-													onUpdated={onUpdated}
-												/>
+												<ServiceReleaseAgeSwitch {...releaseAge} />
 											</TableCell>
 										</TableRow>
 									);

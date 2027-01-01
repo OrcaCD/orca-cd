@@ -1,4 +1,4 @@
-import { fetcher } from "@/lib/api";
+import { fetcher, useFetch } from "@/lib/api";
 import type { Application } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
@@ -17,6 +17,11 @@ export const unitSeconds: Record<ReleaseAgeUnit, number> = {
 // Whole days are shown as days, anything else as hours.
 export function unitFor(seconds: number): ReleaseAgeUnit {
 	return seconds % dayInSeconds === 0 ? "days" : "hours";
+}
+
+/** Rounded only to hide floating point noise, so it still shows the age that is saved. */
+export function amountIn(seconds: number, unit: ReleaseAgeUnit): number {
+	return Number((seconds / unitSeconds[unit]).toFixed(4));
 }
 
 export interface GlobalReleaseAgeSettings {
@@ -73,8 +78,7 @@ export function updateGlobalReleaseAgeSettings(
 	return fetcher<GlobalReleaseAgeSettings>("/admin/settings/release-age", "PUT", data);
 }
 
-// effectiveMinimumSeconds is the minimum release age of the application without service
-// overrides. The global minimum is also the least one.
+// Without service overrides.
 export function effectiveMinimumSeconds(
 	application: Application,
 	global: GlobalReleaseAgeSettings,
@@ -82,8 +86,6 @@ export function effectiveMinimumSeconds(
 	return Math.max(application.releaseAge.minimumSeconds ?? 0, global.minimumSeconds);
 }
 
-// usesGlobalMinimum reports whether the application uses the global minimum release age,
-// because it sets none or a lower one.
 export function usesGlobalMinimum(
 	application: Application,
 	global: GlobalReleaseAgeSettings,
@@ -92,7 +94,7 @@ export function usesGlobalMinimum(
 	return own === null || own < global.minimumSeconds;
 }
 
-// formatReleaseAge formats an age like "3 days" or "12 hours", 0 is "Off".
+/** Like "3 days" or "12 hours". */
 export function formatReleaseAge(seconds: number): string {
 	if (seconds <= 0) {
 		return m.releaseAgeOff();
@@ -140,4 +142,8 @@ export function imageVersionLabel(image: string, version: string, digest: string
 		return tag || "–";
 	}
 	return tag ? `${tag} (${short})` : short;
+}
+
+export function useGlobalReleaseAge() {
+	return useFetch<GlobalReleaseAgeSettings>("/settings/release-age");
 }

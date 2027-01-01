@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Container, CircleArrowUp, Unplug } from "lucide-react";
 import { z } from "zod";
 import ErrorAlert from "@/components/alerts/error-alert";
-import { ApplicationStatusBadge } from "@/components/applications/application-status-badge";
+import { HealthStatusBadge } from "@/components/applications/application-status-badge";
 import { ContainerDetails } from "@/components/applications/monitoring/container-details";
 import { ContainerPanel } from "@/components/applications/monitoring/container-panel";
 import { ContainerStatCards } from "@/components/applications/monitoring/container-stat-cards";
@@ -48,7 +48,7 @@ function ApplicationMonitoringPage() {
 					{selected ? (
 						<>
 							<ContainerStatePill container={selected} />
-							<ApplicationStatusBadge type="health" status={selected.health} />
+							<HealthStatusBadge status={selected.health} />
 							{selected.oomKilled ? (
 								<Badge variant="destructive">{m.monitoringOomKilled()}</Badge>
 							) : null}

@@ -15,17 +15,14 @@ const registrySchema = z
 	.toLowerCase()
 	.regex(/^[a-z0-9.-]+(:\d+)?$/, m.validationRegistryHost());
 
-// RegistryListInput edits a list of registry hosts like registry.example.com:5000.
 export function RegistryListInput({
 	id,
 	value,
 	onChange,
-	disabled,
 }: {
 	id: string;
 	value: string[];
 	onChange: (registries: string[]) => void;
-	disabled?: boolean;
 }) {
 	const [newRegistry, setNewRegistry] = useState("");
 	const [error, setError] = useState<string | null>(null);
@@ -50,18 +47,16 @@ export function RegistryListInput({
 					{value.map((registry) => (
 						<Badge key={registry} variant="secondary" className="gap-1 pr-0.5 font-mono">
 							{registry}
-							{!disabled && (
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon-xs"
-									className="size-4 rounded-sm"
-									aria-label={m.releaseAgeRemoveRegistry({ registry })}
-									onClick={() => onChange(value.filter((r) => r !== registry))}
-								>
-									<X />
-								</Button>
-							)}
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								className="size-4 rounded-sm"
+								aria-label={m.releaseAgeRemoveRegistry({ registry })}
+								onClick={() => onChange(value.filter((r) => r !== registry))}
+							>
+								<X />
+							</Button>
 						</Badge>
 					))}
 				</div>
@@ -71,7 +66,6 @@ export function RegistryListInput({
 					id={id}
 					placeholder="registry.example.com:5000"
 					value={newRegistry}
-					disabled={disabled}
 					aria-invalid={error !== null}
 					onChange={(e) => {
 						setNewRegistry(e.target.value);
@@ -84,7 +78,7 @@ export function RegistryListInput({
 						}
 					}}
 				/>
-				<Button type="button" variant="outline" onClick={addRegistry} disabled={disabled}>
+				<Button type="button" variant="outline" onClick={addRegistry}>
 					{m.releaseAgeAddRegistry()}
 				</Button>
 			</ButtonGroup>

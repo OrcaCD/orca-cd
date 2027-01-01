@@ -46,7 +46,7 @@ type SidebarPage = {
 	icon: LucideIcon;
 };
 
-export function isActivePath(pathname: string, path: string) {
+function isActivePath(pathname: string, path: string) {
 	return pathname === path || pathname.startsWith(`${path}/`);
 }
 
@@ -204,26 +204,6 @@ export function ResourceDetailLayout({
 	);
 }
 
-type ResourcePage = SidebarPage & {
-	to: Extract<keyof FileRoutesByTo, `/${string}/$id/${string}`>;
-};
-
-export type ResourceGroup = {
-	title: () => string;
-	children: ResourcePage[];
-};
-
-/** For the detail pages that do not use `ResourceDetailLayout` yet. */
-export function ResourceSidebar({ groups, id }: { groups: ResourceGroup[]; id: string }) {
-	return groups.map((group) => (
-		<PageGroup
-			key={group.title()}
-			title={group.title()}
-			pages={group.children.map((page) => ({ ...page, path: page.to.replace("$id", id) }))}
-		/>
-	));
-}
-
 interface SidebarLayoutProps {
 	sidebar: ReactNode;
 	breadcrumb: ReactNode;
@@ -231,7 +211,7 @@ interface SidebarLayoutProps {
 }
 
 /** The sidebar is fixed below the sticky app header, whose height is provided by AppHeader. */
-export function SidebarLayout({ sidebar, breadcrumb, children }: SidebarLayoutProps) {
+function SidebarLayout({ sidebar, breadcrumb, children }: SidebarLayoutProps) {
 	return (
 		<SidebarProvider className="min-h-[calc(100svh-var(--app-header-height))]">
 			<Sidebar collapsible="icon" className="border-r md:top-(--app-header-height) md:h-auto">
