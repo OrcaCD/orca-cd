@@ -21,14 +21,22 @@ export function passkeysSupported(): boolean {
 	return window.isSecureContext && browserSupportsWebAuthn();
 }
 
+// The user or the browser refused the request
+export function isPasskeyCancelled(error: unknown): boolean {
+	return (
+		error instanceof WebAuthnError &&
+		(error.name === "NotAllowedError" || error.name === "AbortError")
+	);
+}
+
 export function passkeyErrorMessage(error: unknown): string {
 	if (error instanceof WebAuthnError) {
 		if (error.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED") {
 			return m.passkeyAlreadyRegistered();
 		}
-		if (error.name === "NotAllowedError" || error.name === "AbortError") {
-			return m.passkeyCancelled();
-		}
+	}
+	if (isPasskeyCancelled(error)) {
+		return m.passkeyCancelled();
 	}
 	return error instanceof Error ? error.message : m.passkeyFailed();
 }
@@ -41,13 +49,13 @@ function requireSupport() {
 
 export async function loginWithPasskey(): Promise<void> {
 	requireSupport();
-	rememberLogin(PASSKEY_LOGIN);
 	const optionsJSON = await fetcher<PublicKeyCredentialRequestOptionsJSON>(
 		"/auth/passkeys/login/begin",
 		"POST",
 	);
 	const response = await startAuthentication({ optionsJSON });
 	await fetcher("/auth/passkeys/login/finish", "POST", response);
+	rememberLogin(PASSKEY_LOGIN);
 }
 
 export async function registerPasskey(data: {

@@ -7,12 +7,17 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import type { AuthProviderInfo } from "@/lib/oidc";
 import { API_BASE, fetcher } from "@/lib/api";
-import { expiredLoginMethod, PASSKEY_LOGIN, rememberLogin } from "@/lib/login";
+import { expiredLoginMethod, forgetLogin, PASSKEY_LOGIN, rememberLogin } from "@/lib/login";
 import { getSetupStatus } from "@/lib/setup";
 import { m } from "@/lib/paraglide/messages";
 import { AuthErrorBanner, AuthLayout, authControlClass } from "@/components/auth/auth-layout";
 import { cn } from "@/lib/utils";
-import { loginWithPasskey, passkeyErrorMessage, passkeysSupported } from "@/lib/passkeys";
+import {
+	isPasskeyCancelled,
+	loginWithPasskey,
+	passkeyErrorMessage,
+	passkeysSupported,
+} from "@/lib/passkeys";
 
 const loginSearchSchema = z.object({
 	error: z.string().optional(),
@@ -125,6 +130,11 @@ function LoginForm({
 			return;
 		}
 		const method = expiredLoginMethod();
+		if (!method) {
+			return;
+		}
+		// Only tried once, a successful login is remembered again
+		forgetLogin();
 		if (method === PASSKEY_LOGIN) {
 			if (localAuthEnabled && supported) {
 				void login({ automatic: true });
@@ -162,7 +172,7 @@ function LoginForm({
 			await refreshAuth();
 		} catch (error) {
 			// Some browsers only allow passkey requests after a click
-			if (!automatic) {
+			if (!automatic || !isPasskeyCancelled(error)) {
 				setSubmitError(passkeyErrorMessage(error));
 			}
 		} finally {

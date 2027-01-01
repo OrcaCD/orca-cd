@@ -1,6 +1,5 @@
-import { useEffect } from "react";
-import { createFileRoute, Outlet, redirect, useRouter } from "@tanstack/react-router";
-import { useAuth } from "@/lib/auth";
+import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { useLeaveOnSessionEnd } from "@/lib/auth";
 import { rememberLoginRedirect, takeLoginRedirect } from "@/lib/login";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -24,15 +23,6 @@ export const Route = createFileRoute("/_authenticated")({
 });
 
 function AuthenticatedLayout() {
-	const { auth } = useAuth();
-	const router = useRouter();
-
-	useEffect(() => {
-		if (auth.sessionEnded) {
-			// Runs beforeLoad again, which goes to the login page
-			void router.invalidate();
-		}
-	}, [auth.sessionEnded, router]);
-
+	useLeaveOnSessionEnd();
 	return <Outlet />;
 }

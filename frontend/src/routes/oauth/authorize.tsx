@@ -16,12 +16,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFetch } from "@/lib/api";
 import { apiTokenScopeLabel, type ApiTokenScope } from "@/lib/api-tokens";
-import { useAuth } from "@/lib/auth";
+import { useAuth, useLeaveOnSessionEnd } from "@/lib/auth";
 import { rememberLoginRedirect } from "@/lib/login";
 import {
 	answerOAuthAuthorizationRequest,
 	oauthAuthorizeQuery,
-	oauthAuthorizeUrl,
+	consentPageUrl,
 	oauthErrorRedirect,
 	parseOAuthRedirect,
 	type OAuthAuthorizationRequest,
@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/oauth/authorize")({
 	beforeLoad: ({ context }) => {
 		if (!context.auth.isAuthenticated) {
-			rememberLoginRedirect(oauthAuthorizeUrl());
+			rememberLoginRedirect(consentPageUrl());
 			throw redirect({ to: "/login" });
 		}
 	},
@@ -59,6 +59,7 @@ function leaveTo(url: string) {
 }
 
 function OAuthAuthorizePage() {
+	useLeaveOnSessionEnd();
 	const query = oauthAuthorizeQuery();
 	const { data, error } = useFetch<OAuthAuthorizationRequest>(`/oauth/authorize?${query}`, {
 		revalidateOnFocus: false,

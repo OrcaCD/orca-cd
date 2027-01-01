@@ -50,8 +50,11 @@ async function endSession(page: Page) {
 async function ageLastLogin(page: Page) {
 	await page.evaluate(
 		([key, age]) => {
-			const login = JSON.parse(localStorage.getItem(key)!);
-			localStorage.setItem(key, JSON.stringify({ ...login, at: login.at - age }));
+			const stored = localStorage.getItem(key);
+			if (stored) {
+				const login = JSON.parse(stored);
+				localStorage.setItem(key, JSON.stringify({ ...login, at: login.at - age }));
+			}
 		},
 		[LAST_LOGIN_KEY, DAY_MS] as const,
 	);
@@ -133,6 +136,33 @@ test.describe("expired session", () => {
 		expect((await getProfile(user.page)).email).toBe(user.email);
 	});
 
+	test("is noticed when saving the profile", async ({ browser }) => {
+		const user = await createActiveUser(admin, browser);
+		await gotoApp(user.page, "/settings/profile");
+		const name = user.page.getByRole("textbox", { name: "Name" });
+		await name.fill("New name");
+		await expireSession(user.page);
+
+		const login = user.page.waitForResponse((r) => r.url().endsWith("/passkeys/login/finish"));
+		await name.press("Enter");
+
+		expect((await login).status()).toBe(200);
+		await expect(name).toHaveValue(user.name);
+		await expect(user.page).toHaveURL("/settings/profile");
+	});
+
+	test("shows why the hub rejected the automatic login", async ({ browser }) => {
+		const user = await createActiveUser(admin, browser);
+		await expireSession(user.page);
+		await user.page.route("**/auth/passkeys/login/finish", (route) =>
+			route.fulfill({ status: 401, json: { error: "passkey authentication failed" } }),
+		);
+
+		await user.page.goto("/login");
+
+		await expect(user.page.getByText("passkey authentication failed")).toBeVisible();
+	});
+
 	test("does not ask again after the automatic login was left", async ({ browser }) => {
 		const { page } = await openSession(browser);
 		await signInWithProvider(page);
@@ -168,6 +198,27 @@ test.describe("no automatic login", () => {
 
 		const attempts = recordLoginAttempts(user.page);
 		await user.page.goto("/applications");
+		await user.page.waitForURL("/login");
+		await expectStaysSignedOut(user.page, attempts);
+
+		// Nor when the revoked session would have expired by now
+		await ageLastLogin(user.page);
+		await user.page.goto("/applications");
+		await user.page.waitForURL("/login");
+		await expectStaysSignedOut(user.page, attempts);
+	});
+
+	test("after signing out everywhere with an expired session", async ({ browser }) => {
+		const user = await createActiveUser(admin, browser);
+		await gotoApp(user.page, "/settings/security");
+		await user.page.getByRole("button", { name: "Sign out everywhere" }).click();
+		await expireSession(user.page);
+
+		const attempts = recordLoginAttempts(user.page);
+		await user.page
+			.getByRole("dialog")
+			.getByRole("button", { name: "Sign out everywhere" })
+			.click();
 		await user.page.waitForURL("/login");
 		await expectStaysSignedOut(user.page, attempts);
 	});

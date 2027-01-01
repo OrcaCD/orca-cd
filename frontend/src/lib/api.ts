@@ -72,7 +72,8 @@ export class ApiError extends Error {
 
 let unauthorizedHandler: (() => void) | undefined;
 
-// Called when a request other than the one for the profile is rejected with 401.
+// Called when a request is rejected with 401, except for loading the profile,
+// which the handler does itself.
 export function setUnauthorizedHandler(handler: (() => void) | undefined): void {
 	unauthorizedHandler = handler;
 }
@@ -80,7 +81,8 @@ export function setUnauthorizedHandler(handler: (() => void) | undefined): void 
 async function fetchWrapper<JSON = any>(input: RequestInfo, init?: RequestInit): Promise<JSON> {
 	const res = await fetch(input, { ...init });
 	if (!res.ok) {
-		if (res.status === 401 && input !== PROFILE_URL) {
+		const loadsProfile = input === PROFILE_URL && (init?.method ?? "GET") === "GET";
+		if (res.status === 401 && !loadsProfile) {
 			unauthorizedHandler?.();
 		}
 		const body = await res

@@ -55,7 +55,7 @@ export function oauthAuthorizeQuery(): string {
 	return initialAuthorizeQuery;
 }
 
-export function oauthAuthorizeUrl(): string {
+export function consentPageUrl(): string {
 	return `${OAUTH_AUTHORIZE_PATH}?${initialAuthorizeQuery}`;
 }
 

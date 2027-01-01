@@ -1,6 +1,7 @@
+import { useRouter } from "@tanstack/react-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { API_BASE, ApiError, fetcher, PROFILE_PATH, setUnauthorizedHandler, useFetch } from "./api";
-import { forgetLogin } from "./login";
+import { forgetLogin, forgetUnexpiredLogin } from "./login";
 import { connect, disconnect } from "./sse";
 import type { PermissionAction, PermissionResource, UserRole } from "./roles";
 
@@ -56,6 +57,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	// SWR keeps the last profile when a request fails
 	const sessionEnded = error instanceof ApiError && error.status === 401;
 	const data = sessionEnded ? undefined : cachedProfile;
+
+	useEffect(() => {
+		if (sessionEnded) {
+			forgetUnexpiredLogin();
+		}
+	}, [sessionEnded]);
 
 	const isDemo = data?.demo ?? false;
 
@@ -143,8 +150,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	}, [mutate]);
 
 	const logoutEverywhere = useCallback(async () => {
-		await fetcher(`/auth/logout-all`, "POST");
 		forgetLogin();
+		await fetcher(`/auth/logout-all`, "POST");
 		await mutate(undefined, false);
 	}, [mutate]);
 
@@ -162,6 +169,19 @@ export function useAuth(): AuthContextValue {
 		throw new Error("useAuth must be used within AuthProvider");
 	}
 	return ctx;
+}
+
+// Leaves a page that needs a login once the session ended.
+export function useLeaveOnSessionEnd() {
+	const { auth } = useAuth();
+	const router = useRouter();
+
+	useEffect(() => {
+		if (auth.sessionEnded) {
+			// Runs beforeLoad again, which goes to the login page
+			void router.invalidate();
+		}
+	}, [auth.sessionEnded, router]);
 }
 
 export async function updateProfile(data: { name: string; email: string }): Promise<void> {
