@@ -51,7 +51,7 @@ const instructions = `OrcaCD deploys Docker Compose applications from Git reposi
 - When a deploy fails, get_application returns the error and the recent events of the application.
 - Changes to an application belong in its Git repository, OrcaCD deploys what is committed there.
 
-To deploy an application, call preview_deploy first and show the user the diff and the warnings. Only call deploy_application with its previewId once the user agreed. The deploy is refused when the application changed since the preview.`
+To deploy an application, call preview_deploy first and show the user the diff, the changed files and the warnings. Only call deploy_application with its previewId once the user agreed. The deploy is refused when the application changed since the preview.`
 
 type callerKey struct{}
 
