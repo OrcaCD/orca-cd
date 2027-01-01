@@ -1,9 +1,8 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { Skeleton as BaseSkeleton } from "@/components/ui/skeleton";
+import type { PermissionResource } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-
-export { EmptyState } from "@/components/empty-state";
 
 // The default muted fill nearly vanishes on cards in the dark theme, a foreground tint reads in both.
 function Skeleton({ className, ...props }: ComponentProps<typeof BaseSkeleton>) {
@@ -15,9 +14,10 @@ function Skeleton({ className, ...props }: ComponentProps<typeof BaseSkeleton>) 
 	);
 }
 
-/** Loading placeholder shaped like a `ResourceCard`, so the grid keeps its layout once data arrives. */
-type ResourceKind = "application" | "agent" | "repository" | "notification";
+/** Resources with a list page of their own. */
+export type ResourceKind = Exclude<PermissionResource, "api_token">;
 
+/** Shaped like a `ResourceCard`, so the grid keeps its layout once data arrives. */
 function ResourceCardSkeleton({ kind }: { kind: ResourceKind }) {
 	return (
 		<Card className="gap-0 py-0">
@@ -95,19 +95,17 @@ export function ResourceGrid({ children }: { children: ReactNode }) {
 
 export function ResourceGridSkeleton({
 	label,
-	count = 3,
-	kind = "application",
+	kind,
 }: {
 	/** Announced to screen readers while loading. */
 	label: string;
-	count?: number;
-	kind?: ResourceKind;
+	kind: ResourceKind;
 }) {
 	return (
 		<div role="status">
 			<ResourceGrid>
 				<span className="sr-only">{label}</span>
-				{Array.from({ length: count }, (_, index) => (
+				{Array.from({ length: 3 }, (_, index) => (
 					<ResourceCardSkeleton key={index} kind={kind} />
 				))}
 			</ResourceGrid>
@@ -118,11 +116,11 @@ export function ResourceGridSkeleton({
 // Column widths of the table skeleton; header and rows share them so the columns line up.
 const tableColumns = ["w-40", "w-28", "w-32", "w-24"];
 
-export function ResourceTableSkeleton({ label, rows = 4 }: { label: string; rows?: number }) {
+export function ResourceTableSkeleton({ label }: { label: string }) {
 	return (
 		<div role="status" className="overflow-hidden rounded-xl border bg-card">
 			<span className="sr-only">{label}</span>
-			{Array.from({ length: rows + 1 }, (_, row) => (
+			{Array.from({ length: 5 }, (_, row) => (
 				<div
 					key={row}
 					className={cn(
@@ -151,7 +149,6 @@ export function CardStackSkeleton({
 }: {
 	/** Announced to screen readers; leave it out on all but one of several placeholders. */
 	label?: string;
-	/** Height class of each placeholder card, in order. */
 	heights: string[];
 	className?: string;
 }) {

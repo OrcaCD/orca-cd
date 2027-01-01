@@ -15,21 +15,17 @@ import {
 	type ApplicationListItem,
 } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
-import {
-	CardError,
-	ResourceCard,
-	ResourceFlow,
-	type FlowState,
-} from "@/components/resources/resource-card";
+import type { StatusTone } from "@/lib/status-tone";
+import { CardError, ResourceCard, ResourceFlow } from "@/components/resources/resource-card";
 
-const syncState: Record<SyncStatus, FlowState> = {
+const syncState: Record<SyncStatus, StatusTone> = {
 	[SyncStatus.Synced]: "ok",
 	[SyncStatus.OutOfSync]: "warning",
 	[SyncStatus.Syncing]: "progress",
 	[SyncStatus.Unknown]: "unknown",
 };
 
-const healthState: Record<HealthStatus, FlowState> = {
+const healthState: Record<HealthStatus, StatusTone> = {
 	[HealthStatus.Healthy]: "ok",
 	[HealthStatus.Unhealthy]: "error",
 	[HealthStatus.Degraded]: "warning",

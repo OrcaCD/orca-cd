@@ -11,6 +11,7 @@ import { fleetCategories, getFleetCategory, getStatusIndicator } from "@/lib/fle
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
 import { ResourceCard } from "@/components/resources/resource-card";
+import { statusDotClass } from "@/lib/status-tone";
 
 const maxListedApplications = 3;
 
@@ -63,7 +64,7 @@ function ApplicationList({
 							<span className="min-w-0 flex-1 truncate">{app.name}</span>
 							<span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
 								{status.label()}
-								<span className={cn("size-1.5 rounded-full", status.dotClass)} />
+								<span className={cn("size-1.5 rounded-full", statusDotClass[status.tone])} />
 							</span>
 						</Link>
 					</li>

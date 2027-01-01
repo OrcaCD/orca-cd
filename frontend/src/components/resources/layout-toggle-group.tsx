@@ -1,25 +1,27 @@
 import { m } from "@/lib/paraglide/messages";
 import { LayoutGrid, List } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { toPreferredLayout, type PreferredLayout } from "@/lib/layout-preference";
+
+export const resourceLayouts = ["grid", "table"] as const;
+export type ResourceLayout = (typeof resourceLayouts)[number];
 
 export function LayoutToggleGroup({
-	viewMode,
-	setViewMode,
+	layout,
+	setLayout,
 }: {
-	viewMode: string;
-	setViewMode: (layout: PreferredLayout) => void;
+	layout: ResourceLayout;
+	setLayout: (layout: ResourceLayout) => void;
 }) {
 	return (
 		<ToggleGroup
 			className="shrink-0 bg-card"
 			variant="outline"
 			spacing={0}
-			value={[viewMode]}
-			onValueChange={(value) => {
-				const nextLayout = toPreferredLayout(value[0]);
-				if (nextLayout) {
-					setViewMode(nextLayout);
+			value={[layout]}
+			onValueChange={([value]) => {
+				const next = resourceLayouts.find((choice) => choice === value);
+				if (next) {
+					setLayout(next);
 				}
 			}}
 		>

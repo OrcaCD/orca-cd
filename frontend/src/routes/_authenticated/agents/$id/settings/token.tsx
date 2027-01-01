@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { KeyRound, ShieldAlert } from "lucide-react";
 import { useState } from "react";
-import SuccessAlert from "@/components/alerts/success-alert";
+import { StatusAlert } from "@/components/alerts/status-alert";
 import CopyButton from "@/components/copy-btn";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -16,11 +16,10 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { toast } from "@/components/ui/toast";
-import { rotateAgentToken, type Agent } from "@/lib/agents";
-import { useFetch } from "@/lib/api";
+import { rotateAgentToken, useAgent } from "@/lib/agents";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
+import { toastError } from "@/components/toast-error";
 
 export const Route = createFileRoute("/_authenticated/agents/$id/settings/token")({
 	component: AgentTokenPage,
@@ -31,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/agents/$id/settings/token"
 
 function AgentTokenPage() {
 	const { id } = Route.useParams();
-	const { data: agent } = useFetch<Agent>(`/agents/${id}`);
+	const { data: agent } = useAgent(id);
 	const { can } = usePermissions();
 	const canUpdate = can("agent", "update", id);
 	// The new token is only kept in memory while it is shown
@@ -42,10 +41,7 @@ function AgentTokenPage() {
 			const response = await rotateAgentToken(id);
 			setAuthToken(response.authToken);
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.failedRotateAgentToken(),
-			});
+			toastError(err, m.failedRotateAgentToken());
 		}
 	}
 
@@ -85,7 +81,9 @@ function AgentTokenPage() {
 				<>
 					<Separator />
 					<CardContent className="flex max-w-2xl flex-col gap-4">
-						<SuccessAlert title={m.agentTokenRotated()} description={m.copyTokenNow()} />
+						<StatusAlert tone="success" title={m.agentTokenRotated()} className="mt-2">
+							{m.copyTokenNow()}
+						</StatusAlert>
 						<Field>
 							<FieldLabel htmlFor={inputId}>{m.authToken()}</FieldLabel>
 							<div className="flex items-center gap-2">

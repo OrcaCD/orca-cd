@@ -3,6 +3,7 @@ import { CircleCheck, Container } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ApplicationListItem } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
+import { statusBarClass, statusDotClass } from "@/lib/status-tone";
 import { cn } from "@/lib/utils";
 import {
 	countFleetCategories,
@@ -51,7 +52,7 @@ export function FleetStatusCard({ apps }: { apps: ApplicationListItem[] }) {
 									title={app.name}
 									className={cn(
 										"flex-1 rounded-full transition-colors",
-										fleetCategoryConfig[category].barClass,
+										statusBarClass[fleetCategoryConfig[category].tone],
 									)}
 								/>
 							))}
@@ -63,7 +64,7 @@ export function FleetStatusCard({ apps }: { apps: ApplicationListItem[] }) {
 								key={category}
 								className={cn(
 									"h-full rounded-full transition-[flex-grow]",
-									fleetCategoryConfig[category].barClass,
+									statusBarClass[fleetCategoryConfig[category].tone],
 								)}
 								style={{ flexGrow: counts[category] }}
 							/>
@@ -87,7 +88,9 @@ export function FleetStatusCard({ apps }: { apps: ApplicationListItem[] }) {
 										search={{ status: category }}
 										className="flex h-8 items-center gap-2 rounded-md px-2 text-sm transition-colors hover:bg-muted"
 									>
-										<span className={cn("size-2 shrink-0 rounded-full", config.dotClass)} />
+										<span
+											className={cn("size-2 shrink-0 rounded-full", statusDotClass[config.tone])}
+										/>
 										<span className="font-medium tabular-nums">{counts[category]}</span>
 										<span className="text-muted-foreground">{config.label()}</span>
 									</Link>

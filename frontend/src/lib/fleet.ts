@@ -6,6 +6,9 @@ import {
 	type ApplicationListItem,
 } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
+import { shortCommit } from "./utils";
+import { healthIndicator, syncIndicator } from "./application-status";
+import type { StatusIndicator } from "./status-tone";
 
 export type FleetCategory = "ok" | "syncing" | "outOfSync" | "unhealthy" | "unknown";
 
@@ -19,35 +22,27 @@ export const fleetCategories: FleetCategory[] = [
 	"ok",
 ];
 
-export const fleetCategoryConfig: Record<
-	FleetCategory,
-	{ label: () => string; dotClass: string; barClass: string }
-> = {
+export const fleetCategoryConfig: Record<FleetCategory, StatusIndicator> = {
 	ok: {
 		label: () => m.applicationsFleetOk(),
-		dotClass: "bg-emerald-500 dark:bg-emerald-400",
-		barClass: "bg-emerald-500",
+		tone: "ok",
 	},
 	syncing: {
 		label: () => m.statusSyncing(),
-		dotClass: "bg-blue-500 dark:bg-blue-400 animate-pulse",
-		barClass: "bg-blue-500",
+		tone: "progress",
 	},
 	outOfSync: {
 		label: () => m.statusOutOfSync(),
-		dotClass: "bg-amber-500 dark:bg-amber-400",
-		barClass: "bg-amber-500",
+		tone: "warning",
 	},
 	// Groups unhealthy, degraded and stopped apps, so it must not claim they are all unhealthy.
 	unhealthy: {
 		label: () => m.applicationsFleetNotHealthy(),
-		dotClass: "bg-red-500 dark:bg-red-400",
-		barClass: "bg-red-500",
+		tone: "error",
 	},
 	unknown: {
 		label: () => m.unknown(),
-		dotClass: "bg-zinc-400",
-		barClass: "bg-zinc-500",
+		tone: "unknown",
 	},
 };
 
@@ -73,44 +68,16 @@ export function getFleetCategory(app: ApplicationListItem): FleetCategory {
 	return "unknown";
 }
 
-interface StatusIndicator {
-	label: () => string;
-	dotClass: string;
-}
-
-// The fleet groups stopped and degraded apps with unhealthy ones, but wherever a single app is
-// shown its actual health is named, with degraded apps drawn as a warning instead of an error.
-const healthIndicators: Partial<Record<HealthStatus, StatusIndicator>> = {
-	[HealthStatus.Unhealthy]: {
-		label: () => m.statusUnhealthy(),
-		dotClass: fleetCategoryConfig.unhealthy.dotClass,
-	},
-	[HealthStatus.Stopped]: {
-		label: () => m.statusStopped(),
-		dotClass: fleetCategoryConfig.unhealthy.dotClass,
-	},
-	[HealthStatus.Degraded]: {
-		label: () => m.statusDegraded(),
-		dotClass: fleetCategoryConfig.outOfSync.dotClass,
-	},
-};
-
+/** Names the actual state of a single application, where the fleet groups several of them. */
 export function getStatusIndicator(app: ApplicationListItem): StatusIndicator {
 	const category = getFleetCategory(app);
-	const catchUpState = getCatchUpState(app);
-	if (category === "outOfSync" && catchUpState) {
-		return {
-			label: () =>
-				catchUpState === "waiting_for_reconnect"
-					? m.statusWaitingForReconnect()
-					: m.statusQueuedForCatchUp(),
-			dotClass: fleetCategoryConfig.outOfSync.dotClass,
-		};
+	if (category === "outOfSync") {
+		return syncIndicator(app);
 	}
-	return (
-		(category === "unhealthy" ? healthIndicators[app.healthStatus] : undefined) ??
-		fleetCategoryConfig[category]
-	);
+	if (category === "unhealthy") {
+		return healthIndicator(app.healthStatus);
+	}
+	return fleetCategoryConfig[category];
 }
 
 export function countFleetCategories(apps: ApplicationListItem[]): Record<FleetCategory, number> {
@@ -138,14 +105,13 @@ export function getAttentionItems(
 	apps: ApplicationListItem[],
 	agents: Agent[] | undefined,
 ): AttentionItem[] {
-	// Until agents are loaded, treat them as online so apps are not flagged
-	// as unreachable for a moment.
+	// Agents are refreshed on their own when their status changes, so the list may be newer.
 	const agentStatuses = new Map(agents?.map((agent) => [agent.id, agent.status]));
 
 	const items: AttentionItem[] = [];
 	for (const app of apps) {
 		const category = getFleetCategory(app);
-		const agentStatus = agentStatuses.get(app.agentId) ?? app.agentStatus ?? AgentStatus.Online;
+		const agentStatus = agentStatuses.get(app.agentId) ?? app.agentStatus;
 		const catchUpState = getCatchUpState({ ...app, agentStatus });
 		if (
 			category !== "unhealthy" &&
@@ -161,7 +127,7 @@ export function getAttentionItems(
 		if (app.rolledBackAt) {
 			// The error is why the application was rolled back.
 			const rolledBack = m.applicationsAttentionRolledBack({
-				commit: app.rolledBackCommit?.slice(0, 7) ?? "—",
+				commit: app.rolledBackCommit ? shortCommit(app.rolledBackCommit) : "—",
 			});
 			reason = app.lastSyncError ? `${rolledBack}: ${app.lastSyncError}` : rolledBack;
 		} else if (app.lastSyncError) {

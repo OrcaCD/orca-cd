@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LockKeyhole } from "lucide-react";
-import { EmptyState } from "@/components/resources/collection-states";
+import { EmptyState } from "@/components/empty-state";
 import { OverviewDashboard } from "@/components/overview/overview-dashboard";
 import { OnboardingChecklist } from "@/components/overview/onboarding-checklist";
 import { Skeleton } from "@/components/ui/skeleton";

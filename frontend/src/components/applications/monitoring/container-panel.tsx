@@ -2,14 +2,11 @@ import { Braces, Download, LogsIcon, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { InspectPanel } from "@/components/applications/monitoring/inspect-panel";
 import { LogsPanel } from "@/components/logs/logs-panel";
-import { SearchField } from "@/components/search-field";
+import { LogsToolbar, useLogsControls } from "@/components/logs/logs-toolbar";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { API_BASE } from "@/lib/api";
-import type { ContainerInfo } from "@/lib/application-containers";
+import { containerUrl, type ContainerInfo } from "@/lib/application-containers";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
 
@@ -24,14 +21,12 @@ export function ContainerPanel({
 }) {
 	const { can } = usePermissions();
 	const [tab, setTab] = useState<PanelTab>("logs");
-	const [filter, setFilter] = useState("");
-	const [follow, setFollow] = useState(true);
+	const controls = useLogsControls();
 	const [followedId, setFollowedId] = useState(container.id);
-	const debouncedFilter = useDebouncedValue(filter);
 
 	if (followedId !== container.id) {
 		setFollowedId(container.id);
-		setFollow(true);
+		controls.setFollow(true);
 	}
 
 	if (!can("application", "inspect", applicationId)) {
@@ -44,8 +39,6 @@ export function ContainerPanel({
 			</Card>
 		);
 	}
-
-	const downloadUrl = `${API_BASE}/applications/${applicationId}/containers/${container.id}/logs/download`;
 
 	return (
 		<Card>
@@ -62,27 +55,16 @@ export function ContainerPanel({
 						</TabsTrigger>
 					</TabsList>
 					{tab === "logs" ? (
-						<div className="flex flex-wrap items-center gap-3">
-							<SearchField
-								value={filter}
-								onChange={setFilter}
-								label={m.monitoringLogsFilter()}
-								placeholder={m.monitoringLogsFilter()}
-								className="w-56"
-							/>
-							<label className="flex items-center gap-2 text-sm">
-								<Switch
-									checked={follow}
-									onCheckedChange={setFollow}
-									aria-label={m.monitoringLogsFollow()}
-								/>
-								{m.monitoringLogsFollow()}
-							</label>
-							<a href={downloadUrl} download className={buttonVariants({ variant: "outline" })}>
+						<LogsToolbar controls={controls}>
+							<a
+								href={`${containerUrl(applicationId, container.id)}/logs/download`}
+								download
+								className={buttonVariants({ variant: "outline" })}
+							>
 								<Download />
 								{m.monitoringLogsDownload()}
 							</a>
-						</div>
+						</LogsToolbar>
 					) : null}
 				</CardHeader>
 				<CardContent>
@@ -91,12 +73,11 @@ export function ContainerPanel({
 							<p className="text-sm text-muted-foreground">{m.monitoringLogsDriverNone()}</p>
 						) : (
 							<LogsPanel
-								streamKey={`${applicationId}/${container.id}`}
-								baseUrl={`${API_BASE}/applications/${applicationId}/containers/${container.id}/logs/stream`}
+								streamUrl={`${containerUrl(applicationId, container.id)}/logs/stream`}
 								runId={container.startedAt ?? ""}
-								filter={debouncedFilter}
-								follow={follow}
-								onFollowChange={setFollow}
+								controls={controls}
+								filterHint={m.monitoringLogsFilterHint()}
+								emptyText={m.monitoringLogsEmpty()}
 							/>
 						)}
 					</TabsContent>

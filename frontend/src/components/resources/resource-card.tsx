@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import type { StatusTone } from "@/lib/status-tone";
 
-export type FlowState = "ok" | "progress" | "warning" | "error" | "unknown" | "info" | "off";
+type FlowState = StatusTone | "info";
 
 interface FlowStage {
 	label: string;
@@ -20,7 +21,6 @@ const nodeClass: Record<FlowState, string> = {
 	error: "border-red-500 bg-red-500 ring-4 ring-red-500/15",
 	unknown: "border-zinc-500",
 	info: "border-primary bg-card",
-	off: "border-zinc-500 bg-zinc-500/25",
 };
 
 const segmentClass: Record<FlowState, string> = {
@@ -30,7 +30,6 @@ const segmentClass: Record<FlowState, string> = {
 	error: "border-red-500/60",
 	unknown: "border-dashed border-zinc-400 dark:border-zinc-500/70",
 	info: "border-foreground/20",
-	off: "border-dashed border-zinc-400 dark:border-zinc-500/70",
 };
 
 const valueClass: Record<FlowState, string> = {
@@ -40,10 +39,9 @@ const valueClass: Record<FlowState, string> = {
 	error: "text-red-600 dark:text-red-400",
 	unknown: "text-muted-foreground",
 	info: "",
-	off: "text-muted-foreground",
 };
 
-const brokenStates = new Set<FlowState>(["error", "unknown", "off"]);
+const brokenStates = new Set<FlowState>(["error", "unknown"]);
 
 function FlowSegment({ state, interrupted }: { state: FlowState; interrupted: boolean }) {
 	if (interrupted) {

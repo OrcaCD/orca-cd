@@ -1,4 +1,4 @@
-import { fetcher } from "./api";
+import { fetcher, useFetch } from "./api";
 
 const AGENT_LOGS_CAPABILITY = "agent-logs";
 
@@ -113,4 +113,12 @@ export function rotateAgentToken(id: string): Promise<AgentWithTokenResponse> {
 
 export function deleteAgent(id: string): Promise<void> {
 	return fetcher(`/agents/${id}`, "DELETE");
+}
+
+export function useAgents({ enabled = true }: { enabled?: boolean } = {}) {
+	return useFetch<Agent[]>(enabled ? "/agents" : null);
+}
+
+export function useAgent(id: string | null) {
+	return useFetch<Agent>(id === null ? null : `/agents/${id}`);
 }

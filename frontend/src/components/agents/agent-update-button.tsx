@@ -29,7 +29,7 @@ export function AgentUpdateButton({ agent }: { agent: Agent }) {
 					{running ? m.agentUpdateRunning() : m.agentUpdateAvailable()}
 				</Button>
 			) : null}
-			{open ? <AgentUpdateDialog agent={agent} open onOpenChange={setOpen} /> : null}
+			{open ? <AgentUpdateDialog agent={agent} onClose={() => setOpen(false)} /> : null}
 		</>
 	);
 }

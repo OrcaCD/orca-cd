@@ -18,7 +18,6 @@ import {
 	CodeBlockCopyButton,
 	CodeBlockLine,
 } from "@/components/ui/code-block";
-import { toast } from "@/components/ui/toast";
 import {
 	agentImageAtVersion,
 	AgentStatus,
@@ -27,11 +26,12 @@ import {
 	upgradeAgent,
 	type Agent,
 	type AgentUpdateManualReason,
+	useAgent,
 } from "@/lib/agents";
-import { useFetch } from "@/lib/api";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { toastError } from "@/components/toast-error";
 
 const recoveryCommands = [
 	"docker ps -a --filter label=dev.orcacd.updater",
@@ -177,18 +177,17 @@ function viewOf(agent: Agent): View {
 	return update.manualReason ? "manual" : "ready";
 }
 
+/** Mounted only while open, so it starts with a fresh state. */
 export default function AgentUpdateDialog({
 	agent: listedAgent,
-	open,
-	onOpenChange,
+	onClose,
 }: {
 	agent: Agent;
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
+	onClose: () => void;
 }) {
 	const { can } = usePermissions();
 	const [isStarting, setIsStarting] = useState(false);
-	const { data: liveAgent, mutate } = useFetch<Agent>(open ? `/agents/${listedAgent.id}` : null);
+	const { data: liveAgent, mutate } = useAgent(listedAgent.id);
 	const agent = liveAgent ?? listedAgent;
 	const { update } = agent;
 
@@ -205,17 +204,14 @@ export default function AgentUpdateDialog({
 			// Revalidate, because a fast failure can reach us over SSE before this response
 			await mutate(await upgradeAgent(agent.id));
 		} catch (err) {
-			toast.add({
-				type: "error",
-				title: err instanceof Error ? err.message : m.agentUpdateStartFailed(),
-			});
+			toastError(err, m.agentUpdateStartFailed());
 		} finally {
 			setIsStarting(false);
 		}
 	}
 
 	return (
-		<ResponsiveDialog open={open} onOpenChange={onOpenChange}>
+		<ResponsiveDialog open onOpenChange={(open) => !open && onClose()}>
 			<ResponsiveDialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
 				<ResponsiveDialogHeader>
 					<ResponsiveDialogTitle>{m.agentUpdateTitle({ name: agent.name })}</ResponsiveDialogTitle>
@@ -308,7 +304,7 @@ export default function AgentUpdateDialog({
 				) : null}
 
 				<ResponsiveDialogFooter>
-					<Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+					<Button type="button" variant="secondary" onClick={onClose}>
 						{m.close()}
 					</Button>
 					{(view === "ready" || view === "failed") && canUpgrade ? (
