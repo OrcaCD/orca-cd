@@ -23,10 +23,12 @@ const demoTests = /demo\.test\.ts$/;
 // Starts its own hub with a persistent data volume to test CLI commands
 const cliTests = /cli\.test\.ts$/;
 const agentUpdateTests = /agent-update\.test\.ts$/;
-// CI runs them in a separate job with its own hub, so they don't have to wait for the other tests
+// CI runs them in separate jobs with their own hub, so they don't have to wait for each other
 const separateSharedInfrastructure = ["1", "true"].includes(
 	process.env.E2E_SEPARATE_SHARED_INFRASTRUCTURE ?? "",
 );
+// agent-update starts its own hub and registry containers on dedicated ports
+const skipDefaultWebServers = ["1", "true"].includes(process.env.E2E_SKIP_DEFAULT_WEBSERVERS ?? "");
 const compose = "docker compose -f docker-compose.e2e.yml";
 // CI loads cached images before Playwright starts; local runs still build them.
 const buildImages = skipBuild ? "" : `${compose} --profile agent build && `;
@@ -79,25 +81,25 @@ export default defineConfig({
 			name: "applications",
 			testMatch: /applications\.test\.ts$/,
 			use: authenticated,
-			dependencies: ["agent"],
+			dependencies: [separateSharedInfrastructure ? "setup" : "agent"],
 		},
 		{
 			name: "images",
 			testMatch: /images\.test\.ts$/,
 			use: authenticated,
-			dependencies: ["applications"],
+			dependencies: [separateSharedInfrastructure ? "setup" : "applications"],
 		},
 		{
 			name: "env",
 			testMatch: /env\.test\.ts$/,
 			use: authenticated,
-			dependencies: ["images"],
+			dependencies: [separateSharedInfrastructure ? "setup" : "images"],
 		},
 		{
 			name: "users",
 			testMatch: /users\.test\.ts$/,
 			use: authenticated,
-			dependencies: [separateSharedInfrastructure ? "chromium" : "env"],
+			dependencies: [separateSharedInfrastructure ? "setup" : "env"],
 		},
 		{
 			name: "roles",
@@ -109,35 +111,37 @@ export default defineConfig({
 
 	globalTeardown: "./global-teardown.ts",
 
-	webServer: [
-		{
-			command: `${buildImages}${compose} up --force-recreate --no-build hub`,
-			url: "http://localhost:8090/api/v1/health",
-			timeout: 6 * 60 * 1000, // 6 minutes
-			reuseExistingServer: false,
-			stdout: "pipe",
-			stderr: "pipe",
-		},
-		{
-			command: "node mock/gitea/app.ts",
-			url: `${GITEA_MOCK_CONTROL_URL}/__control/health`,
-			reuseExistingServer: false,
-			stdout: "pipe",
-			stderr: "pipe",
-		},
-		{
-			command: "node mock/receiver/app.ts",
-			url: `${RECEIVER_MOCK_CONTROL_URL}/__control/health`,
-			reuseExistingServer: false,
-			stdout: "pipe",
-			stderr: "pipe",
-		},
-		{
-			command: "node mock/oidc/app.ts",
-			url: `${OIDC_MOCK_CONTROL_URL}/__control/health`,
-			reuseExistingServer: false,
-			stdout: "pipe",
-			stderr: "pipe",
-		},
-	],
+	webServer: skipDefaultWebServers
+		? []
+		: [
+				{
+					command: `${buildImages}${compose} up --force-recreate --no-build hub`,
+					url: "http://localhost:8090/api/v1/health",
+					timeout: 6 * 60 * 1000, // 6 minutes
+					reuseExistingServer: false,
+					stdout: "pipe",
+					stderr: "pipe",
+				},
+				{
+					command: "node mock/gitea/app.ts",
+					url: `${GITEA_MOCK_CONTROL_URL}/__control/health`,
+					reuseExistingServer: false,
+					stdout: "pipe",
+					stderr: "pipe",
+				},
+				{
+					command: "node mock/receiver/app.ts",
+					url: `${RECEIVER_MOCK_CONTROL_URL}/__control/health`,
+					reuseExistingServer: false,
+					stdout: "pipe",
+					stderr: "pipe",
+				},
+				{
+					command: "node mock/oidc/app.ts",
+					url: `${OIDC_MOCK_CONTROL_URL}/__control/health`,
+					reuseExistingServer: false,
+					stdout: "pipe",
+					stderr: "pipe",
+				},
+			],
 });
