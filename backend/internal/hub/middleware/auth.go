@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -25,6 +26,10 @@ const MCPPath = "/api/v1/mcp"
 // most, so busy clients don't cause a write on every request.
 const apiTokenUsedInterval = time.Minute
 
+// SessionExpiredReason tells the web UI that a session ran its full lifetime, so
+// it may log the user in again. Sessions that were revoked don't get it.
+const SessionExpiredReason = "session_expired"
+
 // RequireAuth accepts the session cookie of the web UI or an API token in the
 // Authorization header. With a token, the cookie is ignored, since ValidateOrigin
 // lets such requests through without checking where they come from.
@@ -45,10 +50,13 @@ func RequireAuth() gin.HandlerFunc {
 
 		claims, err := auth.ValidateUserToken(authCookie)
 		if err != nil {
+			response := gin.H{"error": "invalid or expired token"}
 			if !errors.Is(err, jwt.ErrTokenExpired) {
 				seclog.Warn(c, seclog.TokenRejected, "reason", "invalid_token")
+			} else if expiredWithoutRevocation(c.Request.Context(), authCookie) {
+				response["reason"] = SessionExpiredReason
 			}
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired token"})
+			c.JSON(http.StatusUnauthorized, response)
 			c.Abort()
 			return
 		}
@@ -81,6 +89,17 @@ func RequireAuth() gin.HandlerFunc {
 		auth.SetUser(c, &user)
 		c.Next()
 	}
+}
+
+// expiredWithoutRevocation reports whether the session of an expired token would
+// still be accepted if it was younger.
+func expiredWithoutRevocation(ctx context.Context, token string) bool {
+	claims, err := auth.ParseExpiredUserToken(token)
+	if err != nil {
+		return false
+	}
+	user, err := gorm.G[models.User](db.DB).Where("id = ?", claims.Subject).First(ctx)
+	return err == nil && user.TokenVersion == claims.TokenVersion
 }
 
 // bearerAPIToken returns the API token of an "Authorization: Bearer" header.

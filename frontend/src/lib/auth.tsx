@@ -1,7 +1,8 @@
 import { useRouter } from "@tanstack/react-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
-import { API_BASE, ApiError, fetcher, PROFILE_PATH, setUnauthorizedHandler, useFetch } from "./api";
-import { forgetLogin, forgetUnexpiredLogin } from "./login";
+import useSWR from "swr";
+import { API_BASE, ApiError, fetcher, PROFILE_URL, setUnauthorizedHandler } from "./api";
+import { confirmPendingLogin, forgetLogin } from "./login";
 import { connect, disconnect } from "./sse";
 import type { PermissionAction, PermissionResource, UserRole } from "./roles";
 
@@ -21,6 +22,9 @@ interface AuthContextValue {
 	logout: () => Promise<void>;
 	logoutEverywhere: () => Promise<void>;
 	refreshAuth: () => Promise<void>;
+	// Asks the hub whether the last session ran its full lifetime. Revoked and
+	// missing sessions are not expired.
+	checkSessionExpired: () => Promise<boolean>;
 }
 
 interface ResourceGrant {
@@ -42,27 +46,39 @@ export interface Profile {
 	demo?: boolean;
 }
 
+// Stored in place of the profile, so a later request that fails doesn't bring the
+// old profile back.
+interface SignedOut {
+	signedOut: "by-user" | "by-hub" | "expired";
+}
+
+const SIGNED_OUT_BY_USER: SignedOut = { signedOut: "by-user" };
+
+async function loadSession(url: string): Promise<Profile | SignedOut> {
+	try {
+		return await fetcher<Profile>(url);
+	} catch (error) {
+		if (error instanceof ApiError && error.status === 401) {
+			return { signedOut: error.body.reason === "session_expired" ? "expired" : "by-hub" };
+		}
+		throw error;
+	}
+}
+
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
 	const {
-		data: cachedProfile,
-		error,
+		data: session,
 		isLoading,
 		mutate,
-	} = useFetch<Profile>(PROFILE_PATH, {
+	} = useSWR<Profile | SignedOut>(PROFILE_URL, loadSession, {
 		shouldRetryOnError: false,
 	});
 
-	// SWR keeps the last profile when a request fails
-	const sessionEnded = error instanceof ApiError && error.status === 401;
-	const data = sessionEnded ? undefined : cachedProfile;
-
-	useEffect(() => {
-		if (sessionEnded) {
-			forgetUnexpiredLogin();
-		}
-	}, [sessionEnded]);
+	const signedOut = session && "signedOut" in session ? session.signedOut : null;
+	const data = session && "signedOut" in session ? undefined : session;
+	const sessionEnded = signedOut !== null && signedOut !== "by-user";
 
 	const isDemo = data?.demo ?? false;
 
@@ -94,10 +110,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		return disconnect;
 	}, [isLoading, isDemo, auth.isAuthenticated, refreshAuth]);
 
+	const checkSessionExpired = useCallback(async () => {
+		const current = await mutate();
+		return !!current && "signedOut" in current && current.signedOut === "expired";
+	}, [mutate]);
+
 	useEffect(() => {
 		if (!auth.isAuthenticated) {
 			return;
 		}
+		confirmPendingLogin();
 		// The profile tells whether the session ended or only that request was rejected
 		setUnauthorizedHandler(() => void refreshAuth());
 		return () => setUnauthorizedHandler(undefined);
@@ -112,7 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 		channel.addEventListener("message", async (event: MessageEvent<{ type: string }>) => {
 			if (event.data.type === "logout") {
-				await mutate(undefined, false);
+				await mutate(SIGNED_OUT_BY_USER, false);
 			} else if (event.data.type === "login") {
 				await mutate();
 			}
@@ -146,18 +168,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	const logout = useCallback(async () => {
 		forgetLogin();
 		await fetch(`${API_BASE}/auth/logout`, { method: "POST" });
-		await mutate(undefined, false);
+		await mutate(SIGNED_OUT_BY_USER, false);
 	}, [mutate]);
 
 	const logoutEverywhere = useCallback(async () => {
 		forgetLogin();
 		await fetcher(`/auth/logout-all`, "POST");
-		await mutate(undefined, false);
+		await mutate(SIGNED_OUT_BY_USER, false);
 	}, [mutate]);
 
 	const value = useMemo(
-		() => ({ auth, logout, logoutEverywhere, refreshAuth }),
-		[auth, logout, logoutEverywhere, refreshAuth],
+		() => ({ auth, logout, logoutEverywhere, refreshAuth, checkSessionExpired }),
+		[auth, logout, logoutEverywhere, refreshAuth, checkSessionExpired],
 	);
 
 	return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

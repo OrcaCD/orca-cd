@@ -1,11 +1,13 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { useLeaveOnSessionEnd } from "@/lib/auth";
-import { rememberLoginRedirect, takeLoginRedirect } from "@/lib/login";
+import { forgetLoginRedirect, rememberLoginRedirect, takeLoginRedirect } from "@/lib/login";
 
 export const Route = createFileRoute("/_authenticated")({
 	beforeLoad: ({ context, location }) => {
 		if (!context.auth.isAuthenticated) {
-			if (location.href !== "/") {
+			if (location.href === "/") {
+				forgetLoginRedirect();
+			} else {
 				rememberLoginRedirect(location.href);
 			}
 			throw redirect({

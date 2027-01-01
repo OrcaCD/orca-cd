@@ -2,12 +2,19 @@ import { createFileRoute, redirect, useNavigate, Link } from "@tanstack/react-ro
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Fingerprint } from "lucide-react";
+import { mutate } from "swr";
 import { z } from "zod";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import type { AuthProviderInfo } from "@/lib/oidc";
-import { API_BASE, fetcher } from "@/lib/api";
-import { expiredLoginMethod, forgetLogin, PASSKEY_LOGIN, rememberLogin } from "@/lib/login";
+import { API_BASE, fetcher, PROFILE_URL } from "@/lib/api";
+import {
+	hasLastLogin,
+	PASSKEY_LOGIN,
+	renewLoginRedirect,
+	setPendingLogin,
+	takeLastLogin,
+} from "@/lib/login";
 import { getSetupStatus } from "@/lib/setup";
 import { m } from "@/lib/paraglide/messages";
 import { AuthErrorBanner, AuthLayout, authControlClass } from "@/components/auth/auth-layout";
@@ -112,7 +119,7 @@ function LoginForm({
 	loginErrorMessage: string | null;
 }) {
 	const navigate = useNavigate();
-	const { auth, refreshAuth } = useAuth();
+	const { auth, refreshAuth, checkSessionExpired } = useAuth();
 	const [isLoading, setIsLoading] = useState(false);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 	const supported = passkeysSupported();
@@ -125,37 +132,44 @@ function LoginForm({
 		}
 	}, [auth.isAuthenticated, navigate]);
 
-	const loginAutomatically = useEffectEvent(() => {
-		if (loginErrorMessage) {
+	const loginAutomatically = useEffectEvent(async () => {
+		// The hub is asked again, as another tab may have logged in while this one
+		// waited for the focus
+		if (loginErrorMessage || !hasLastLogin() || !(await checkSessionExpired())) {
 			return;
 		}
-		const method = expiredLoginMethod();
-		if (!method) {
-			return;
-		}
-		// Only tried once, a successful login is remembered again
-		forgetLogin();
+		const method = takeLastLogin();
 		if (method === PASSKEY_LOGIN) {
 			if (localAuthEnabled && supported) {
-				void login({ automatic: true });
+				renewLoginRedirect();
+				await login({ automatic: true });
 			}
 			return;
 		}
 		const provider = providers.find(({ id }) => id === method);
 		if (provider) {
-			rememberLogin(provider.id);
+			renewLoginRedirect();
+			setPendingLogin(provider.id);
 			window.location.assign(authorizeUrl(provider));
 		}
 	});
 
 	useEffect(() => {
+		// The next user of this tab must not see what the last one loaded
+		void mutate((key) => key !== PROFILE_URL, undefined, { revalidate: false });
+		if (loginErrorMessage) {
+			setPendingLogin(null);
+		}
+	}, [loginErrorMessage]);
+
+	useEffect(() => {
 		// Browsers reject passkey requests of a page without focus, and nobody is
 		// there to answer them
 		if (document.hasFocus()) {
-			loginAutomatically();
+			void loginAutomatically();
 			return;
 		}
-		const onFocus = () => loginAutomatically();
+		const onFocus = () => void loginAutomatically();
 		window.addEventListener("focus", onFocus, { once: true });
 		return () => window.removeEventListener("focus", onFocus);
 	}, []);
@@ -226,7 +240,7 @@ function LoginForm({
 							className={cn(authControlClass, "w-full")}
 							nativeButton={false}
 							render={
-								<a href={authorizeUrl(provider)} onClick={() => rememberLogin(provider.id)}>
+								<a href={authorizeUrl(provider)} onClick={() => setPendingLogin(provider.id)}>
 									{m.continueWith({ providerName: provider.name })}
 								</a>
 							}

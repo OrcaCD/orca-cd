@@ -2,8 +2,7 @@ import useSWR, { type SWRConfiguration } from "swr";
 import { m } from "@/lib/paraglide/messages";
 
 export const API_BASE = "/api/v1";
-export const PROFILE_PATH = "/auth/profile";
-export const PROFILE_URL = API_BASE + PROFILE_PATH;
+export const PROFILE_URL = `${API_BASE}/auth/profile`;
 
 // Plain text body returned by the hub for blocked requests in demo mode
 const DEMO_BLOCKED_MESSAGE = "This action is not allowed in demo mode.";

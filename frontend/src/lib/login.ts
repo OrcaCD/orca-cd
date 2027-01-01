@@ -3,10 +3,7 @@ const LOGIN_REDIRECT_KEY = "orca-login-redirect";
 const LOGIN_REDIRECT_LIFETIME_MS = 10 * 60 * 1000; // 10 minutes
 
 const LAST_LOGIN_KEY = "orca-last-login";
-// Same as tokenExpiry in backend/internal/hub/auth/jwt.go
-const SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000; // 24 hours
-// The hub issues the session a moment before or after the login is stored
-const SESSION_LIFETIME_TOLERANCE_MS = 60 * 1000; // 1 minute
+const PENDING_LOGIN_KEY = "orca-pending-login";
 
 export const PASSKEY_LOGIN = "passkey";
 
@@ -20,6 +17,8 @@ export function rememberLoginRedirect(url: string) {
 	}
 }
 
+// Only pages of this origin are allowed, so the stored value can't send the user
+// anywhere else.
 function isSameOriginPath(url: string): boolean {
 	try {
 		return (
@@ -30,14 +29,10 @@ function isSameOriginPath(url: string): boolean {
 	}
 }
 
-// Returns the page to go back to after logging in, once. Only pages of this
-// origin are allowed, so the value can't send the user anywhere else.
-export function takeLoginRedirect(): string | null {
+function readLoginRedirect(): { url: string; at: number } | null {
 	let stored: unknown;
 	try {
-		const raw = sessionStorage.getItem(LOGIN_REDIRECT_KEY);
-		sessionStorage.removeItem(LOGIN_REDIRECT_KEY);
-		stored = raw ? JSON.parse(raw) : null;
+		stored = JSON.parse(sessionStorage.getItem(LOGIN_REDIRECT_KEY) ?? "null");
 	} catch {
 		return null;
 	}
@@ -48,58 +43,93 @@ export function takeLoginRedirect(): string | null {
 		"at" in stored &&
 		typeof stored.url === "string" &&
 		typeof stored.at === "number" &&
-		isSameOriginPath(stored.url) &&
-		Date.now() - stored.at < LOGIN_REDIRECT_LIFETIME_MS
+		isSameOriginPath(stored.url)
 	) {
-		return stored.url;
+		return { url: stored.url, at: stored.at };
 	}
 	return null;
 }
 
-// Remembers how the user logs in: with a passkey or the ID of an OIDC provider.
-export function rememberLogin(method: string) {
+export function forgetLoginRedirect() {
 	try {
-		localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify({ method, at: Date.now() }));
-	} catch {
-		// Without storage, the user picks the login method every time
-	}
-}
-
-export function forgetLogin() {
-	try {
-		localStorage.removeItem(LAST_LOGIN_KEY);
+		sessionStorage.removeItem(LOGIN_REDIRECT_KEY);
 	} catch {
 		// Nothing was stored either
 	}
 }
 
-// Returns the last login method if its session ran its full lifetime.
-export function expiredLoginMethod(): string | null {
-	let stored: unknown;
+// Returns the page to go back to after logging in, once.
+export function takeLoginRedirect(): string | null {
+	const stored = readLoginRedirect();
+	forgetLoginRedirect();
+	return stored && Date.now() - stored.at < LOGIN_REDIRECT_LIFETIME_MS ? stored.url : null;
+}
+
+// Keeps the page for an automatic login, which can start long after the session
+// expired in a tab the user wasn't looking at.
+export function renewLoginRedirect() {
+	const stored = readLoginRedirect();
+	if (stored) {
+		rememberLoginRedirect(stored.url);
+	}
+}
+
+// Remembers how the user logged in: with a passkey or the ID of an OIDC provider.
+export function rememberLogin(method: string) {
 	try {
-		stored = JSON.parse(localStorage.getItem(LAST_LOGIN_KEY) ?? "null");
+		sessionStorage.removeItem(PENDING_LOGIN_KEY);
+		localStorage.setItem(LAST_LOGIN_KEY, method);
+	} catch {
+		// Without storage, the user picks the login method every time
+	}
+}
+
+export function hasLastLogin(): boolean {
+	try {
+		return localStorage.getItem(LAST_LOGIN_KEY) !== null;
+	} catch {
+		return false;
+	}
+}
+
+// Returns how the user logged in and forgets it, so an automatic login is only
+// tried once. A successful one is remembered again.
+export function takeLastLogin(): string | null {
+	try {
+		const method = localStorage.getItem(LAST_LOGIN_KEY);
+		localStorage.removeItem(LAST_LOGIN_KEY);
+		return method;
 	} catch {
 		return null;
 	}
-	if (
-		typeof stored === "object" &&
-		stored !== null &&
-		"method" in stored &&
-		"at" in stored &&
-		typeof stored.method === "string" &&
-		typeof stored.at === "number" &&
-		Date.now() - stored.at >= SESSION_LIFETIME_MS - SESSION_LIFETIME_TOLERANCE_MS
-	) {
-		return stored.method;
-	}
-	return null;
 }
 
-// Call it when the hub rejected the session. One that ended early was revoked,
-// for example by "Sign out everywhere", or the login failed. Neither may be
-// repeated later without the user asking for it.
-export function forgetUnexpiredLogin() {
-	if (!expiredLoginMethod()) {
-		forgetLogin();
+export function forgetLogin() {
+	takeLastLogin();
+	setPendingLogin(null);
+}
+
+// An OIDC login leaves the page, so it is only remembered once the user is back
+// with a session.
+export function setPendingLogin(providerId: string | null) {
+	try {
+		if (providerId) {
+			sessionStorage.setItem(PENDING_LOGIN_KEY, providerId);
+		} else {
+			sessionStorage.removeItem(PENDING_LOGIN_KEY);
+		}
+	} catch {
+		// Without storage, the user picks the login method every time
+	}
+}
+
+export function confirmPendingLogin() {
+	try {
+		const providerId = sessionStorage.getItem(PENDING_LOGIN_KEY);
+		if (providerId) {
+			rememberLogin(providerId);
+		}
+	} catch {
+		// Nothing was stored either
 	}
 }

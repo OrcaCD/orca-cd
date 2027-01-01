@@ -1,6 +1,8 @@
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { APP_URL } from "./const.ts";
-import { AUTH_COOKIE } from "./helpers/jwt.ts";
+import { decodeJwt } from "jose";
+import { api } from "./helpers/api.ts";
+import { AUTH_COOKIE, forgeToken } from "./helpers/jwt.ts";
 import { gotoApp } from "./helpers/navigation.ts";
 import { signInAtMock } from "./helpers/oidc-mock.ts";
 import {
@@ -14,8 +16,7 @@ import {
 } from "./helpers/oidc.ts";
 import { cleanup, createActiveUser, openSession, signOutUi } from "./helpers/users.ts";
 
-const LAST_LOGIN_KEY = "orca-last-login";
-const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_S = 24 * 60 * 60;
 
 // Created through the API as admin, the tests themselves use sessions of their own
 let adminContext: BrowserContext;
@@ -41,28 +42,49 @@ test.afterAll(async () => {
 	await adminContext.close();
 });
 
-/** Ends the session like the browser does, which drops the cookie when it expires */
-async function endSession(page: Page) {
-	await page.context().clearCookies({ name: AUTH_COOKIE });
+async function getSessionToken(page: Page) {
+	const cookie = (await page.context().cookies()).find(({ name }) => name === AUTH_COOKIE);
+	expect(cookie, "the page has a session").toBeDefined();
+	return cookie!.value;
 }
 
-/** Moves the last login a day back, as if the session ran its full lifetime */
-async function ageLastLogin(page: Page) {
-	await page.evaluate(
-		([key, age]) => {
-			const stored = localStorage.getItem(key);
-			if (stored) {
-				const login = JSON.parse(stored);
-				localStorage.setItem(key, JSON.stringify({ ...login, at: login.at - age }));
-			}
+async function setSessionToken(page: Page, value: string) {
+	await page.context().addCookies([
+		{
+			name: AUTH_COOKIE,
+			value,
+			domain: new URL(APP_URL).hostname,
+			path: "/",
+			httpOnly: true,
+			secure: true,
+			sameSite: "Strict",
 		},
-		[LAST_LOGIN_KEY, DAY_MS] as const,
-	);
+	]);
+}
+
+/** The same session, a minute after it ran its full lifetime */
+function expired(token: string) {
+	const exp = Math.floor(Date.now() / 1000) - 60;
+	return forgeToken({ ...decodeJwt(token), iat: exp - DAY_S, nbf: exp - DAY_S, exp });
 }
 
 async function expireSession(page: Page) {
-	await ageLastLogin(page);
-	await endSession(page);
+	await setSessionToken(page, expired(await getSessionToken(page)));
+}
+
+/** Revokes the session like another device does, so this browser keeps its cookie */
+async function revokeSession(page: Page) {
+	const token = await getSessionToken(page);
+	expect((await api(page, "POST", "/auth/logout-all")).status).toBe(200);
+	await setSessionToken(page, token);
+}
+
+/** SWR ignores a focus right after the page was loaded, so it is repeated */
+async function focusUntil(page: Page, assertion: () => Promise<void>) {
+	await expect(async () => {
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+		await assertion();
+	}).toPass({ timeout: 15_000 });
 }
 
 async function signInWithProvider(page: Page) {
@@ -70,6 +92,7 @@ async function signInWithProvider(page: Page) {
 	await clickProvider(page, provider);
 	await signInAtMock(page, user.sub);
 	await page.waitForURL("/");
+	await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 	return user;
 }
 
@@ -125,11 +148,7 @@ test.describe("expired session", () => {
 		await expireSession(user.page);
 
 		const login = user.page.waitForResponse((r) => r.url().endsWith("/passkeys/login/finish"));
-		await expect(async () => {
-			// SWR ignores a focus right after the page was loaded
-			await user.page.evaluate(() => window.dispatchEvent(new Event("focus")));
-			await user.page.waitForURL("/login", { timeout: 1_000 });
-		}).toPass({ timeout: 15_000 });
+		await focusUntil(user.page, () => user.page.waitForURL("/login", { timeout: 1_000 }));
 
 		expect((await login).status()).toBe(200);
 		await user.page.waitForURL("/applications");
@@ -163,6 +182,45 @@ test.describe("expired session", () => {
 		await expect(user.page.getByText("passkey authentication failed")).toBeVisible();
 	});
 
+	test("waits for the focus and still returns to the page", async ({ browser }) => {
+		const user = await createActiveUser(admin, browser);
+		await expireSession(user.page);
+		await user.page.addInitScript(() => {
+			document.hasFocus = () => false;
+		});
+		const attempts = recordLoginAttempts(user.page);
+		await user.page.goto("/applications");
+		await user.page.waitForURL("/login");
+		await expectStaysSignedOut(user.page, attempts);
+
+		// The user comes back an hour later
+		await user.page.evaluate(() => {
+			const key = "orca-login-redirect";
+			const stored = JSON.parse(sessionStorage.getItem(key)!);
+			sessionStorage.setItem(key, JSON.stringify({ ...stored, at: stored.at - 60 * 60 * 1000 }));
+		});
+		await user.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+		await user.page.waitForURL("/applications");
+		expect((await getProfile(user.page)).email).toBe(user.email);
+	});
+
+	test("stays signed out while the hub is unavailable", async ({ browser }) => {
+		const user = await createActiveUser(admin, browser);
+		await gotoApp(user.page, "/applications");
+		await revokeSession(user.page);
+		await focusUntil(user.page, () => user.page.waitForURL("/login", { timeout: 1_000 }));
+
+		let failures = 0;
+		await user.page.route("**/api/v1/auth/profile", async (route) => {
+			failures++;
+			await route.fulfill({ status: 502, body: "" });
+		});
+		await focusUntil(user.page, async () => expect(failures).toBeGreaterThan(0));
+
+		await expectStaysSignedOut(user.page, recordLoginAttempts(user.page));
+	});
+
 	test("does not ask again after the automatic login was left", async ({ browser }) => {
 		const { page } = await openSession(browser);
 		await signInWithProvider(page);
@@ -183,8 +241,9 @@ test.describe("expired session", () => {
 test.describe("no automatic login", () => {
 	test("after signing out", async ({ browser }) => {
 		const user = await createActiveUser(admin, browser);
-		await ageLastLogin(user.page);
+		const token = await getSessionToken(user.page);
 		await signOutUi(user.page);
+		await setSessionToken(user.page, expired(token));
 
 		const attempts = recordLoginAttempts(user.page);
 		await user.page.goto("/applications");
@@ -194,15 +253,20 @@ test.describe("no automatic login", () => {
 
 	test("after the session was revoked", async ({ browser }) => {
 		const user = await createActiveUser(admin, browser);
-		await endSession(user.page);
+		await revokeSession(user.page);
 
 		const attempts = recordLoginAttempts(user.page);
 		await user.page.goto("/applications");
 		await user.page.waitForURL("/login");
 		await expectStaysSignedOut(user.page, attempts);
+	});
 
-		// Nor when the revoked session would have expired by now
-		await ageLastLogin(user.page);
+	test("after the session was revoked and expired before the next visit", async ({ browser }) => {
+		const user = await createActiveUser(admin, browser);
+		await revokeSession(user.page);
+		await expireSession(user.page);
+
+		const attempts = recordLoginAttempts(user.page);
 		await user.page.goto("/applications");
 		await user.page.waitForURL("/login");
 		await expectStaysSignedOut(user.page, attempts);
