@@ -1,11 +1,24 @@
 import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { Badge } from "@/components/ui/badge";
-import { statusDotClass, type StatusIndicator } from "@/lib/status-tone";
+import { statusDotClass, type StatusIndicator, type StatusTone } from "@/lib/status-tone";
 import { cn } from "@/lib/utils";
 
+const badgeStyles: Record<
+	StatusTone,
+	{ variant: "success" | "destructive" | "secondary"; className?: string }
+> = {
+	ok: { variant: "success" },
+	progress: { variant: "secondary" },
+	warning: {
+		variant: "secondary",
+		className: "bg-amber-500/20 text-amber-700 dark:text-amber-400",
+	},
+	error: { variant: "destructive" },
+	unknown: { variant: "secondary" },
+};
+
 export function StatusBadge({ status, hint }: { status: StatusIndicator; hint?: string }) {
-	const variant =
-		status.tone === "ok" ? "success" : status.tone === "error" ? "destructive" : "secondary";
+	const { variant, className } = badgeStyles[status.tone];
 	const content = (
 		<>
 			<span
@@ -21,14 +34,18 @@ export function StatusBadge({ status, hint }: { status: StatusIndicator; hint?: 
 			{hint ? (
 				<InfoTooltip>
 					<InfoTooltipTrigger
-						render={<Badge tabIndex={0} variant={variant} className="cursor-help" />}
+						render={
+							<Badge tabIndex={0} variant={variant} className={cn("cursor-help", className)} />
+						}
 					>
 						{content}
 					</InfoTooltipTrigger>
 					<InfoTooltipContent>{hint}</InfoTooltipContent>
 				</InfoTooltip>
 			) : (
-				<Badge variant={variant}>{content}</Badge>
+				<Badge variant={variant} className={className}>
+					{content}
+				</Badge>
 			)}
 		</div>
 	);

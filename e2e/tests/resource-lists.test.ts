@@ -214,3 +214,37 @@ test("deleting an agent requires confirmation in both layouts", async ({ page })
 		await expect(page.getByRole("link", { name: resources.agents.name })).toBeVisible();
 	}
 });
+
+test("an agent status has the same color in the overview, the grid and the table", async ({
+	page,
+}) => {
+	const agents = [
+		{ name: "Reachable", status: "online" },
+		{ name: "Unreachable", status: "offline" },
+		{ name: "Broken Docker", status: "error" },
+	].map((agent) => ({ ...resources.agents, ...agent, id: agent.status }));
+	await page.route("**/api/v1/agents", (route) => route.fulfill({ json: agents }));
+
+	const dotColors = async (container: string) => {
+		const colors: string[] = [];
+		for (const { name } of agents) {
+			const dot = page
+				.locator(container)
+				.filter({ has: page.getByRole("link", { name, exact: true }) })
+				.locator(".rounded-full:empty")
+				.first();
+			colors.push(await dot.evaluate((element) => getComputedStyle(element).backgroundColor));
+		}
+		return colors;
+	};
+
+	await page.goto("/");
+	const overview = await dotColors("li");
+	expect(new Set(overview).size).toBe(agents.length);
+
+	await page.goto("/agents");
+	await page.getByLabel("Grid view", { exact: true }).click();
+	expect(await dotColors("[data-slot='card']")).toEqual(overview);
+	await page.getByLabel("Table view", { exact: true }).click();
+	expect(await dotColors("tr")).toEqual(overview);
+});

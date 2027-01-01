@@ -3,21 +3,16 @@ import { Link } from "@tanstack/react-router";
 import { CircleCheck, Server } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { agentIndicators } from "@/lib/agent-status";
 import { AgentStatus, type Agent } from "@/lib/agents";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
 import { Metric, MetricCardHeader } from "@/components/metric-card";
-import { statusDotClass, type StatusTone } from "@/lib/status-tone";
+import { statusDotClass } from "@/lib/status-tone";
 
 const maxListedAgents = 3;
 
 const statusOrder: AgentStatus[] = [AgentStatus.Offline, AgentStatus.Error, AgentStatus.Online];
-
-const statusTones: Record<AgentStatus, StatusTone> = {
-	[AgentStatus.Online]: "ok",
-	[AgentStatus.Offline]: "error",
-	[AgentStatus.Error]: "warning",
-};
 
 export function AgentsStatusCard({ agents }: { agents: Agent[] | undefined }) {
 	const online = agents?.filter((agent) => agent.status === AgentStatus.Online).length ?? 0;
@@ -64,7 +59,7 @@ export function AgentsStatusCard({ agents }: { agents: Agent[] | undefined }) {
 										<span
 											className={cn(
 												"size-2 shrink-0 rounded-full",
-												statusDotClass[statusTones[agent.status]],
+												statusDotClass[agentIndicators[agent.status].tone],
 											)}
 										/>
 										{/* The detail wraps below the name when space runs out instead of being cut off,

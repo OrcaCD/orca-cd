@@ -127,7 +127,7 @@ function ConnectedState({
 	if (agent.status === AgentStatus.Error) {
 		return (
 			<div role="status" className="flex flex-col items-center gap-2 py-6 text-center">
-				<OctagonAlert className="size-10 text-red-500" aria-hidden="true" />
+				<OctagonAlert className="size-10 text-amber-500" aria-hidden="true" />
 				<p className="font-medium">{m.agentSetupConnectedWithError({ name: agent.name })}</p>
 				<p className="max-w-md text-sm text-muted-foreground">{m.agentStatusErrorDescription()}</p>
 			</div>
