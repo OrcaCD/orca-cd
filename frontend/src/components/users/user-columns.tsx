@@ -18,6 +18,7 @@ import { m } from "@/lib/paraglide/messages";
 import { dataTableFeatures } from "@/components/tables/table-features";
 import { RoleBadges } from "@/components/roles/role-badge";
 import { roleName } from "@/lib/roles";
+import { toastError } from "@/components/toast-error";
 
 export const columns: ColumnDef<typeof dataTableFeatures, UserDetail>[] = [
 	{
@@ -83,10 +84,7 @@ export const columns: ColumnDef<typeof dataTableFeatures, UserDetail>[] = [
 					await deleteUser(row.original.id);
 					toast.add({ type: "success", title: m.userDeleted() });
 				} catch (err) {
-					toast.add({
-						type: "error",
-						title: err instanceof Error ? err.message : m.failedDeleteUser(),
-					});
+					toastError(err, m.failedDeleteUser());
 				}
 			}
 
@@ -103,7 +101,7 @@ export const columns: ColumnDef<typeof dataTableFeatures, UserDetail>[] = [
 						></DropdownMenuTrigger>
 						<DialogDropdownMenuContent align="end">
 							<DropdownMenuGroup>
-								<UpsertUserDialog user={row.original} asDropdownItem />
+								<UpsertUserDialog user={row.original} />
 								<DropdownMenuSeparator />
 								<ConfirmationDialog
 									onConfirm={() => handleDelete()}

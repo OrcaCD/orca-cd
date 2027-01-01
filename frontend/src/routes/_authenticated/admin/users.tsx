@@ -1,10 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useFetch } from "@/lib/api";
-import { type UserDetail } from "@/lib/users";
-import { UserDataTable } from "@/components/users/user-table";
-import { columns } from "@/components/users/user-columns";
+import { useUsers } from "@/lib/users";
+import { UserTable } from "@/components/users/user-table";
 import { m } from "@/lib/paraglide/messages";
 import { ResourceTableSkeleton } from "@/components/resources/collection-states";
+import ErrorAlert from "@/components/alerts/error-alert";
 
 export const Route = createFileRoute("/_authenticated/admin/users")({
 	component: UsersPage,
@@ -18,14 +17,16 @@ export const Route = createFileRoute("/_authenticated/admin/users")({
 });
 
 function UsersPage() {
-	const { data: users, isLoading } = useFetch<UserDetail[]>("/admin/users");
+	const { data: users, error, isLoading } = useUsers();
 
 	return (
 		<div className="flex flex-col gap-6">
 			{isLoading ? (
 				<ResourceTableSkeleton label={m.loadingUsers()} />
+			) : error && !users ? (
+				<ErrorAlert title={m.somethingWentWrong()} error={error} />
 			) : (
-				<UserDataTable columns={columns} data={users || []} />
+				<UserTable users={users ?? []} />
 			)}
 		</div>
 	);

@@ -25,6 +25,7 @@ import {
 	useNewClientIp,
 	type ApiOidcProvider,
 } from "./helpers/oidc.ts";
+import { newAuthenticatedContext } from "./helpers/setup.ts";
 
 // Run all tests in this file without authentication
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -53,10 +54,7 @@ let admin: Page;
 const createdProviderIds: string[] = [];
 
 test.beforeAll(async ({ browser }) => {
-	adminContext = await browser.newContext({
-		baseURL: APP_URL,
-		storageState: "playwright/.auth/user.json",
-	});
+	adminContext = await newAuthenticatedContext(browser);
 	admin = await adminContext.newPage();
 	await admin.goto(`${APP_URL}/api/v1/health`);
 });
@@ -114,10 +112,17 @@ test.describe("Login page", () => {
 		await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
 	});
 
-	for (const [error, message] of Object.entries(LOGIN_ERRORS)) {
+	// The other errors are covered by the sign-ins that lead to them.
+	for (const error of [
+		"internal_error",
+		"account_creation_failed",
+		"account_update_failed",
+		"token_generation_failed",
+		"role_sync_failed",
+	] as const) {
 		test(`shows a message for the error ${error}`, async ({ page }) => {
 			await page.goto(`/login?error=${error}`);
-			await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible();
+			await expect(page.getByRole("alert").filter({ hasText: LOGIN_ERRORS[error] })).toBeVisible();
 		});
 	}
 
@@ -418,6 +423,7 @@ test.describe("Profile claims", () => {
 			await signIn(page, provider, user.sub);
 
 			await expectLoginError(page, "authentication_failed");
+			expect((await listUsers(admin)).filter((item) => item.name === user.name)).toEqual([]);
 		});
 	}
 
@@ -442,16 +448,6 @@ test.describe("Failures at the identity provider", () => {
 		await denyAtMock(page);
 
 		await expectLoginError(page, "access_denied");
-	});
-
-	test("fail if the profile has no email", async ({ page }) => {
-		const provider = await makeProvider();
-		const user = await createMockUser({ email: undefined, email_verified: undefined });
-
-		await signIn(page, provider, user.sub);
-
-		await expectLoginError(page, "authentication_failed");
-		expect((await listUsers(admin)).filter((item) => item.name === user.name)).toEqual([]);
 	});
 
 	test("fail if the client secret is wrong", async ({ page }) => {

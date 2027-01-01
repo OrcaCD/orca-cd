@@ -1,10 +1,6 @@
 import {
-	columnFilteringFeature,
 	columnVisibilityFeature,
-	createFilteredRowModel,
 	createSortedRowModel,
-	globalFilteringFeature,
-	rowSelectionFeature,
 	rowSortingFeature,
 	sortFn_alphanumeric,
 	sortFn_datetime,
@@ -13,12 +9,8 @@ import {
 } from "@tanstack/react-table";
 
 export const dataTableFeatures = tableFeatures({
-	columnFilteringFeature,
 	columnVisibilityFeature,
-	globalFilteringFeature,
-	rowSelectionFeature,
 	rowSortingFeature,
-	filteredRowModel: createFilteredRowModel(),
 	sortedRowModel: createSortedRowModel(),
 	sortFns: {
 		alphanumeric: sortFn_alphanumeric,

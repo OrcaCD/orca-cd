@@ -1,5 +1,3 @@
-import { Bell, Container, GitBranch, KeyRound, Server, type LucideIcon } from "lucide-react";
-import { m } from "@/lib/paraglide/messages";
 import {
 	permissionActions,
 	permissionResources,
@@ -25,7 +23,7 @@ export interface RoleDraft {
 }
 
 function emptyGrants(): Grants {
-	return { application: {}, repository: {}, agent: {}, notification: {}, api_token: {} };
+	return Object.fromEntries(permissionResources.map((resource) => [resource, {}])) as Grants;
 }
 
 export function toDraft(role: Role | null): RoleDraft {
@@ -86,13 +84,13 @@ export function draftKey(draft: RoleDraft): string {
 
 function sortActions(
 	resource: PermissionResource,
-	actions: PermissionAction[],
+	actions: readonly PermissionAction[],
 ): PermissionAction[] {
 	return permissionActions[resource].filter((action) => actions.includes(action));
 }
 
 // Every action includes viewing the resource, as the hub grants read with it.
-export function isReadImplied(actions: PermissionAction[]): boolean {
+export function isReadImplied(actions: readonly PermissionAction[]): boolean {
 	return actions.some((action) => action !== "read");
 }
 
@@ -105,7 +103,7 @@ export function setActions(
 	grants: Grants,
 	resource: PermissionResource,
 	key: string,
-	actions: PermissionAction[],
+	actions: readonly PermissionAction[],
 ): Grants {
 	const next = { ...grants, [resource]: { ...grants[resource] } };
 	if (actions.length === 0 && key === ALL) {
@@ -150,78 +148,4 @@ export function countGrants(grants: Grants): number {
 			sum + Object.values(grants[resource]).reduce((count, actions) => count + actions.length, 0),
 		0,
 	);
-}
-
-export const resourceIcons: Record<PermissionResource, LucideIcon> = {
-	application: Container,
-	repository: GitBranch,
-	agent: Server,
-	notification: Bell,
-	api_token: KeyRound,
-};
-
-export const resourceLabels: Record<PermissionResource, () => string> = {
-	application: () => m.navApplications(),
-	repository: () => m.navRepositories(),
-	agent: () => m.navAgents(),
-	notification: () => m.navNotifications(),
-	api_token: () => m.apiTokens(),
-};
-
-export const allResourcesLabels: Record<PermissionResource, () => string> = {
-	application: () => m.allApplications(),
-	repository: () => m.allRepositories(),
-	agent: () => m.allAgents(),
-	notification: () => m.allNotifications(),
-	api_token: () => m.ownApiTokens(),
-};
-
-export const actionLabels: Record<PermissionAction, () => string> = {
-	read: () => m.permissionRead(),
-	create: () => m.permissionCreate(),
-	update: () => m.permissionUpdate(),
-	delete: () => m.permissionDelete(),
-	deploy: () => m.permissionDeploy(),
-	pull_images: () => m.permissionPullImages(),
-	rollback: () => m.permissionRollback(),
-	sync: () => m.permissionSync(),
-	inspect: () => m.permissionInspect(),
-	upgrade: () => m.permissionUpgrade(),
-};
-
-export function actionDescription(resource: PermissionResource, action: PermissionAction): string {
-	switch (`${resource}.${action}`) {
-		case "application.update":
-			return m.permissionApplicationUpdateDescription();
-		case "application.deploy":
-			return m.permissionApplicationDeployDescription();
-		case "application.pull_images":
-			return m.permissionApplicationPullImagesDescription();
-		case "application.rollback":
-			return m.permissionApplicationRollbackDescription();
-		case "application.delete":
-			return m.permissionApplicationDeleteDescription();
-		case "application.inspect":
-			return m.permissionApplicationInspectDescription();
-		case "repository.update":
-			return m.permissionRepositoryUpdateDescription();
-		case "repository.sync":
-			return m.permissionRepositorySyncDescription();
-		case "repository.delete":
-			return m.permissionRepositoryDeleteDescription();
-		case "agent.update":
-			return m.permissionAgentUpdateDescription();
-		case "agent.delete":
-			return m.permissionAgentDeleteDescription();
-		case "agent.inspect":
-			return m.permissionAgentInspectDescription();
-		case "agent.upgrade":
-			return m.permissionAgentUpgradeDescription();
-		case "notification.update":
-			return m.permissionNotificationUpdateDescription();
-		case "api_token.create":
-			return m.permissionApiTokenCreateDescription();
-		default:
-			return "";
-	}
 }

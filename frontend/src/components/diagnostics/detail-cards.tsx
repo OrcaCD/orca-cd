@@ -12,7 +12,9 @@ import {
 	formatDurationMs,
 	isPollerStalled,
 	isWalLarge,
+	maintenanceJobs,
 	type DiagnosticsDatabase,
+	type DiagnosticsJob,
 	type DiagnosticsMaintenance,
 	type DiagnosticsWorkers,
 } from "@/lib/diagnostics";
@@ -212,15 +214,9 @@ export function WorkersCard({
 }
 
 function MaintenanceStatusValue({
-	startedAt,
-	intervalSeconds,
-	lastRunAt,
-	lastError,
+	job: { startedAt, intervalSeconds, lastRunAt, lastError },
 }: {
-	startedAt: string | null;
-	intervalSeconds: number;
-	lastRunAt: string | null;
-	lastError: string | null;
+	job: DiagnosticsJob;
 }) {
 	if (lastError) {
 		return (
@@ -266,73 +262,31 @@ function MaintenanceStatusValue({
 	);
 }
 
-export function MaintenanceCard({ maintenance }: { maintenance: DiagnosticsMaintenance }) {
-	const { vacuum, healthHistoryPruner, githubTriggersPruner } = maintenance;
+function lastRunResult(job: DiagnosticsMaintenance[keyof DiagnosticsMaintenance]): string {
+	if ("lastDurationMs" in job) {
+		return m.diagnosticsMaintenanceVacuumHint({ duration: formatDurationMs(job.lastDurationMs) });
+	}
+	return job.lastPrunedRows === 1
+		? m.diagnosticsMaintenancePrunedRowsSingle()
+		: m.diagnosticsMaintenancePrunedRows({ count: formatCount(job.lastPrunedRows) });
+}
 
+export function MaintenanceCard({ maintenance }: { maintenance: DiagnosticsMaintenance }) {
 	return (
 		<DetailCard icon={CalendarClock} title={m.diagnosticsMaintenanceTitle()}>
 			<div className="divide-border divide-y">
-				<StatRow
-					label={m.diagnosticsMaintenanceVacuum()}
-					sub={m.diagnosticsMaintenanceVacuumCadence()}
-					value={
-						<MaintenanceStatusValue
-							startedAt={vacuum.startedAt}
-							intervalSeconds={vacuum.intervalSeconds}
-							lastRunAt={vacuum.lastRunAt}
-							lastError={vacuum.lastError}
+				{maintenanceJobs.map(({ key, label, cadence }) => {
+					const job = maintenance[key];
+					return (
+						<StatRow
+							key={key}
+							label={label()}
+							sub={cadence()}
+							value={<MaintenanceStatusValue job={job} />}
+							hint={job.lastRunAt && !job.lastError ? lastRunResult(job) : undefined}
 						/>
-					}
-					hint={
-						vacuum.lastRunAt && !vacuum.lastError
-							? m.diagnosticsMaintenanceVacuumHint({
-									duration: formatDurationMs(vacuum.lastDurationMs),
-								})
-							: undefined
-					}
-				/>
-				<StatRow
-					label={m.diagnosticsMaintenanceHealthPruner()}
-					sub={m.diagnosticsMaintenanceHealthPrunerCadence()}
-					value={
-						<MaintenanceStatusValue
-							startedAt={healthHistoryPruner.startedAt}
-							intervalSeconds={healthHistoryPruner.intervalSeconds}
-							lastRunAt={healthHistoryPruner.lastRunAt}
-							lastError={healthHistoryPruner.lastError}
-						/>
-					}
-					hint={
-						healthHistoryPruner.lastRunAt && !healthHistoryPruner.lastError
-							? healthHistoryPruner.lastPrunedRows === 1
-								? m.diagnosticsMaintenancePrunedRowsSingle()
-								: m.diagnosticsMaintenancePrunedRows({
-										count: formatCount(healthHistoryPruner.lastPrunedRows),
-									})
-							: undefined
-					}
-				/>
-				<StatRow
-					label={m.diagnosticsMaintenanceGhaPruner()}
-					sub={m.diagnosticsMaintenanceGhaPrunerCadence()}
-					value={
-						<MaintenanceStatusValue
-							startedAt={githubTriggersPruner.startedAt}
-							intervalSeconds={githubTriggersPruner.intervalSeconds}
-							lastRunAt={githubTriggersPruner.lastRunAt}
-							lastError={githubTriggersPruner.lastError}
-						/>
-					}
-					hint={
-						githubTriggersPruner.lastRunAt && !githubTriggersPruner.lastError
-							? githubTriggersPruner.lastPrunedRows === 1
-								? m.diagnosticsMaintenancePrunedRowsSingle()
-								: m.diagnosticsMaintenancePrunedRows({
-										count: formatCount(githubTriggersPruner.lastPrunedRows),
-									})
-							: undefined
-					}
-				/>
+					);
+				})}
 			</div>
 		</DetailCard>
 	);

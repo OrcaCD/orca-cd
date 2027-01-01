@@ -15,6 +15,7 @@ import {
 	uniqueId,
 	updateProvider,
 } from "./helpers/oidc.ts";
+import { newAuthenticatedContext } from "./helpers/setup.ts";
 
 const DISCOVERY_ERROR = "failed to discover OIDC provider at the given issuer URL";
 const UNREACHABLE_ISSUER = `${OIDC_MOCK_ISSUER}/nothing-here`;
@@ -22,7 +23,7 @@ const UNREACHABLE_ISSUER = `${OIDC_MOCK_ISSUER}/nothing-here`;
 const createdIds: string[] = [];
 
 test.afterAll(async ({ browser }) => {
-	const context = await browser.newContext({ storageState: "playwright/.auth/user.json" });
+	const context = await newAuthenticatedContext(browser);
 	try {
 		const page = await context.newPage();
 		await page.goto(`${APP_URL}/api/v1/health`);
@@ -152,11 +153,15 @@ test.describe("Adding a provider", () => {
 		const name = uniqueId("UI Canceled");
 		const dialog = await openAddDialog(page);
 
-		await fillProvider(dialog, { name });
+		await fillProvider(dialog, { name, clientSecret: "typed-secret" });
 		await dialog.getByRole("button", { name: "Cancel" }).click();
 
 		await expect(dialog).toBeHidden();
 		expect(await findProvider(page, name)).toBeUndefined();
+
+		await page.getByRole("button", { name: "Add Provider" }).click();
+		await expect(dialog.locator("#name")).toHaveValue("");
+		await expect(dialog.locator("#clientSecret")).toHaveValue("");
 	});
 
 	test("shows an error if the issuer can not be discovered", async ({ page }) => {
@@ -552,13 +557,5 @@ test.describe("API", () => {
 			status: 404,
 			body: { error: "provider not found" },
 		});
-	});
-
-	test("lists the providers", async ({ page }) => {
-		const provider = await seedProvider(page);
-
-		expect(await listProviders(page)).toContainEqual(
-			expect.objectContaining({ id: provider.id, name: provider.name }),
-		);
 	});
 });

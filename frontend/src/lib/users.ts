@@ -1,4 +1,4 @@
-import { fetcher } from "./api";
+import { fetcher, useFetch } from "./api";
 import type { UserRole } from "./roles";
 
 export interface UserDetail {
@@ -12,38 +12,32 @@ export interface UserDetail {
 	updatedAt: string;
 }
 
-interface UserDetailWithEnrollment extends UserDetail {
-	enrollmentToken: string;
-}
-
-interface UserDetailWithOptionalEnrollment extends UserDetail {
+interface UserWithEnrollment extends UserDetail {
+	/** Only set when the user has to register a new passkey. */
 	enrollmentToken?: string;
 }
 
-interface CreateUserRequest {
+interface UserRequest {
 	name: string;
 	email: string;
 	roleIds: string[];
 }
 
-interface UpdateUserRequest {
-	name: string;
-	email: string;
-	roleIds: string[];
-	resetPasskeys?: boolean;
-}
-
-export function createUser(data: CreateUserRequest): Promise<UserDetailWithEnrollment> {
-	return fetcher<UserDetailWithEnrollment>("/admin/users", "POST", data);
+export function createUser(data: UserRequest): Promise<UserWithEnrollment> {
+	return fetcher<UserWithEnrollment>("/admin/users", "POST", data);
 }
 
 export function updateUser(
 	id: string,
-	data: UpdateUserRequest,
-): Promise<UserDetailWithOptionalEnrollment> {
-	return fetcher<UserDetailWithOptionalEnrollment>(`/admin/users/${id}`, "PUT", data);
+	data: UserRequest & { resetPasskeys: boolean },
+): Promise<UserWithEnrollment> {
+	return fetcher<UserWithEnrollment>(`/admin/users/${id}`, "PUT", data);
 }
 
 export async function deleteUser(id: string): Promise<void> {
 	await fetcher(`/admin/users/${id}`, "DELETE");
+}
+
+export function useUsers() {
+	return useFetch<UserDetail[]>("/admin/users");
 }

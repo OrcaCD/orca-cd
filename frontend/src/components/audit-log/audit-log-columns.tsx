@@ -12,6 +12,7 @@ import {
 	Settings,
 	ShieldUser,
 	User as UserIcon,
+	type LucideIcon,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -23,28 +24,20 @@ import {
 	auditEventLabel,
 	auditTargetDisplayName,
 	auditTargetTypeLabel,
+	isReleaseAgeSettings,
 	TargetType,
 	type AuditLog,
 } from "@/lib/audit-log";
 import { useAuth } from "@/lib/auth";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
-import type { RepositoryProvider } from "@/lib/repositories";
-import { GitProviderIcon } from "@/components/repositories/git-provider-icon";
+import { repositoryProviders, type RepositoryProvider } from "@/lib/repositories";
 import { cn } from "@/lib/utils";
 import { auditLogTableFeatures } from "./audit-log-table-features";
-
-const repositoryProviders = new Set<string>([
-	"github",
-	"gitlab",
-	"generic",
-	"bitbucket",
-	"azure_devops",
-	"gitea",
-]);
+import { GitProviderIcon } from "@/components/repositories/git-provider-icon";
 
 function isRepositoryProvider(value: string | null | undefined): value is RepositoryProvider {
-	return typeof value === "string" && repositoryProviders.has(value);
+	return repositoryProviders.some((provider) => provider === value);
 }
 
 function AuditActorCell({ log }: { log: AuditLog }) {
@@ -113,100 +106,71 @@ function AuditActorCell({ log }: { log: AuditLog }) {
 	);
 }
 
+/** Of targets that have no icon of their own. */
+const targetIcons: Record<string, LucideIcon> = {
+	[TargetType.Repository]: GitBranch,
+	[TargetType.OidcProvider]: IdCard,
+	[TargetType.Role]: ShieldUser,
+	[TargetType.ApiToken]: KeyRound,
+	[TargetType.Passkey]: Fingerprint,
+	[TargetType.Settings]: Settings,
+};
+
+const defaultIconNames: Record<string, string> = {
+	[TargetType.Application]: "box",
+	[TargetType.Agent]: "server",
+};
+
+const targetPages: Record<string, "/applications/$id" | "/agents/$id" | "/repositories/$id"> = {
+	[TargetType.Application]: "/applications/$id",
+	[TargetType.Agent]: "/agents/$id",
+	[TargetType.Repository]: "/repositories/$id",
+};
+
 function AuditTargetIcon({ log }: { log: AuditLog }) {
 	const deleted = Boolean(log.targetDeleted);
-	const mutedContainer =
-		"flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground";
-	const activeContainer =
-		"flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary";
 
-	switch (log.targetType) {
-		case TargetType.Application:
-			return (
-				<span className={deleted ? mutedContainer : activeContainer} aria-hidden="true">
-					<StaticLucideIcon name={log.targetIcon || "box"} className="size-3.5" />
-				</span>
-			);
-		case TargetType.Agent:
-			return (
-				<span className={deleted ? mutedContainer : activeContainer} aria-hidden="true">
-					<StaticLucideIcon name={log.targetIcon || "server"} className="size-3.5" />
-				</span>
-			);
-		case TargetType.Repository:
-			if (!deleted && isRepositoryProvider(log.targetIcon)) {
-				return (
-					<span
-						className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted/60"
-						aria-hidden="true"
-					>
-						<GitProviderIcon provider={log.targetIcon} alt="" className="size-4" />
-					</span>
-				);
-			}
-			return (
-				<span className={mutedContainer} aria-hidden="true">
-					<GitBranch className="size-3.5" />
-				</span>
-			);
-		case TargetType.User:
-			if (!deleted && log.targetId) {
-				return (
-					<Avatar className="size-6 shrink-0 after:pointer-events-none" aria-hidden="true">
-						<AvatarFallback>
-							<Blobatar name={log.targetId} className="size-6" />
-						</AvatarFallback>
-					</Avatar>
-				);
-			}
-			return (
-				<Avatar className="size-6 shrink-0" aria-hidden="true">
-					<AvatarFallback>
-						<UserIcon className="size-3.5 text-muted-foreground" />
-					</AvatarFallback>
-				</Avatar>
-			);
-		case TargetType.OidcProvider:
-			return (
-				<span className={mutedContainer} aria-hidden="true">
-					<IdCard className="size-3.5" />
-				</span>
-			);
-		case TargetType.Role:
-			return (
-				<span className={mutedContainer} aria-hidden="true">
-					<ShieldUser className="size-3.5" />
-				</span>
-			);
-		case TargetType.ApiToken:
-			return (
-				<span className={mutedContainer} aria-hidden="true">
-					<KeyRound className="size-3.5" />
-				</span>
-			);
-		case TargetType.Passkey:
-			return (
-				<span className={mutedContainer} aria-hidden="true">
-					<Fingerprint className="size-3.5" />
-				</span>
-			);
-		case TargetType.Settings:
-			return (
-				<span className={mutedContainer} aria-hidden="true">
-					{log.targetId === "release-age" ? (
-						<Hourglass className="size-3.5" />
+	if (log.targetType === TargetType.User) {
+		return (
+			<Avatar className="size-6 shrink-0 after:pointer-events-none" aria-hidden="true">
+				<AvatarFallback>
+					{!deleted && log.targetId ? (
+						<Blobatar name={log.targetId} className="size-6" />
 					) : (
-						<Settings className="size-3.5" />
+						<UserIcon className="size-3.5 text-muted-foreground" />
 					)}
-				</span>
-			);
-		default:
-			return (
-				<span className={mutedContainer} aria-hidden="true">
-					<Box className="size-3.5" />
-				</span>
-			);
+				</AvatarFallback>
+			</Avatar>
+		);
 	}
+
+	const defaultIconName = defaultIconNames[log.targetType];
+	const provider =
+		!deleted && log.targetType === TargetType.Repository && isRepositoryProvider(log.targetIcon)
+			? log.targetIcon
+			: null;
+	const Icon = isReleaseAgeSettings(log) ? Hourglass : (targetIcons[log.targetType] ?? Box);
+	return (
+		<span
+			className={cn(
+				"flex size-6 shrink-0 items-center justify-center rounded-md",
+				defaultIconName && !deleted
+					? "bg-primary/10 text-primary"
+					: provider
+						? "bg-muted/60"
+						: "bg-muted text-muted-foreground",
+			)}
+			aria-hidden="true"
+		>
+			{defaultIconName ? (
+				<StaticLucideIcon name={log.targetIcon || defaultIconName} className="size-3.5" />
+			) : provider ? (
+				<GitProviderIcon provider={provider} alt="" className="size-4" />
+			) : (
+				<Icon className="size-3.5" />
+			)}
+		</span>
+	);
 }
 
 function AuditResourceCell({ log }: { log: AuditLog }) {
@@ -215,61 +179,41 @@ function AuditResourceCell({ log }: { log: AuditLog }) {
 		return <span className="text-muted-foreground">—</span>;
 	}
 
-	const labelClass = cn(
-		"truncate max-w-64",
-		log.targetDeleted ? "text-muted-foreground" : "font-medium text-foreground",
-	);
-	const linkClass =
-		"truncate max-w-64 font-medium text-foreground underline-offset-2 hover:text-primary hover:underline";
+	const page = log.targetDeleted ? undefined : targetPages[log.targetType];
+	const linkProps = {
+		onClick: (e: React.MouseEvent) => e.stopPropagation(),
+		className:
+			"truncate max-w-64 font-medium text-foreground underline-offset-2 hover:text-primary hover:underline",
+	};
 
 	let label: React.ReactNode;
-	if (displayName) {
-		if (!log.targetDeleted && log.targetId && log.targetType === TargetType.Application) {
-			label = (
-				<Link
-					to="/applications/$id"
-					params={{ id: log.targetId }}
-					onClick={(e) => e.stopPropagation()}
-					className={linkClass}
-				>
-					{displayName}
-				</Link>
-			);
-		} else if (!log.targetDeleted && log.targetId && log.targetType === TargetType.Agent) {
-			label = (
-				<Link
-					to="/agents/$id"
-					params={{ id: log.targetId }}
-					onClick={(e) => e.stopPropagation()}
-					className={linkClass}
-				>
-					{displayName}
-				</Link>
-			);
-		} else if (!log.targetDeleted && log.targetId && log.targetType === TargetType.Repository) {
-			label = (
-				<Link
-					to="/repositories/$id"
-					params={{ id: log.targetId }}
-					onClick={(e) => e.stopPropagation()}
-					className={linkClass}
-				>
-					{displayName}
-				</Link>
-			);
-		} else if (log.targetType === TargetType.Settings && log.targetId === "release-age") {
-			label = (
-				<Link to="/admin/release-age" onClick={(e) => e.stopPropagation()} className={linkClass}>
-					{displayName}
-				</Link>
-			);
-		} else {
-			label = <span className={labelClass}>{displayName}</span>;
-		}
-	} else {
+	if (!displayName) {
 		label = (
 			<span className="truncate max-w-44 font-mono text-xs text-muted-foreground">
 				{log.targetId}
+			</span>
+		);
+	} else if (page && log.targetId) {
+		label = (
+			<Link to={page} params={{ id: log.targetId }} {...linkProps}>
+				{displayName}
+			</Link>
+		);
+	} else if (isReleaseAgeSettings(log)) {
+		label = (
+			<Link to="/admin/release-age" {...linkProps}>
+				{displayName}
+			</Link>
+		);
+	} else {
+		label = (
+			<span
+				className={cn(
+					"truncate max-w-64",
+					log.targetDeleted ? "text-muted-foreground" : "font-medium text-foreground",
+				)}
+			>
+				{displayName}
 			</span>
 		);
 	}

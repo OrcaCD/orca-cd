@@ -1,12 +1,5 @@
 import { SearchField } from "@/components/search-field";
-import {
-	type ColumnDef,
-	type ColumnFiltersState,
-	type ColumnVisibilityState,
-	type RowData,
-	type SortingState,
-	useTable,
-} from "@tanstack/react-table";
+import { type ColumnVisibilityState, type SortingState, useTable } from "@tanstack/react-table";
 
 import {
 	Table,
@@ -16,49 +9,41 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { DataTableViewOptions } from "@/components/tables/data-table-view-options";
 import { toSearchableText } from "@/lib/utils";
 import { m } from "@/lib/paraglide/messages";
 import UpsertUserDialog from "@/components/users/upsert-user-dialog";
 import { dataTableFeatures } from "@/components/tables/table-features";
+import { columns } from "@/components/users/user-columns";
+import type { UserDetail } from "@/lib/users";
+import { roleName } from "@/lib/roles";
 
-interface RepositoryDataTable<TData extends RowData> {
-	columns: ColumnDef<typeof dataTableFeatures, TData>[];
-	data: TData[];
+function searchText({ name, email, roles, providers }: UserDetail): string {
+	return toSearchableText([name, email, ...roles.map(roleName), ...providers]);
 }
 
-export function UserDataTable<TData extends RowData>({
-	columns,
-	data,
-}: RepositoryDataTable<TData>) {
+export function UserTable({ users }: { users: UserDetail[] }) {
 	const [sorting, setSorting] = useState<SortingState>([]);
-	const [globalFilter, setGlobalFilter] = useState("");
-	const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+	const [search, setSearch] = useState("");
 	const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
+
+	const query = search.trim().toLowerCase();
+	const found = useMemo(
+		() => (query ? users.filter((user) => searchText(user).includes(query)) : users),
+		[users, query],
+	);
 
 	const table = useTable({
 		features: dataTableFeatures,
-		data,
+		data: found,
 		columns,
+		// Users added or removed elsewhere move the rows, whose open dialogs have to stay with their user.
+		getRowId: (user) => user.id,
 		onSortingChange: setSorting,
-		onGlobalFilterChange: setGlobalFilter,
-		getColumnCanGlobalFilter: () => true,
-		globalFilterFn: (row, columnId, filterValue) => {
-			const query = String(filterValue).trim().toLowerCase();
-
-			if (!query) {
-				return true;
-			}
-
-			return toSearchableText(row.getValue(columnId)).includes(query);
-		},
-		onColumnFiltersChange: setColumnFilters,
 		onColumnVisibilityChange: setColumnVisibility,
 		state: {
 			sorting,
-			globalFilter,
-			columnFilters,
 			columnVisibility,
 		},
 	});
@@ -67,8 +52,8 @@ export function UserDataTable<TData extends RowData>({
 		<div>
 			<div className="flex items-center pb-6">
 				<SearchField
-					value={globalFilter}
-					onChange={setGlobalFilter}
+					value={search}
+					onChange={setSearch}
 					label={m.searchUsersLabel()}
 					placeholder={m.searchUsers()}
 					className="w-md max-w-full min-w-0"
@@ -98,7 +83,7 @@ export function UserDataTable<TData extends RowData>({
 					<TableBody>
 						{table.getRowModel().rows?.length ? (
 							table.getRowModel().rows.map((row) => (
-								<TableRow key={row.id} data-state={row.getIsSelected() && "selected"}>
+								<TableRow key={row.id}>
 									{row.getVisibleCells().map((cell) => (
 										<TableCell key={cell.id} className="px-4">
 											<table.FlexRender cell={cell} />

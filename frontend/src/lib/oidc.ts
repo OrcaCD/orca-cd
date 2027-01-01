@@ -1,4 +1,4 @@
-import { fetcher } from "./api";
+import { fetcher, useFetch } from "./api";
 
 export interface AuthProviderInfo {
 	id: string;
@@ -20,41 +20,34 @@ export interface OIDCProviderDetail {
 	updatedAt: string;
 }
 
-interface CreateOIDCProviderRequest {
+interface OIDCProviderRequest {
 	name: string;
 	issuerUrl: string;
 	clientId: string;
-	clientSecret: string;
-	scopes?: string;
-	enabled?: boolean;
-	requireVerifiedEmail?: boolean;
-	autoSignup?: boolean;
-	groupsClaim?: string;
-}
-
-interface UpdateOIDCProviderRequest {
-	name: string;
-	issuerUrl: string;
-	clientId: string;
+	/** Left out to keep the current one. */
 	clientSecret?: string;
-	scopes?: string;
-	enabled?: boolean;
-	requireVerifiedEmail?: boolean;
-	autoSignup?: boolean;
-	groupsClaim?: string;
+	scopes: string;
+	enabled: boolean;
+	requireVerifiedEmail: boolean;
+	autoSignup: boolean;
+	groupsClaim: string;
 }
 
-export function createOIDCProvider(data: CreateOIDCProviderRequest): Promise<OIDCProviderDetail> {
+export function createOIDCProvider(data: OIDCProviderRequest): Promise<OIDCProviderDetail> {
 	return fetcher<OIDCProviderDetail>(`/admin/oidc-providers`, "POST", data);
 }
 
 export function updateOIDCProvider(
 	id: string,
-	data: UpdateOIDCProviderRequest,
+	data: OIDCProviderRequest,
 ): Promise<OIDCProviderDetail> {
 	return fetcher<OIDCProviderDetail>(`/admin/oidc-providers/${id}`, "PUT", data);
 }
 
 export async function deleteOIDCProvider(id: string): Promise<void> {
 	await fetcher(`/admin/oidc-providers/${id}`, "DELETE");
+}
+
+export function useOIDCProviders() {
+	return useFetch<OIDCProviderDetail[]>("/admin/oidc-providers");
 }

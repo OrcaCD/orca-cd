@@ -1,21 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { MetricTone } from "@/lib/status-tone";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { metricToneClass, type MetricTone } from "@/lib/status-tone";
+import { MetricCardHeader } from "@/components/metric-card";
+import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-
-const toneTextClass: Record<MetricTone, string> = {
-	default: "",
-	ok: "text-emerald-700 dark:text-emerald-400",
-	warning: "text-amber-700 dark:text-amber-400",
-	error: "text-red-600 dark:text-red-400",
-};
-
-export function Mono({ children }: { children: ReactNode }) {
-	return (
-		<code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs break-all">{children}</code>
-	);
-}
 
 export function SubGroupLabel({
 	children,
@@ -66,7 +54,7 @@ export function StatRow({
 				<div
 					className={cn(
 						"flex items-center gap-1.5 text-sm font-medium tabular-nums",
-						toneTextClass[tone],
+						metricToneClass[tone],
 					)}
 				>
 					{value}
@@ -75,7 +63,7 @@ export function StatRow({
 					<span
 						className={cn(
 							"text-xs tabular-nums",
-							hintTone === "default" ? "text-muted-foreground" : toneTextClass[hintTone],
+							hintTone === "default" ? "text-muted-foreground" : metricToneClass[hintTone],
 						)}
 					>
 						{hint}
@@ -89,7 +77,7 @@ export function StatRow({
 export function DetailCard({
 	title,
 	description,
-	icon: Icon,
+	icon,
 	children,
 }: {
 	title: string;
@@ -99,13 +87,7 @@ export function DetailCard({
 }) {
 	return (
 		<Card>
-			<CardHeader className="gap-0.5">
-				<CardTitle className="flex items-center gap-2 text-sm font-medium">
-					<Icon className="text-muted-foreground size-4" aria-hidden="true" />
-					{title}
-				</CardTitle>
-				{description ? <CardDescription className="text-xs">{description}</CardDescription> : null}
-			</CardHeader>
+			<MetricCardHeader icon={icon} title={title} description={description} />
 			<CardContent>{children}</CardContent>
 		</Card>
 	);

@@ -15,11 +15,11 @@ import {
 } from "@/components/responsive-dialog";
 import { RoleEditor } from "@/components/roles/role-editor";
 import { useResourceOptions } from "@/components/roles/permission-editor";
-import { useFetch } from "@/lib/api";
-import { roleDescription, roleName, type Role } from "@/lib/roles";
-import type { UserDetail } from "@/lib/users";
+import { roleDescription, roleName, type Role, useRoles } from "@/lib/roles";
+import { useUsers } from "@/lib/users";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
+import ErrorAlert from "@/components/alerts/error-alert";
 
 const NEW_ROLE = "new";
 
@@ -42,15 +42,14 @@ export const Route = createFileRoute("/_authenticated/admin/roles")({
 function RolesPage() {
 	const { role: selectedId } = Route.useSearch();
 	const navigate = Route.useNavigate();
-	const { data: roles, isLoading, mutate } = useFetch<Role[]>("/admin/roles");
-	const { data: users } = useFetch<UserDetail[]>("/admin/users");
+	const { data: roles, error, isLoading, mutate } = useRoles();
+	const { data: users } = useUsers();
 	const options = useResourceOptions();
 	// A ref, so navigating right after saving or deleting is not blocked
 	const dirty = useRef(false);
 	const onDirtyChange = useCallback((value: boolean) => {
 		dirty.current = value;
 	}, []);
-	// Asks before leaving unsaved changes, by picking another role, a link or closing the tab
 	const blocker = useBlocker({
 		shouldBlockFn: () => dirty.current,
 		enableBeforeUnload: () => dirty.current,
@@ -134,6 +133,8 @@ function RolesPage() {
 			</ResponsiveDialog>
 
 			{isLoading && <CardStackSkeleton label={m.loadingRoles()} heights={["h-96"]} />}
+
+			{error && !roles && <ErrorAlert title={m.rolesLoadFailed()} error={error} />}
 
 			{roles && (isNew || selected) && (
 				<RoleEditor

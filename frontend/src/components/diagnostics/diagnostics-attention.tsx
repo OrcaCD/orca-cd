@@ -1,15 +1,21 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Info, TriangleAlert } from "lucide-react";
-import { Mono } from "@/components/diagnostics/primitives";
+import { Mono } from "@/components/mono";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import type { AdminDiagnostics, DiagnosticsAttentionItem } from "@/lib/diagnostics";
+import type { AdminDiagnostics } from "@/lib/diagnostics";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
+import type { DiagnosticsIssue } from "@/lib/diagnostics-issues";
 
 const MAX_ATTENTION_ITEMS = 5;
 
-export function DiagnosticsAttentionCard({ items }: { items: DiagnosticsAttentionItem[] }) {
+const pageLabels: Record<NonNullable<DiagnosticsIssue["page"]>, () => string> = {
+	"/agents": () => m.navAgents(),
+	"/admin/system-info": () => m.adminSystemInfo(),
+};
+
+export function DiagnosticsAttentionCard({ items }: { items: DiagnosticsIssue[] }) {
 	return (
 		<Card className="gap-0 py-0 ring-amber-500/35 dark:ring-amber-400/25">
 			<div className="flex items-center gap-2 border-b border-amber-500/20 bg-amber-500/8 px-4 py-2.5 dark:bg-amber-400/6">
@@ -51,14 +57,14 @@ export function DiagnosticsAttentionCard({ items }: { items: DiagnosticsAttentio
 						</div>
 						<div className="flex shrink-0 items-center gap-2">
 							{item.envVar ? <Mono>{item.envVar}</Mono> : null}
-							{item.linkTo && item.linkLabel ? (
+							{item.page ? (
 								<Button
 									variant="ghost"
 									size="sm"
 									nativeButton={false}
-									render={<Link to={item.linkTo} />}
+									render={<Link to={item.page} />}
 								>
-									<span>{item.linkLabel}</span>
+									<span>{pageLabels[item.page]()}</span>
 									<ArrowRight />
 								</Button>
 							) : null}
