@@ -53,8 +53,12 @@ jobs:
         include:
           - name: hub
             base_image: gcr.io/distroless/base-nossl-debian13:nonroot
+            title: OrcaCD Hub
+            description: GitOps control plane for Docker Compose
           - name: agent
             base_image: gcr.io/distroless/base-nossl-debian13:latest
+            title: OrcaCD Agent
+            description: Docker host deployment agent for OrcaCD
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,6 +110,8 @@ jobs:
       - name: Extract metadata for ${{ matrix.name }}
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
           images: ${{ env.IMAGE_PREFIX }}/${{ matrix.name }}
           tags: |
@@ -116,6 +122,20 @@ jobs:
             type=raw,value=latest,enable=${{ needs.release-please.outputs.new-release-created == 'true' }}
             type=raw,value=main,enable=${{ needs.release-please.outputs.new-release-created != 'true' }}
           labels: |
+            org.opencontainers.image.title=${{ matrix.title }}
+            org.opencontainers.image.description=${{ matrix.description }}
+            org.opencontainers.image.url=https://orcacd.dev
+            org.opencontainers.image.documentation=https://orcacd.dev
+            org.opencontainers.image.vendor=OrcaCD
+            org.opencontainers.image.created=${{ steps.build_date.outputs.value }}
+            org.opencontainers.image.version=${{ steps.version.outputs.label }}
+          annotations: |
+            org.opencontainers.image.title=${{ matrix.title }}
+            org.opencontainers.image.description=${{ matrix.description }}
+            org.opencontainers.image.url=https://orcacd.dev
+            org.opencontainers.image.documentation=https://orcacd.dev
+            org.opencontainers.image.vendor=OrcaCD
+            org.opencontainers.image.created=${{ steps.build_date.outputs.value }}
             org.opencontainers.image.version=${{ steps.version.outputs.label }}
 
       - name: Build and push ${{ matrix.name }} image
