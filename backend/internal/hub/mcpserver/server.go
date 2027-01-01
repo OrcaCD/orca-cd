@@ -52,7 +52,9 @@ const instructions = `OrcaCD deploys Docker Compose applications from Git reposi
 - When an application is unhealthy, list_containers shows which container fails and why, get_container_logs what it logged and get_application_health since when it fails.
 - Changes to an application belong in its Git repository, OrcaCD deploys what is committed there. list_repositories shows whether the last sync of a repository failed.
 
-To deploy an application, call preview_deploy first and show the user the diff, the changed files and the warnings. Only call deploy_application with its previewId once the user agreed. The deploy is refused when the application changed since the preview.`
+To deploy an application, call preview_deploy first and show the user the diff, the changed files and the warnings. Only call deploy_application with its previewId once the user agreed. The deploy is refused when the application changed since the preview.
+
+When a new deployment is broken, list_deployments shows the earlier ones and rollback_application deploys one of them again. Fix the problem in Git afterwards, then deploy or call resume_auto_sync.`
 
 type callerKey struct{}
 
@@ -148,6 +150,7 @@ func newServer(c *caller) *mcp.Server {
 		mcp.AddTool(server, getApplicationTool, guardTool(c.getApplication))
 		mcp.AddTool(server, listApplicationEventsTool, guardTool(c.listApplicationEvents))
 		mcp.AddTool(server, getApplicationHealthTool, guardTool(c.getApplicationHealth))
+		mcp.AddTool(server, listDeploymentsTool, guardTool(c.listDeployments))
 		mcp.AddTool(server, listImageUpdatesTool, guardTool(c.listImageUpdates))
 		mcp.AddTool(server, listContainersTool, remoteTool(c, c.listContainers))
 		mcp.AddTool(server, getContainerStatsTool, remoteTool(c, c.getContainerStats))
@@ -168,6 +171,12 @@ func newServer(c *caller) *mcp.Server {
 	if c.perms.CanAny(models.ResourceApplication, models.ActionDeploy) {
 		mcp.AddTool(server, previewDeployTool, guardTool(c.previewDeploy))
 		mcp.AddTool(server, deployApplicationTool, guardTool(c.deployApplication))
+		mcp.AddTool(server, runServiceActionTool, remoteTool(c, c.runServiceAction))
+		mcp.AddTool(server, getOperationTool, remoteTool(c, c.getOperation))
+	}
+	if c.perms.CanAny(models.ResourceApplication, models.ActionRollback) {
+		mcp.AddTool(server, rollbackApplicationTool, guardTool(c.rollbackApplication))
+		mcp.AddTool(server, resumeAutoSyncTool, guardTool(c.resumeAutoSync))
 	}
 	if c.perms.CanAny(models.ResourceRepository, models.ActionRead) {
 		mcp.AddTool(server, listRepositoriesTool, guardTool(c.listRepositories))

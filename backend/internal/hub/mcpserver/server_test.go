@@ -36,7 +36,9 @@ func init() {
 type stubDeployer struct {
 	mu       sync.Mutex
 	deployed []string
-	err      error
+	// rolledBack holds the deployments that were rolled back to.
+	rolledBack []string
+	err        error
 }
 
 func (d *stubDeployer) TriggerApplicationDeploy(_ context.Context, app *models.Application, _, _ string) error {
@@ -46,8 +48,11 @@ func (d *stubDeployer) TriggerApplicationDeploy(_ context.Context, app *models.A
 	return d.err
 }
 
-func (d *stubDeployer) TriggerRollback(context.Context, *models.Application, *models.ApplicationDeployment, string) error {
-	return nil
+func (d *stubDeployer) TriggerRollback(_ context.Context, _ *models.Application, target *models.ApplicationDeployment, _ string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.rolledBack = append(d.rolledBack, target.Id)
+	return d.err
 }
 
 func setupTestDB(t *testing.T) {
@@ -60,7 +65,7 @@ func setupTestDB(t *testing.T) {
 		t.Fatalf("failed to open test db: %v", err)
 	}
 	if err := testDB.AutoMigrate(&models.Agent{}, &models.Repository{}, &models.Application{}, &models.ApplicationEvent{}, &models.ApplicationDeployment{}, &models.ApplicationHealthChange{}, &models.Notification{},
-		&models.ApplicationImageUpdate{}, &models.ApplicationImageCheck{}, &models.Settings{}); err != nil {
+		&models.ApplicationImageUpdate{}, &models.ApplicationImageCheck{}, &models.Settings{}, &models.AuditLog{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 	sqlDB, err := testDB.DB()
@@ -197,14 +202,15 @@ func toolNames(t *testing.T, session *mcp.ClientSession) []string {
 var (
 	readTools = []string{
 		"get_application", "get_application_health", "get_container_stats", "list_application_events", "list_applications", "list_containers",
-		"list_image_updates",
+		"list_deployments", "list_image_updates",
 	}
 	inspectTools      = []string{"get_container_logs", "inspect_container"}
 	repositoryTools   = []string{"list_repositories", "list_repository_branches", "list_repository_files"}
 	notificationTools = []string{
 		"list_notifications", "preview_notification_template", "test_notification", "update_notification_templates",
 	}
-	deployTools = []string{"deploy_application", "preview_deploy"}
+	deployTools   = []string{"deploy_application", "get_operation", "preview_deploy", "run_service_action"}
+	rollbackTools = []string{"resume_auto_sync", "rollback_application"}
 )
 
 func joinTools(lists ...[]string) []string {
@@ -219,9 +225,10 @@ func TestToolsDependOnPermissions(t *testing.T) {
 		perms *rbac.Permissions
 		want  []string
 	}{
-		{"admin", rbac.Admin(), joinTools(readTools, inspectTools, []string{"get_agent_logs", "list_agents"}, deployTools, notificationTools, repositoryTools, []string{"pull_images", "sync_repository"})},
+		{"admin", rbac.Admin(), joinTools(readTools, inspectTools, []string{"get_agent_logs", "list_agents"}, deployTools, rollbackTools, notificationTools, repositoryTools, []string{"pull_images", "sync_repository"})},
 		{"read applications", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionRead, "")}), readTools},
 		{"deploy one application", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionDeploy, "app-1")}), joinTools(readTools, deployTools)},
+		{"roll back applications", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionRollback, "")}), joinTools(readTools, rollbackTools)},
 		{"inspect applications", rbac.New([]models.RolePermission{grant(models.ResourceApplication, models.ActionInspect, "")}), joinTools(readTools, inspectTools)},
 		{"inspect agents", rbac.New([]models.RolePermission{grant(models.ResourceAgent, models.ActionInspect, "")}), []string{"get_agent_logs", "list_agents"}},
 		{"read notifications", rbac.New([]models.RolePermission{grant(models.ResourceNotification, models.ActionRead, "")}), []string{"list_notifications"}},
