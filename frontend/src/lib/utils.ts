@@ -31,6 +31,18 @@ export function toSearchableText(value: unknown): string {
 	}
 }
 
+export function errorMessage(error: unknown, fallback: string): string {
+	return error instanceof Error ? error.message : fallback;
+}
+
+export function shortCommit(commit: string): string {
+	return commit.slice(0, 7);
+}
+
+export function toggled<T>(items: readonly T[], item: T): T[] {
+	return items.includes(item) ? items.filter((other) => other !== item) : [...items, item];
+}
+
 const relativeTimeUnits: [Intl.RelativeTimeFormatUnit, number][] = [
 	["year", 365 * 24 * 60 * 60],
 	["month", 30 * 24 * 60 * 60],

@@ -51,7 +51,7 @@ function AdminReleaseAgePage() {
 		return (
 			<ErrorAlert
 				title={m.adminReleaseAgeLoadFailed()}
-				description={error instanceof Error ? error.message : undefined}
+				error={error instanceof Error ? error.message : undefined}
 			/>
 		);
 	}

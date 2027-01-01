@@ -141,7 +141,7 @@ function UserForm(props: {
 	const { data: roles, error } = useFetch<Role[]>("/admin/roles");
 
 	if (error) {
-		return <ErrorAlert title={m.rolesLoadFailed()} description={(error as Error).message} />;
+		return <ErrorAlert title={m.rolesLoadFailed()} error={(error as Error).message} />;
 	}
 	// The default role of new users is only known once the roles are loaded
 	if (!roles) {

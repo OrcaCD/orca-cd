@@ -1,19 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-	Bell,
-	Container,
-	FileText,
-	GitBranch,
-	LayoutDashboard,
-	LogOut,
-	Menu,
-	Server,
-	Settings,
-	User,
-	XIcon,
-	type LucideIcon,
-} from "lucide-react";
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { FileText, LogOut, Menu, Settings, User, XIcon } from "lucide-react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { Blobatar } from "@blobatar/react";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,11 +11,9 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { ModeToggle, useThemeTransition } from "./theme-toggle";
-import { useTheme } from "./theme-provider";
+import { ThemeToggle } from "./theme-toggle";
 import { useAuth } from "@/lib/auth";
 import { usePermissions } from "@/lib/permissions";
-import type { PermissionResource } from "@/lib/roles";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import { m } from "@/lib/paraglide/messages";
 import {
@@ -39,42 +24,14 @@ import {
 } from "@/components/ui/navigation-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { Kbd, KbdGroup } from "./ui/kbd";
-import { HOTKEY_SEQUENCES, useApplicationHotkeys } from "@/lib/hotkeys";
+import { useNavigationHotkeys } from "@/hooks/use-navigation-hotkeys";
+import { adminPage, overviewPage, resourcePages, settingsPage } from "@/lib/navigation";
 import "blobatar/motion.css";
 
 const OrcaGame = lazy(() => import("./orca-game"));
 
 const ORCA_GAME_CLICKS = 3;
 const ORCA_GAME_CLICK_WINDOW_MS = 600;
-
-type NavKey = "overview" | "applications" | "agents" | "repositories" | "notifications" | "admin";
-
-const navItems: { key: NavKey; href: string; icon: LucideIcon; resource?: PermissionResource }[] = [
-	{ key: "overview", href: "/", icon: LayoutDashboard },
-	{ key: "applications", href: "/applications", icon: Container, resource: "application" },
-	{ key: "agents", href: "/agents", icon: Server, resource: "agent" },
-	{ key: "repositories", href: "/repositories", icon: GitBranch, resource: "repository" },
-	{ key: "notifications", href: "/notifications", icon: Bell, resource: "notification" },
-];
-
-function getNavLabel(key: NavKey): string {
-	switch (key) {
-		case "overview":
-			return m.pageOverview();
-		case "applications":
-			return m.navApplications();
-		case "agents":
-			return m.navAgents();
-		case "repositories":
-			return m.navRepositories();
-		case "notifications":
-			return m.navNotifications();
-		case "admin":
-			return m.navAdmin();
-		default:
-			return "";
-	}
-}
 
 /*
  * The current page is marked by a primary bar on the header's bottom border instead of a filled
@@ -83,39 +40,20 @@ function getNavLabel(key: NavKey): string {
 const currentPageBarClassName =
 	"relative after:absolute after:-bottom-[calc(0.75rem+1px)] after:h-0.5 after:scale-x-0 after:rounded-full after:bg-primary after:transition-transform after:duration-200 aria-[current=page]:after:scale-x-100";
 
-function NavHotkeys({ navKey }: { navKey: NavKey }) {
-	const sequence =
-		HOTKEY_SEQUENCES[
-			("navigate" +
-				navKey.charAt(0).toUpperCase() +
-				navKey.slice(1)) as keyof typeof HOTKEY_SEQUENCES
-		];
-
+function NavHotkey({ keys }: { keys: readonly string[] }) {
 	return (
 		<KbdGroup>
-			{sequence.map((kbd, key) => (
-				<Kbd key={key}>{kbd}</Kbd>
+			{keys.map((key) => (
+				<Kbd key={key}>{key}</Kbd>
 			))}
 		</KbdGroup>
 	);
 }
 
 export default function Navbar() {
-	useApplicationHotkeys();
 	const { auth, logout } = useAuth();
 	const { canAny } = usePermissions();
 	const navigate = useNavigate();
-	const { theme, setTheme } = useTheme();
-	const { startTransition } = useThemeTransition();
-
-	const handleThemeToggle = useCallback(() => {
-		const newMode = theme === "dark" ? "light" : "dark";
-
-		startTransition(() => {
-			setTheme(newMode);
-		});
-	}, [theme, setTheme, startTransition]);
-
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 	const [orcaGameOpen, setOrcaGameOpen] = useState(false);
 	const logoClicksRef = useRef({ count: 0, last: 0 });
@@ -130,12 +68,13 @@ export default function Navbar() {
 		}
 	}, []);
 	const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
-	const visibleNavItems = useMemo(
-		() => navItems.filter((item) => !item.resource || canAny(item.resource, "read")),
-		[canAny],
-	);
-	// On desktop the logo is the link to the overview, so the bar only lists the sections.
-	const sectionNavItems = visibleNavItems.filter((item) => item.key !== "overview");
+	const sections = resourcePages.filter(({ resource }) => canAny(resource, "read"));
+	useNavigationHotkeys([
+		overviewPage,
+		...sections,
+		settingsPage,
+		...(auth.isAdmin ? [adminPage] : []),
+	]);
 
 	return (
 		<header className="relative border-b bg-chrome backdrop-blur-xl backdrop-saturate-150">
@@ -166,8 +105,8 @@ export default function Navbar() {
 							}
 						></TooltipTrigger>
 						<TooltipContent>
-							{m.pageOverview()}
-							<NavHotkeys navKey="overview" />
+							{overviewPage.label()}
+							<NavHotkey keys={overviewPage.hotkey} />
 						</TooltipContent>
 					</Tooltip>
 
@@ -175,16 +114,15 @@ export default function Navbar() {
 
 					<NavigationMenu className="hidden md:flex">
 						<NavigationMenuList className="gap-1">
-							{sectionNavItems.map((item) => (
-								<Tooltip key={item.key}>
+							{sections.map((item) => (
+								<Tooltip key={item.to}>
 									<TooltipTrigger
 										render={
 											<NavigationMenuItem>
 												<NavigationMenuLink
 													render={
 														<Link
-															key={item.key}
-															to={item.href}
+															to={item.to}
 															className={cn(
 																currentPageBarClassName,
 																"h-8 gap-2 rounded-md px-2.5 text-[0.8125rem] font-medium text-muted-foreground transition-colors after:inset-x-2.5 hover:bg-transparent hover:text-foreground focus:bg-transparent aria-[current=page]:text-foreground",
@@ -192,7 +130,7 @@ export default function Navbar() {
 														>
 															{/* Tablets drop the icons, the labels carry the navigation. */}
 															<item.icon className="size-4 opacity-80 max-lg:hidden" />
-															{getNavLabel(item.key)}
+															{item.label()}
 														</Link>
 													}
 												></NavigationMenuLink>
@@ -200,8 +138,8 @@ export default function Navbar() {
 										}
 									></TooltipTrigger>
 									<TooltipContent>
-										{getNavLabel(item.key)}
-										<NavHotkeys navKey={item.key} />
+										{item.label()}
+										<NavHotkey keys={item.hotkey} />
 									</TooltipContent>
 								</Tooltip>
 							))}
@@ -217,21 +155,21 @@ export default function Navbar() {
 									<Button
 										variant="ghost"
 										size="icon"
-										aria-label={m.navAdmin()}
+										aria-label={adminPage.label()}
 										className={cn(
 											currentPageBarClassName,
 											"text-muted-foreground after:inset-x-1.5 hover:bg-transparent aria-[current=page]:text-foreground",
 										)}
 										nativeButton={false}
-										render={<Link to="/admin" />}
+										render={<Link to={adminPage.to} />}
 									>
 										<Settings />
 									</Button>
 								}
 							></TooltipTrigger>
 							<TooltipContent>
-								{m.navAdmin()}
-								<NavHotkeys navKey="admin" />
+								{adminPage.label()}
+								<NavHotkey keys={adminPage.hotkey} />
 							</TooltipContent>
 						</Tooltip>
 					) : null}
@@ -249,14 +187,7 @@ export default function Navbar() {
 						}
 					></Button>
 
-					<ModeToggle
-						buttonVariant="ghost"
-						className="text-muted-foreground"
-						theme={theme === "dark" ? "dark" : "light"}
-						onClick={handleThemeToggle}
-						variant="circle"
-						start="top-right"
-					/>
+					<ThemeToggle />
 
 					<DropdownMenu>
 						<DropdownMenuTrigger
@@ -293,9 +224,9 @@ export default function Navbar() {
 							) : null}
 							<DropdownMenuItem
 								render={
-									<Link to="/settings" className="flex items-center">
+									<Link to={settingsPage.to} className="flex items-center">
 										<User className="h-4 w-4" />
-										{m.userSettings()}
+										{settingsPage.label()}
 									</Link>
 								}
 							></DropdownMenuItem>
@@ -347,19 +278,18 @@ export default function Navbar() {
 				<div className="overflow-hidden">
 					<NavigationMenu className="w-full max-w-full border-t p-4 [&>div]:w-full">
 						<NavigationMenuList className="flex-col items-stretch gap-1 w-full">
-							{visibleNavItems.map((item) => (
-								<NavigationMenuItem key={item.key} className="w-full">
+							{[overviewPage, ...sections].map((item) => (
+								<NavigationMenuItem key={item.to} className="w-full">
 									<NavigationMenuLink
 										render={
 											<Link
-												key={item.key}
-												to={item.href}
-												activeOptions={{ exact: item.href === "/" }}
+												to={item.to}
+												activeOptions={{ exact: item === overviewPage }}
 												className="relative h-10 w-full gap-3 px-3 font-medium text-muted-foreground before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:scale-y-0 before:rounded-full before:bg-primary before:transition-transform hover:bg-transparent hover:text-foreground focus:bg-transparent aria-[current=page]:text-foreground aria-[current=page]:before:scale-y-100"
 												onClick={() => setMobileMenuOpen(false)}
 											>
 												<item.icon className="size-4 opacity-80" />
-												{getNavLabel(item.key)}
+												{item.label()}
 											</Link>
 										}
 									></NavigationMenuLink>

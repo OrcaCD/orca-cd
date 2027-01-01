@@ -87,7 +87,7 @@ function ApplicationMonitoringPage() {
 			) : (
 				<>
 					{selected.error ? (
-						<ErrorAlert title={m.monitoringStartError()} description={selected.error} />
+						<ErrorAlert title={m.monitoringStartError()} error={selected.error} />
 					) : null}
 					<ContainerStatCards applicationId={id} container={selected} />
 					<ContainerDetails container={selected} />
@@ -120,5 +120,5 @@ function ContainersError({ error }: { error: unknown }) {
 		);
 	}
 
-	return <ErrorAlert title={m.monitoringLoadFailed()} description={(error as Error).message} />;
+	return <ErrorAlert title={m.monitoringLoadFailed()} error={(error as Error).message} />;
 }

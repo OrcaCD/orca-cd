@@ -26,7 +26,7 @@ import {
 	type OAuthAuthorizationRequest,
 } from "@/lib/oauth";
 import { m } from "@/lib/paraglide/messages";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage, toggled } from "@/lib/utils";
 
 // The consent page of the hub's OAuth server, where the user lets an MCP
 // client like Claude Code use OrcaCD.
@@ -121,7 +121,7 @@ function ConsentForm({
 			setAnswered(approve ? "approve" : "deny");
 			leaveTo(url);
 		} catch (err) {
-			setSubmitError(err instanceof Error ? err.message : m.oauthAuthorizeFailed());
+			setSubmitError(errorMessage(err, m.oauthAuthorizeFailed()));
 			setErrorRedirect(oauthErrorRedirect(err));
 		} finally {
 			setSubmitting(null);
@@ -185,11 +185,7 @@ function ConsentForm({
 										id={id}
 										checked={scopes.includes(scope)}
 										disabled={!grantable || !request.canAuthorize}
-										onCheckedChange={(checked) =>
-											setScopes((current) =>
-												checked ? [...current, scope] : current.filter((s) => s !== scope),
-											)
-										}
+										onCheckedChange={() => setScopes((current) => toggled(current, scope))}
 									/>
 									<FieldContent>
 										<FieldTitle>{apiTokenScopeLabel(scope)}</FieldTitle>

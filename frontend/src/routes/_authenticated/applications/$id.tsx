@@ -85,7 +85,7 @@ function ApplicationsLayout() {
 
 	return (
 		<SidebarLayout
-			sidebar={<ResourceSidebar groups={sidebarGroups} pathname={pathname} id={id} />}
+			sidebar={<ResourceSidebar groups={sidebarGroups} id={id} />}
 			breadcrumb={
 				<>
 					<BreadcrumbItem>

@@ -1,23 +1,21 @@
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertTriangleIcon } from "lucide-react";
 import { m } from "@/lib/paraglide/messages";
+import { errorMessage } from "@/lib/utils";
+import { StatusAlert } from "./status-alert";
 
+/** Shows an error or its message, which the hub sends in lower case. */
 export default function ErrorAlert({
-	title,
-	description,
+	title = m.errorAlertTitle(),
+	error,
 }: {
-	title?: string | undefined;
-	description: string | undefined;
+	title?: string;
+	error: unknown;
 }) {
-	const desc = description
-		? description.at(0)?.toUpperCase() + description.slice(1)
-		: m.errorAlertDefaultDescription();
-
+	const message = errorMessage(error, typeof error === "string" ? error : "");
 	return (
-		<Alert className="mt-2 border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-50">
-			<AlertTriangleIcon />
-			<AlertTitle>{title || m.errorAlertTitle()}</AlertTitle>
-			<AlertDescription className="text-foreground text-wrap">{desc}</AlertDescription>
-		</Alert>
+		<StatusAlert tone="error" title={title} className="mt-2">
+			{message
+				? message.charAt(0).toUpperCase() + message.slice(1)
+				: m.errorAlertDefaultDescription()}
+		</StatusAlert>
 	);
 }

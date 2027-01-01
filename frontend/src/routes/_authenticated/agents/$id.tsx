@@ -44,13 +44,13 @@ function AgentLayout() {
 
 	const currentPage = sidebarGroups
 		.flatMap((group) => group.children)
-		.find((item) => isActivePath(pathname, item.to, id));
+		.find((item) => isActivePath(pathname, item.to.replace("$id", id)));
 	const onDetails = currentPage?.to === "/agents/$id/details";
 	const agentName = agent?.name ?? id;
 
 	return (
 		<SidebarLayout
-			sidebar={<ResourceSidebar groups={sidebarGroups} pathname={pathname} id={id} />}
+			sidebar={<ResourceSidebar groups={sidebarGroups} id={id} />}
 			breadcrumb={
 				<>
 					<BreadcrumbItem>
@@ -96,7 +96,7 @@ function AgentLayout() {
 				) : (
 					<ErrorAlert
 						title={m.agentDetailsLoadFailed()}
-						description={error instanceof Error ? error.message : String(error)}
+						error={error instanceof Error ? error.message : String(error)}
 					/>
 				)
 			) : (

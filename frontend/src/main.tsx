@@ -73,12 +73,5 @@ function renderApp() {
 	}
 }
 
-async function bootstrap() {
-	try {
-		await initializeI18n();
-	} finally {
-		renderApp();
-	}
-}
-
-void bootstrap();
+initializeI18n();
+renderApp();

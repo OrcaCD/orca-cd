@@ -19,9 +19,8 @@ interface CopyValueDialogProps {
 	description: string;
 	label: string;
 	value: string;
-	inputId?: string;
-	copyTitle?: string;
-	doneLabel?: string;
+	inputId: string;
+	copyTitle: string;
 }
 
 export default function CopyValueDialog({
@@ -31,9 +30,8 @@ export default function CopyValueDialog({
 	description,
 	label,
 	value,
-	inputId = "copy-value",
-	copyTitle = m.copyValue(),
-	doneLabel = m.done(),
+	inputId,
+	copyTitle,
 }: CopyValueDialogProps) {
 	return (
 		<ResponsiveDialog open={open} onOpenChange={onOpenChange}>
@@ -51,7 +49,7 @@ export default function CopyValueDialog({
 				<ResponsiveDialogFooter>
 					<CopyButton text={value} title={copyTitle} />
 					<Button type="button" onClick={() => onOpenChange(false)}>
-						{doneLabel}
+						{m.done()}
 					</Button>
 				</ResponsiveDialogFooter>
 			</ResponsiveDialogContent>

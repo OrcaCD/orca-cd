@@ -266,7 +266,7 @@ function RepositoryStepContent({ form, error }: { form: RepoFormApi; error: stri
 								);
 							}}
 						</form.Field>
-						{error && <ErrorAlert title={m.cantConnectToRepository()} description={error} />}
+						{error && <ErrorAlert title={m.cantConnectToRepository()} error={error} />}
 					</FieldGroup>
 				</>
 			)}

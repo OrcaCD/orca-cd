@@ -1,6 +1,6 @@
 import { fetcher } from "./api";
 import type { Permissions } from "./permissions";
-import { actionLabels, resourceLabels } from "./role-draft";
+import { actionLabels, resourceLabels } from "./permission-labels";
 import { m } from "@/lib/paraglide/messages";
 import {
 	permissionActions,
@@ -9,7 +9,6 @@ import {
 	type PermissionResource,
 } from "./roles";
 
-// Either "admin" or a permission written as "resource:action"
 export type ApiTokenScope = "admin" | `${PermissionResource}:${PermissionAction}`;
 
 export interface ApiToken {
@@ -45,21 +44,22 @@ interface CreateApiTokenRequest {
 	expiresAt: string;
 }
 
-export const apiTokensPath = "/api-tokens";
-export const adminApiTokensPath = "/admin/api-tokens";
+const ownPath = "/api-tokens";
+const adminPath = "/admin/api-tokens";
+
+export const ownApiTokens = {
+	path: ownPath,
+	revoke: (id: string): Promise<void> => fetcher(`${ownPath}/${id}`, "DELETE"),
+};
+
+export const allApiTokens = {
+	path: adminPath,
+	revoke: (id: string): Promise<void> => fetcher(`${adminPath}/${id}`, "DELETE"),
+};
 
 // The token lists reload through SSE events, like the other resources.
 export function createApiToken(data: CreateApiTokenRequest): Promise<CreatedApiToken> {
-	return fetcher<CreatedApiToken>(apiTokensPath, "POST", data);
-}
-
-export async function revokeApiToken(id: string): Promise<void> {
-	await fetcher(`${apiTokensPath}/${id}`, "DELETE");
-}
-
-// Revokes the token of any user
-export async function adminRevokeApiToken(id: string): Promise<void> {
-	await fetcher(`${adminApiTokensPath}/${id}`, "DELETE");
+	return fetcher<CreatedApiToken>(ownPath, "POST", data);
 }
 
 export function apiTokenScope(

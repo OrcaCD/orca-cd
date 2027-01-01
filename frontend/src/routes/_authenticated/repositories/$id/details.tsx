@@ -121,7 +121,7 @@ function RepositoryDetailsPage() {
 			<RepositoryHeader repository={repository} />
 
 			{repository.syncStatus === "failed" && repository.lastSyncError && (
-				<ErrorAlert title={m.repositoryLastSyncFailed()} description={repository.lastSyncError} />
+				<ErrorAlert title={m.repositoryLastSyncFailed()} error={repository.lastSyncError} />
 			)}
 
 			<div className="grid gap-4 sm:grid-cols-3">
