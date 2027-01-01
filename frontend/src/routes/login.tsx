@@ -1,19 +1,19 @@
-import { createFileRoute, redirect, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Fingerprint } from "lucide-react";
-import { mutate } from "swr";
 import { z } from "zod";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import type { AuthProviderInfo } from "@/lib/oidc";
-import { API_BASE, fetcher, PROFILE_URL } from "@/lib/api";
+import { API_BASE, fetcher } from "@/lib/api";
 import {
 	hasLastLogin,
 	PASSKEY_LOGIN,
 	renewLoginRedirect,
 	setPendingLogin,
 	takeLastLogin,
+	takeLoginRedirect,
 } from "@/lib/login";
 import { getSetupStatus } from "@/lib/setup";
 import { m } from "@/lib/paraglide/messages";
@@ -118,45 +118,52 @@ function LoginForm({
 	demo: boolean;
 	loginErrorMessage: string | null;
 }) {
-	const navigate = useNavigate();
 	const { auth, refreshAuth, checkSessionExpired } = useAuth();
 	const [isLoading, setIsLoading] = useState(false);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 	const supported = passkeysSupported();
 	const hasProviders = providers.length > 0;
 
+	const manualLoginStarted = useRef(false);
+
 	useEffect(() => {
 		// Another tab may have logged in as well
 		if (auth.isAuthenticated) {
-			void navigate({ to: "/" });
+			renewLoginRedirect();
+			// Loading the page drops everything that was cached for the last user
+			window.location.replace(takeLoginRedirect() ?? "/");
 		}
-	}, [auth.isAuthenticated, navigate]);
+	}, [auth.isAuthenticated]);
+
+	function rememberProviderLogin(provider: AuthProviderInfo) {
+		renewLoginRedirect();
+		setPendingLogin(provider.id);
+	}
 
 	const loginAutomatically = useEffectEvent(async () => {
+		if (loginErrorMessage || !auth.sessionEnded || !hasLastLogin()) {
+			return;
+		}
 		// The hub is asked again, as another tab may have logged in while this one
 		// waited for the focus
-		if (loginErrorMessage || !hasLastLogin() || !(await checkSessionExpired())) {
+		if (!(await checkSessionExpired()) || manualLoginStarted.current) {
 			return;
 		}
 		const method = takeLastLogin();
 		if (method === PASSKEY_LOGIN) {
 			if (localAuthEnabled && supported) {
-				renewLoginRedirect();
 				await login({ automatic: true });
 			}
 			return;
 		}
 		const provider = providers.find(({ id }) => id === method);
 		if (provider) {
-			renewLoginRedirect();
-			setPendingLogin(provider.id);
+			rememberProviderLogin(provider);
 			window.location.assign(authorizeUrl(provider));
 		}
 	});
 
 	useEffect(() => {
-		// The next user of this tab must not see what the last one loaded
-		void mutate((key) => key !== PROFILE_URL, undefined, { revalidate: false });
 		if (loginErrorMessage) {
 			setPendingLogin(null);
 		}
@@ -175,6 +182,7 @@ function LoginForm({
 	}, []);
 
 	async function login({ automatic = false } = {}) {
+		manualLoginStarted.current ||= !automatic;
 		setIsLoading(true);
 		setSubmitError(null);
 		try {
@@ -240,7 +248,13 @@ function LoginForm({
 							className={cn(authControlClass, "w-full")}
 							nativeButton={false}
 							render={
-								<a href={authorizeUrl(provider)} onClick={() => setPendingLogin(provider.id)}>
+								<a
+									href={authorizeUrl(provider)}
+									onClick={() => {
+										manualLoginStarted.current = true;
+										rememberProviderLogin(provider);
+									}}
+								>
 									{m.continueWith({ providerName: provider.name })}
 								</a>
 							}

@@ -65,8 +65,8 @@ export function takeLoginRedirect(): string | null {
 	return stored && Date.now() - stored.at < LOGIN_REDIRECT_LIFETIME_MS ? stored.url : null;
 }
 
-// Keeps the page for an automatic login, which can start long after the session
-// expired in a tab the user wasn't looking at.
+// Keeps the page for a login from the login page it led to, which can start long
+// after the session expired in a tab the user wasn't looking at.
 export function renewLoginRedirect() {
 	const stored = readLoginRedirect();
 	if (stored) {

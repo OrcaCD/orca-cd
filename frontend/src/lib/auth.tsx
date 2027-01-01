@@ -111,8 +111,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	}, [isLoading, isDemo, auth.isAuthenticated, refreshAuth]);
 
 	const checkSessionExpired = useCallback(async () => {
-		const current = await mutate();
-		return !!current && "signedOut" in current && current.signedOut === "expired";
+		try {
+			const current = await mutate(loadSession(PROFILE_URL), { revalidate: false });
+			return !!current && "signedOut" in current && current.signedOut === "expired";
+		} catch {
+			return false;
+		}
 	}, [mutate]);
 
 	useEffect(() => {
