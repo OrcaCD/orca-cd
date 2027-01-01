@@ -22,6 +22,7 @@ jobs:
     outputs:
       new-release-created: ${{ steps.release-please-action.outputs.releases_created }}
       tag-name: ${{ steps.release-please-action.outputs.tag_name }}
+      build-date: ${{ steps.build_date.outputs.value }}
     steps:
       - name: Generate GitHub App token
         id: app-token
@@ -37,23 +38,45 @@ jobs:
           release-type: go
           token: ${{ steps.app-token.outputs.token }}
 
+      - name: Set build date
+        id: build_date
+        run: echo "value=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+
+  # Build each (image, arch) pair in parallel on native runners so amd64 and arm64 do not
+  # contend on one runner or install cross-compilation toolchains, and isolate each GHA
+  # cache scope so hub and agent never overwrite each other.
   build:
-    name: Build ${{ matrix.name }} Image
+    name: Build ${{ matrix.name }} (${{ matrix.arch }})
     needs: release-please
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-      attestations: write
       id-token: write
-      artifact-metadata: write
     strategy:
+      fail-fast: false
       matrix:
         include:
           - name: hub
+            arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+            base_image: gcr.io/distroless/base-nossl-debian13:nonroot
+          - name: hub
+            arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
             base_image: gcr.io/distroless/base-nossl-debian13:nonroot
           - name: agent
+            arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+            base_image: gcr.io/distroless/base-nossl-debian13:latest
+          - name: agent
+            arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
             base_image: gcr.io/distroless/base-nossl-debian13:latest
     steps:
       - name: Checkout
@@ -65,14 +88,13 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Verify distroless base image signature
+        env:
+          BASE_IMAGE: ${{ matrix.base_image }}
         run: |
           cosign verify \
-            ${{ matrix.base_image }} \
+            "$BASE_IMAGE" \
             --certificate-oidc-issuer https://accounts.google.com \
             --certificate-identity keyless@distroless.iam.gserviceaccount.com
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -84,9 +106,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set build date
-        id: build_date
-        run: echo "value=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+      - name: Resolve image reference
+        id: image
+        env:
+          NAME: ${{ matrix.name }}
+        run: echo "ref=$(echo "${IMAGE_PREFIX}/${NAME}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
       - name: Set version
         id: version
@@ -107,7 +131,109 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ env.IMAGE_PREFIX }}/${{ matrix.name }}
+          images: ${{ steps.image.outputs.ref }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.version.outputs.label }}
+
+      - name: Build and push ${{ matrix.name }} (${{ matrix.arch }}) by digest
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.name }}.Dockerfile
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ steps.image.outputs.ref }},push-by-digest=true,name-canonical=true,push=true
+          build-args: |
+            VERSION=${{ steps.version.outputs.value }}
+            COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ needs.release-please.outputs.build-date }}
+          cache-from: type=gha,scope=release-${{ matrix.name }}-${{ matrix.arch }}
+          cache-to: type=gha,scope=release-${{ matrix.name }}-${{ matrix.arch }},mode=max
+          provenance: mode=max
+          sbom: true
+
+      - name: Export digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.name }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    name: Publish and Sign ${{ matrix.name }} Image
+    needs: [release-please, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+      artifact-metadata: write
+    strategy:
+      fail-fast: false
+      matrix:
+        name:
+          - hub
+          - agent
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-${{ matrix.name }}-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve image reference
+        id: image
+        env:
+          NAME: ${{ matrix.name }}
+        run: echo "ref=$(echo "${IMAGE_PREFIX}/${NAME}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Set version
+        id: version
+        env:
+          IS_RELEASE: ${{ needs.release-please.outputs.new-release-created }}
+          TAG_NAME: ${{ needs.release-please.outputs.tag-name }}
+        run: |
+          if [ "$IS_RELEASE" = "true" ]; then
+            echo "value=$TAG_NAME" >> "$GITHUB_OUTPUT"
+            echo "label=${TAG_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            VALUE="main-$(git log -1 --format=%ct)"
+            echo "value=$VALUE" >> "$GITHUB_OUTPUT"
+            echo "label=$VALUE" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Extract metadata for ${{ matrix.name }}
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.image.outputs.ref }}
           tags: |
             type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag-name }},enable=${{ needs.release-please.outputs.new-release-created == 'true' }}
             type=semver,pattern={{major}}.{{minor}}.{{patch}},value=${{ needs.release-please.outputs.tag-name }},enable=${{ needs.release-please.outputs.new-release-created == 'true' }}
@@ -118,44 +244,52 @@ jobs:
           labels: |
             org.opencontainers.image.version=${{ steps.version.outputs.label }}
 
-      - name: Build and push ${{ matrix.name }} image
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ${{ matrix.name }}.Dockerfile
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          annotations: ${{ steps.meta.outputs.annotations }}
-          build-args: |
-            VERSION=${{ steps.version.outputs.value }}
-            COMMIT=${{ github.sha }}
-            BUILD_DATE=${{ steps.build_date.outputs.value  }}
-          cache-from: type=gha
-          cache-to: type=gha
-          provenance: mode=max
-          sbom: true
+      - name: Create multi-arch manifest and push tags
+        id: merge
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+          META_JSON: ${{ steps.meta.outputs.json }}
+        run: |
+          mapfile -t tags < <(jq -r '.tags[]' <<< "$META_JSON")
+          mapfile -t labels < <(jq -r '.labels | to_entries[] | "index:\(.key)=\(.value)"' <<< "$META_JSON")
+
+          args=()
+          for tag in "${tags[@]}"; do
+            args+=(-t "$tag")
+          done
+          for label in "${labels[@]}"; do
+            args+=(--annotation "$label")
+          done
+
+          digests=()
+          for file in "$RUNNER_TEMP"/digests/*; do
+            digests+=("${IMAGE_REF}@sha256:$(basename "$file")")
+          done
+
+          docker buildx imagetools create "${args[@]}" "${digests[@]}"
+          digest=$(docker buildx imagetools inspect "${tags[0]}" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Attest ${{ matrix.name }} image
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-name: ${{ env.IMAGE_PREFIX }}/${{ matrix.name }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-name: ${{ steps.image.outputs.ref }}
+          subject-digest: ${{ steps.merge.outputs.digest }}
           push-to-registry: true
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign ${{ matrix.name }} image
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+          DIGEST: ${{ steps.merge.outputs.digest }}
         run: |
-          LOWERCASE_IMAGE_PREFIX=$(echo "$IMAGE_PREFIX" | tr '[:upper:]' '[:lower:]')
-          cosign sign --yes \
-            "$LOWERCASE_IMAGE_PREFIX/${{ matrix.name }}@$DIGEST"
+          cosign sign --yes "${IMAGE_REF}@${DIGEST}"
 
   trivy:
     name: Trivy
-    needs: build
+    needs: merge
     permissions:
       contents: read
       security-events: write
