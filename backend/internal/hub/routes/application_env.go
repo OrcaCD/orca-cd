@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf8"
 
+	"github.com/OrcaCD/orca-cd/internal/hub/applicationenv"
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
 	"github.com/OrcaCD/orca-cd/internal/hub/restapi"
@@ -20,7 +20,6 @@ import (
 	"github.com/OrcaCD/orca-cd/internal/shared/dotenv"
 	"github.com/OrcaCD/orca-cd/internal/shared/envrules"
 	"github.com/OrcaCD/orca-cd/internal/shared/logger"
-	"github.com/OrcaCD/orca-cd/internal/version"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -29,13 +28,9 @@ import (
 var applicationEnvLog = logger.New("application-env")
 
 const (
-	envListTimeout   = 30 * time.Second
-	envUpdateTimeout = envrules.LockWaitTimeout + envrules.WriteTimeout + envrules.RedeployTimeout + 30*time.Second
+	envListTimeout = 30 * time.Second
 	// envWriteGrace is the time left to write the response after the wait ended.
 	envWriteGrace = 10 * time.Second
-
-	maxEnvPathBytes = 4096
-	maxEnvFiles     = 100
 )
 
 type envEntryResponse struct {
@@ -168,12 +163,12 @@ var UpdateApplicationEnvHandler = restapi.Handler(huma.Operation{
 
 	// The request context carries the global 30s timeout, which is shorter than
 	// a redeploy. Detach from it so the audit entry is still written afterwards.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), envUpdateTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), applicationenv.UpdateTimeout)
 	defer cancel()
 	c.Request = c.Request.WithContext(ctx)
 
 	// The server's write timeout is shorter than a redeploy, which would drop the response.
-	_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(envUpdateTimeout + envWriteGrace))
+	_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(applicationenv.UpdateTimeout + envWriteGrace))
 
 	result, err := websocket.DefaultHub.UpdateEnv(ctx, application.AgentId, application.Id, application.Name.String(), files)
 	if err != nil {
@@ -291,8 +286,8 @@ func loadEnvTarget(ctx context.Context, id string) (models.Application, models.A
 		return application, agent, huma.Error503ServiceUnavailable("The agent is offline. Environment variables can only be viewed or changed while it is connected.")
 	}
 
-	if agent.Version == "" || version.CheckAgentCompatibility(version.Version, agent.Version) == version.AgentIncompatible {
-		return application, agent, huma.Error422UnprocessableEntity(fmt.Sprintf("This agent is too old to manage environment variables. Please update it to version %s or newer.", strings.TrimSuffix(version.MinAgentVersion, "-0")))
+	if err := applicationenv.CheckAgent(agent.Version); err != nil {
+		return application, agent, huma.Error422UnprocessableEntity(utils.CapitalizeFirst(err.Error()) + ".")
 	}
 
 	return application, agent, nil
@@ -345,57 +340,14 @@ func toEnvFileResponse(file *messages.EnvFile) envFileResponse {
 }
 
 func validateEnvUpdate(files []envFileChangesRequest) ([]*messages.EnvFileChanges, error) {
-	if len(files) == 0 {
-		return nil, errors.New("no changes")
-	}
-	if len(files) > maxEnvFiles {
-		return nil, fmt.Errorf("at most %d env files can be changed at once", maxEnvFiles)
-	}
-
 	result := make([]*messages.EnvFileChanges, 0, len(files))
-	seenPaths := make(map[string]struct{}, len(files))
-
 	for _, file := range files {
-		if file.Path == "" || len(file.Path) > maxEnvPathBytes || !utf8.ValidString(file.Path) || strings.ContainsRune(file.Path, 0) {
-			return nil, errors.New("invalid env file path")
-		}
-		if _, dup := seenPaths[file.Path]; dup {
-			return nil, fmt.Errorf("env file %q is listed more than once", file.Path)
-		}
-		seenPaths[file.Path] = struct{}{}
-
-		if file.ExpectedRevision == "" {
-			return nil, fmt.Errorf("env file %q: expectedRevision is required", file.Path)
-		}
-		if len(file.Changes) == 0 {
-			return nil, fmt.Errorf("env file %q: no changes", file.Path)
-		}
-		if len(file.Changes) > envrules.MaxKeysPerFile {
-			return nil, fmt.Errorf("env file %q: at most %d changes per file", file.Path, envrules.MaxKeysPerFile)
-		}
-
 		changes := make([]*messages.EnvChange, 0, len(file.Changes))
-		seenKeys := make(map[string]struct{}, len(file.Changes))
-
 		for _, change := range file.Changes {
-			if !utf8.ValidString(change.Key) {
-				return nil, fmt.Errorf("env file %q: key is not valid UTF-8", file.Path)
-			}
-			if err := envrules.ValidateKey(change.Key); err != nil {
-				return nil, fmt.Errorf("env file %q: key %q %s", file.Path, change.Key, err)
-			}
-			if _, dup := seenKeys[change.Key]; dup {
-				return nil, fmt.Errorf("env file %q: key %q is listed more than once", file.Path, change.Key)
-			}
-			seenKeys[change.Key] = struct{}{}
-
 			value := change.Value
 			if change.Delete {
 				value = ""
-			} else if err := envrules.ValidateValue(value); err != nil {
-				return nil, fmt.Errorf("env file %q: value of key %q %s", file.Path, change.Key, err)
 			}
-
 			changes = append(changes, &messages.EnvChange{
 				Key:      change.Key,
 				Delete:   change.Delete,
@@ -403,13 +355,14 @@ func validateEnvUpdate(files []envFileChangesRequest) ([]*messages.EnvFileChange
 				IsSecret: change.IsSecret,
 			})
 		}
-
 		result = append(result, &messages.EnvFileChanges{
 			Path:             file.Path,
 			ExpectedRevision: file.ExpectedRevision,
 			Changes:          changes,
 		})
 	}
-
+	if err := applicationenv.Validate(result); err != nil {
+		return nil, err
+	}
 	return result, nil
 }

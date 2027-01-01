@@ -25,7 +25,7 @@ var (
 	// mcpReadTools are the tools of the application:read scope.
 	mcpReadTools = []string{
 		"get_application", "get_application_health", "get_container_stats", "list_application_events", "list_applications", "list_containers",
-		"list_deployments", "list_image_updates",
+		"list_deployments", "list_env", "list_image_updates",
 	}
 	// mcpOtherTools need another scope a client can ask for.
 	mcpOtherTools = []string{
@@ -33,6 +33,7 @@ var (
 		"list_notifications", "preview_notification_template", "test_notification", "update_notification_templates",
 		"list_repositories", "list_repository_branches", "list_repository_files", "pull_images", "sync_repository",
 		"get_operation", "resume_auto_sync", "rollback_application", "run_service_action",
+		"preview_env_update", "update_env",
 	}
 )
 

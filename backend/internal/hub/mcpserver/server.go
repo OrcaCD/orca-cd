@@ -36,7 +36,8 @@ var errInternal = errors.New("internal server error")
 // server's write timeout.
 const toolTimeout = 25 * time.Second
 
-// maxRequestBytes limits a request, the tools only take a few IDs.
+// maxRequestBytes limits a request. The largest ones change environment
+// variables.
 const maxRequestBytes = 64 << 10
 
 // schemaCache keeps the tool schemas, which would otherwise be built by
@@ -50,7 +51,7 @@ const instructions = `OrcaCD deploys Docker Compose applications from Git reposi
 - healthStatus is the health of its containers: "healthy", "degraded", "unhealthy", "stopped" or "unknown".
 - When a deploy fails, get_application returns the error and the recent events of the application.
 - When an application is unhealthy, list_containers shows which container fails and why, get_container_logs what it logged and get_application_health since when it fails.
-- Changes to an application belong in its Git repository, OrcaCD deploys what is committed there. list_repositories shows whether the last sync of a repository failed.
+- Changes to an application belong in its Git repository, OrcaCD deploys what is committed there. Only the env files are kept on the agent: change them with preview_env_update and update_env. list_repositories shows whether the last sync of a repository failed.
 
 To deploy an application, call preview_deploy first and show the user the diff, the changed files and the warnings. Only call deploy_application with its previewId once the user agreed. The deploy is refused when the application changed since the preview.
 
@@ -152,6 +153,7 @@ func newServer(c *caller) *mcp.Server {
 		mcp.AddTool(server, getApplicationHealthTool, guardTool(c.getApplicationHealth))
 		mcp.AddTool(server, listDeploymentsTool, guardTool(c.listDeployments))
 		mcp.AddTool(server, listImageUpdatesTool, guardTool(c.listImageUpdates))
+		mcp.AddTool(server, listEnvTool, remoteTool(c, c.listEnv))
 		mcp.AddTool(server, listContainersTool, remoteTool(c, c.listContainers))
 		mcp.AddTool(server, getContainerStatsTool, remoteTool(c, c.getContainerStats))
 	}
@@ -173,6 +175,10 @@ func newServer(c *caller) *mcp.Server {
 		mcp.AddTool(server, deployApplicationTool, guardTool(c.deployApplication))
 		mcp.AddTool(server, runServiceActionTool, remoteTool(c, c.runServiceAction))
 		mcp.AddTool(server, getOperationTool, remoteTool(c, c.getOperation))
+	}
+	if c.perms.CanAny(models.ResourceApplication, models.ActionUpdate) && c.perms.CanAny(models.ResourceApplication, models.ActionDeploy) {
+		mcp.AddTool(server, previewEnvUpdateTool, remoteTool(c, c.previewEnvUpdate))
+		mcp.AddTool(server, updateEnvTool, remoteTool(c, c.updateEnv))
 	}
 	if c.perms.CanAny(models.ResourceApplication, models.ActionRollback) {
 		mcp.AddTool(server, rollbackApplicationTool, guardTool(c.rollbackApplication))
