@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useForm, useStore } from "@tanstack/react-form";
-import { ArrowRight, Bell, Info, WebhookIcon } from "lucide-react";
+import { ArrowRight, Bell, Info } from "lucide-react";
 import { useState } from "react";
 import z from "zod";
 import { CardStackSkeleton } from "@/components/resources/collection-states";
@@ -21,11 +21,8 @@ import {
 	type ManagedSetting,
 } from "@/lib/applications";
 import { ManagedSettingHint } from "@/components/applications/managed-setting-hint";
-import {
-	getNotificationTypeIconPath,
-	type Notification,
-	type NotificationEvent,
-} from "@/lib/notifications";
+import { NotificationTypeIcon } from "@/components/notifications/notification-type";
+import type { Notification, NotificationEvent } from "@/lib/notifications";
 import { m } from "@/lib/paraglide/messages";
 import { usePermissions } from "@/lib/permissions";
 
@@ -335,15 +332,7 @@ function RollbackSettingsPage() {
 									key={notification.id}
 									className="flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-sm"
 								>
-									{notification.type === "webhook" ? (
-										<WebhookIcon className="size-4" />
-									) : (
-										<img
-											src={getNotificationTypeIconPath(notification.type)}
-											alt={m.notificationProviderAlt()}
-											className="size-4"
-										/>
-									)}
+									<NotificationTypeIcon type={notification.type} className="size-4" />
 									{notification.name}
 								</li>
 							))}

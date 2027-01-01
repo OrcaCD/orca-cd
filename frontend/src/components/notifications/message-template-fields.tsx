@@ -1,4 +1,5 @@
 import { Send } from "lucide-react";
+import type { ComponentProps } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { AccordionSection } from "@/components/accordion-section";
@@ -26,22 +27,6 @@ export const messageTemplatesSchema = z.object({
 	repositories: messageTemplateSchema,
 });
 
-export const emptyMessageTemplates: MessageTemplates = {
-	applications: "",
-	agents: "",
-	repositories: "",
-};
-
-export function trimMessageTemplates(templates: MessageTemplates): MessageTemplates {
-	return {
-		applications: templates.applications.trim(),
-		agents: templates.agents.trim(),
-		repositories: templates.repositories.trim(),
-	};
-}
-
-type FieldErrorList = Array<{ message?: string } | undefined>;
-
 export function NotificationMessageTemplateFields({
 	value,
 	onChange,
@@ -54,7 +39,7 @@ export function NotificationMessageTemplateFields({
 	value: MessageTemplates;
 	onChange: (value: MessageTemplates) => void;
 	onBlur?: () => void;
-	errors?: unknown[];
+	errors?: ComponentProps<typeof FieldError>["errors"];
 	onTest?: (resource: NotificationResource, messageTemplate: string) => void;
 	isTesting?: boolean;
 	resource: NotificationResource;
@@ -99,7 +84,7 @@ export function NotificationMessageTemplateFields({
 						</Button>
 					)}
 				</div>
-				{isInvalid && <FieldError errors={errors as FieldErrorList} />}
+				{isInvalid && <FieldError errors={errors} />}
 				<FieldDescription className="space-y-1.5">
 					<span className="block">
 						{m.notificationMessageTemplateExample()}{" "}

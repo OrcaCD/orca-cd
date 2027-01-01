@@ -1,51 +1,14 @@
+import { StatusBadge } from "@/components/status-badge";
 import type { NotificationStatus } from "@/lib/notifications";
 import { m } from "@/lib/paraglide/messages";
-import { Badge } from "@/components/ui/badge";
+import type { StatusIndicator } from "@/lib/status-tone";
 
-function getNotificationStatusLabel(status: NotificationStatus): string {
-	switch (status) {
-		case "success":
-			return m.successAlertTitle();
-		case "error":
-			return m.statusError();
-		case "healthy":
-			return m.statusHealthy();
-		case "unhealthy":
-			return m.statusUnhealthy();
-		default:
-			return m.unknown();
-	}
-}
-
-function getStatusDotClass(status: NotificationStatus): string {
-	switch (status) {
-		case "success":
-			return "bg-emerald-500";
-		case "error":
-			return "bg-red-500";
-		case "healthy":
-			return "bg-emerald-500";
-		case "unhealthy":
-			return "bg-amber-500";
-		default:
-			return "bg-zinc-400";
-	}
-}
+const notificationIndicators: Record<NotificationStatus, StatusIndicator> = {
+	success: { label: () => m.successAlertTitle(), tone: "ok" },
+	error: { label: () => m.statusError(), tone: "error" },
+	unknown: { label: () => m.unknown(), tone: "unknown" },
+};
 
 export function NotificationStatusBadge({ status }: { status: NotificationStatus }) {
-	const badgeVariant =
-		status === "success" || status === "healthy"
-			? "success"
-			: status === "error"
-				? "destructive"
-				: "secondary";
-
-	return (
-		<div className="flex items-center gap-2">
-			<Badge variant={badgeVariant}>
-				<span className={`h-2 w-2 rounded-full ${getStatusDotClass(status)}`} aria-hidden="true" />
-				{getNotificationStatusLabel(status)}
-			</Badge>
-		</div>
-	);
+	return <StatusBadge status={notificationIndicators[status]} />;
 }

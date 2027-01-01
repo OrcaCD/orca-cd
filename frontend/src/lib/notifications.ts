@@ -1,6 +1,7 @@
-import { fetcher } from "./api";
+import { mutate } from "swr";
+import { API_BASE, fetcher, useFetch } from "./api";
 
-export type NotificationStatus = "unknown" | "success" | "error" | "healthy" | "unhealthy";
+export type NotificationStatus = "unknown" | "success" | "error";
 export const notificationTypes = [
 	"discord",
 	"gotify",
@@ -65,17 +66,11 @@ export interface Notification extends NotificationSubscription {
 	updatedAt: string;
 }
 
-interface UpsertNotificationRequest extends Partial<NotificationSubscription> {
-	name: string;
-	enabled?: boolean;
-	type: NotificationType;
-	config: string;
-	messageTemplates?: Partial<MessageTemplates>;
-}
-
-interface UpdateNotificationRequest extends NotificationSubscription {
+/** What can be changed after a notification was created. */
+export interface NotificationSettings {
 	enabled: boolean;
-	messageTemplates?: Partial<MessageTemplates>;
+	subscription: NotificationSubscription;
+	messageTemplates: MessageTemplates;
 }
 
 export type MessageTemplates = Record<NotificationResource, string>;
@@ -90,37 +85,49 @@ export const messageTemplatePlaceholders: Record<NotificationResource, readonly 
 
 export const messageTemplateExample = "{{.Message}}{{if .Error}} <!here>{{end}}";
 
-export function isHttpUrl(rawUrl: string): boolean {
-	try {
-		const parsedUrl = new URL(rawUrl);
-		return parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:";
-	} catch {
-		return false;
+/** The fields of a subscription that select its resources. */
+export const subscriptionKeys = {
+	applications: { all: "allApplications", ids: "applicationIds" },
+	agents: { all: "allAgents", ids: "agentIds" },
+	repositories: { all: "allRepositories", ids: "repositoryIds" },
+} as const;
+
+function toSettingsRequest({ enabled, subscription, messageTemplates }: NotificationSettings) {
+	const request = { enabled, ...subscription, messageTemplates: { ...messageTemplates } };
+	for (const resource of notificationResources) {
+		const { all, ids } = subscriptionKeys[resource];
+		// The selection is hidden, but kept in the form, while all resources are subscribed.
+		if (request[all]) {
+			request[ids] = [];
+		}
+		request.messageTemplates[resource] = messageTemplates[resource].trim();
 	}
+	return request;
 }
 
-export function normalizeNotificationSubscription(
-	subscription: NotificationSubscription,
-): NotificationSubscription {
-	// Explicit IDs are redundant when a scope covers every resource.
-	const scopedIds = (all: boolean, ids: string[]) => (all ? [] : Array.from(new Set(ids)));
-	return {
-		...subscription,
-		applicationIds: scopedIds(subscription.allApplications, subscription.applicationIds),
-		agentIds: scopedIds(subscription.allAgents, subscription.agentIds),
-		repositoryIds: scopedIds(subscription.allRepositories, subscription.repositoryIds),
-	};
-}
-
-export function createNotification(data: UpsertNotificationRequest): Promise<Notification> {
-	return fetcher<Notification>("/notifications", "POST", data);
+export function createNotification({
+	name,
+	type,
+	config,
+	...settings
+}: NotificationSettings & {
+	name: string;
+	type: NotificationType;
+	config: string;
+}): Promise<Notification> {
+	return fetcher<Notification>("/notifications", "POST", {
+		name,
+		type,
+		config,
+		...toSettingsRequest(settings),
+	});
 }
 
 export function updateNotification(
 	id: string,
-	data: UpdateNotificationRequest,
+	settings: NotificationSettings,
 ): Promise<Notification> {
-	return fetcher<Notification>(`/notifications/${id}`, "PUT", data);
+	return fetcher<Notification>(`/notifications/${id}`, "PUT", toSettingsRequest(settings));
 }
 
 export function setNotificationEnabled(id: string, enabled: boolean): Promise<Notification> {
@@ -134,37 +141,26 @@ export function deleteNotification(id: string): Promise<void> {
 export function validateMessageTemplate(
 	resource: NotificationResource,
 	messageTemplate: string,
-): Promise<{ message: string }> {
-	return fetcher<{ message: string }>("/notifications/validate-template", "POST", {
+): Promise<void> {
+	return fetcher("/notifications/validate-template", "POST", {
 		resource,
 		messageTemplate,
 	});
 }
 
+/** Sends the default test message, or the message of a template that may not be saved yet. */
 export function testNotification(
 	id: string,
-	options: { message?: string; resource?: NotificationResource; messageTemplate?: string } = {},
-): Promise<{ message: string }> {
-	const trimmedMessage = options.message?.trim();
-	if (trimmedMessage) {
-		return fetcher<{ message: string }>(`/notifications/${id}/test`, "POST", {
-			message: trimmedMessage,
-		});
-	}
-	if (options.resource) {
-		return fetcher<{ message: string }>(`/notifications/${id}/test`, "POST", {
-			resource: options.resource,
-			messageTemplate: options.messageTemplate,
-		});
-	}
-
-	return fetcher<{ message: string }>(`/notifications/${id}/test`, "POST");
+	template?: { resource: NotificationResource; messageTemplate: string },
+): Promise<void> {
+	return fetcher(`/notifications/${id}/test`, "POST", template);
 }
 
-export function getNotificationTypeIconPath(type: NotificationType): string {
-	if (type === "custom") {
-		return "/assets/icons/notifications/shoutrrr.svg";
-	}
+export function useNotifications() {
+	return useFetch<Notification[]>("/notifications");
+}
 
-	return `/assets/icons/notifications/${type}.svg`;
+/** Loads the notifications again without waiting for the live update. */
+export function refreshNotifications(): Promise<unknown> {
+	return mutate(`${API_BASE}/notifications`);
 }

@@ -1,12 +1,10 @@
-import { AppWindow, Check, GitBranch, Minus, Server } from "lucide-react";
+import { Check, Minus } from "lucide-react";
 import { InfoTooltip, InfoTooltipContent, InfoTooltipTrigger } from "@/components/info-tooltip";
 import { NotificationStatusBadge } from "@/components/notifications/notification-status-badge";
-import { notificationEventLabels } from "@/components/notifications/subscription-fields";
 import {
 	EnabledSwitch,
 	NotificationIdentity,
 	NotificationActions,
-	subscriptionScope,
 } from "@/components/notifications/notification-actions";
 import {
 	getNotificationResourceEvents,
@@ -17,12 +15,11 @@ import {
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
 import { ResourceCard } from "@/components/resources/resource-card";
-
-const resourceIcons: Record<NotificationResource, typeof AppWindow> = {
-	applications: AppWindow,
-	agents: Server,
-	repositories: GitBranch,
-};
+import {
+	notificationEventLabels,
+	notificationResourceConfigs,
+	notificationScope,
+} from "@/lib/notification-resources";
 
 // One dot per event of the resource, filled when the notification is subscribed to it.
 function SubscriptionRow({
@@ -32,10 +29,10 @@ function SubscriptionRow({
 	notification: Notification;
 	resource: NotificationResource;
 }) {
-	const Icon = resourceIcons[resource];
+	const Icon = notificationResourceConfigs[resource].icon;
 	const events = getNotificationResourceEvents(resource);
 	const subscribed = events.filter((event) => notification.events.includes(event));
-	const scope = subscriptionScope(notification, resource);
+	const scope = notificationScope(notification, resource);
 
 	return (
 		<li className="flex items-center gap-2.5">

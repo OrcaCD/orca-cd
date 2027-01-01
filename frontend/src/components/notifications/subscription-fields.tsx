@@ -2,36 +2,26 @@ import { z } from "zod";
 import { AccordionSection } from "@/components/accordion-section";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-	Combobox,
-	ComboboxChip,
-	ComboboxChips,
-	ComboboxChipsInput,
-	ComboboxContent,
-	ComboboxEmpty,
-	ComboboxItem,
-	ComboboxList,
-	ComboboxValue,
-	useComboboxAnchor,
-} from "@/components/ui/combobox";
 import { Field, FieldDescription, FieldError } from "@/components/ui/field";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { Agent } from "@/lib/agents";
-import { useFetch } from "@/lib/api";
-import type { ApplicationListItem } from "@/lib/applications";
+import { useAgents } from "@/lib/agents";
+import { useApplications } from "@/lib/applications";
 import {
 	getNotificationResourceEvents,
 	type NotificationEvent,
 	notificationEvents,
 	type NotificationResource,
 	notificationResources,
+	subscriptionKeys,
 	type NotificationSubscription,
 } from "@/lib/notifications";
 import { m } from "@/lib/paraglide/messages";
-import type { Repository } from "@/lib/repositories";
+import { useRepositories } from "@/lib/repositories";
+import { SwitchRow } from "@/components/switch-row";
+import { notificationEventLabels, notificationResourceConfigs } from "@/lib/notification-resources";
+import { MultiCombobox } from "@/components/multi-combobox";
 
 export const notificationSubscriptionSchema = z.object({
 	events: z.array(z.enum(notificationEvents)).min(1, m.validationNotificationEventsRequired()),
@@ -43,62 +33,6 @@ export const notificationSubscriptionSchema = z.object({
 	repositoryIds: z.array(z.string()),
 });
 
-export const notificationEventLabels: Record<NotificationEvent, () => string> = {
-	"application.deployment.succeeded": () => m.notificationEventDeploymentSucceeded(),
-	"application.deployment.failed": () => m.notificationEventDeploymentFailed(),
-	"application.image_update.succeeded": () => m.notificationEventImageUpdateSucceeded(),
-	"application.image_update.failed": () => m.notificationEventImageUpdateFailed(),
-	"application.sync.failed": () => m.notificationEventSyncFailed(),
-	"application.health.unhealthy": () => m.notificationEventHealthUnhealthy(),
-	"application.health.recovered": () => m.notificationEventHealthRecovered(),
-	"application.rollback.succeeded": () => m.notificationEventRollbackSucceeded(),
-	"application.rollback.failed": () => m.notificationEventRollbackFailed(),
-	"agent.offline": () => m.notificationEventAgentOffline(),
-	"agent.online": () => m.notificationEventAgentOnline(),
-	"repository.sync.failed": () => m.notificationEventRepositorySyncFailed(),
-	"repository.sync.recovered": () => m.notificationEventRepositorySyncRecovered(),
-};
-
-interface ResourceConfig {
-	allKey: "allApplications" | "allAgents" | "allRepositories";
-	idsKey: "applicationIds" | "agentIds" | "repositoryIds";
-	title: () => string;
-	all: () => string;
-	allDescription: () => string;
-	select: () => string;
-	empty: () => string;
-}
-
-export const resourceConfigs: Record<NotificationResource, ResourceConfig> = {
-	applications: {
-		allKey: "allApplications",
-		idsKey: "applicationIds",
-		title: () => m.navApplications(),
-		all: () => m.allApplications(),
-		allDescription: () => m.allApplicationsDescription(),
-		select: () => m.selectApplications(),
-		empty: () => m.noApplicationsAvailable(),
-	},
-	agents: {
-		allKey: "allAgents",
-		idsKey: "agentIds",
-		title: () => m.navAgents(),
-		all: () => m.allAgents(),
-		allDescription: () => m.allAgentsDescription(),
-		select: () => m.selectAgents(),
-		empty: () => m.noAgentsAvailable(),
-	},
-	repositories: {
-		allKey: "allRepositories",
-		idsKey: "repositoryIds",
-		title: () => m.navRepositories(),
-		all: () => m.allRepositories(),
-		allDescription: () => m.allRepositoriesDescription(),
-		select: () => m.selectRepositories(),
-		empty: () => m.noRepositoriesAvailable(),
-	},
-};
-
 interface ResourceOption {
 	id: string;
 	name: string;
@@ -109,22 +43,20 @@ export function NotificationSubscriptionFields({
 	value,
 	onChange,
 	errors,
-	modal,
 	resource,
 	onResourceChange,
 }: {
 	value: NotificationSubscription;
 	onChange: (value: NotificationSubscription) => void;
 	errors?: Array<{ message?: string } | undefined>;
-	modal?: boolean;
 	resource: NotificationResource;
 	onResourceChange: (resource: NotificationResource) => void;
 }) {
 	const isInvalid = (errors?.length ?? 0) > 0;
 
-	const { data: applications } = useFetch<ApplicationListItem[]>("/applications");
-	const { data: agents } = useFetch<Agent[]>("/agents");
-	const { data: repositories } = useFetch<Repository[]>("/repositories");
+	const { data: applications } = useApplications();
+	const { data: agents } = useAgents();
+	const { data: repositories } = useRepositories();
 
 	const options: Record<NotificationResource, ResourceOption[] | undefined> = {
 		applications: applications?.map((app) => ({
@@ -153,7 +85,7 @@ export function NotificationSubscriptionFields({
 						).length;
 						return (
 							<TabsTrigger key={resource} value={resource}>
-								{resourceConfigs[resource].title()}
+								{notificationResourceConfigs[resource].title()}
 								<Badge variant={selected > 0 ? "secondary" : "outline"}>{selected}</Badge>
 							</TabsTrigger>
 						);
@@ -167,7 +99,6 @@ export function NotificationSubscriptionFields({
 							value={value}
 							onChange={onChange}
 							options={options[resource]}
-							modal={modal}
 						/>
 					</TabsContent>
 				))}
@@ -183,16 +114,15 @@ function ResourceSubscriptionFields({
 	value,
 	onChange,
 	options,
-	modal,
 }: {
 	resource: NotificationResource;
 	isInvalid: boolean;
 	value: NotificationSubscription;
 	onChange: (value: NotificationSubscription) => void;
 	options: ResourceOption[] | undefined;
-	modal?: boolean;
 }) {
-	const config = resourceConfigs[resource];
+	const config = notificationResourceConfigs[resource];
+	const { all, ids } = subscriptionKeys[resource];
 
 	const toggleEvent = (event: NotificationEvent, checked: boolean) => {
 		// Keep the catalog order so the payload is stable regardless of click order.
@@ -226,25 +156,20 @@ function ResourceSubscriptionFields({
 
 			<AccordionSection title={config.title()} defaultOpen>
 				<div className="grid gap-3">
-					<div className="flex items-center justify-between gap-4 rounded-md border p-3">
-						<div>
-							<p className="text-sm font-medium">{config.all()}</p>
-							<p className="text-xs text-muted-foreground">{config.allDescription()}</p>
-						</div>
-						<Switch
-							checked={value[config.allKey]}
-							onCheckedChange={(checked) => onChange({ ...value, [config.allKey]: checked })}
-						/>
-					</div>
+					<SwitchRow
+						label={config.all()}
+						description={config.allDescription()}
+						checked={value[all]}
+						onCheckedChange={(checked) => onChange({ ...value, [all]: checked })}
+					/>
 
-					{!value[config.allKey] && (
+					{!value[all] && (
 						<ResourceSelectField
 							placeholder={config.select()}
 							empty={config.empty()}
-							value={value[config.idsKey]}
-							onChange={(ids) => onChange({ ...value, [config.idsKey]: ids })}
+							value={value[ids]}
+							onChange={(selected) => onChange({ ...value, [ids]: selected })}
 							options={options}
-							modal={modal}
 						/>
 					)}
 				</div>
@@ -259,55 +184,30 @@ function ResourceSelectField({
 	value,
 	onChange,
 	options,
-	modal,
 }: {
 	placeholder: string;
 	empty: string;
 	value: string[];
 	onChange: (ids: string[]) => void;
 	options: ResourceOption[] | undefined;
-	modal?: boolean;
 }) {
-	const anchor = useComboboxAnchor();
-
 	return (
-		<Combobox
+		<MultiCombobox
 			items={options}
-			multiple
-			autoHighlight
+			itemValue={(option) => option.id}
+			renderItem={(option) => (
+				<Item className="p-0">
+					<ItemContent>
+						<ItemTitle className="whitespace-nowrap">{option.name}</ItemTitle>
+						{option.description && <ItemDescription>{option.description}</ItemDescription>}
+					</ItemContent>
+				</Item>
+			)}
+			renderChip={(id) => options?.find((option) => option.id === id)?.name ?? id}
 			value={value}
-			onValueChange={onChange}
-			modal={modal}
-		>
-			<ComboboxChips ref={anchor}>
-				<ComboboxValue>
-					{(values) => (
-						<>
-							{values.map((id: string) => (
-								<ComboboxChip key={id}>
-									{options?.find((option) => option.id === id)?.name ?? id}
-								</ComboboxChip>
-							))}
-							<ComboboxChipsInput placeholder={value.length === 0 ? placeholder : ""} />
-						</>
-					)}
-				</ComboboxValue>
-			</ComboboxChips>
-			<ComboboxContent anchor={anchor}>
-				<ComboboxEmpty>{empty}</ComboboxEmpty>
-				<ComboboxList>
-					{(item: ResourceOption) => (
-						<ComboboxItem key={item.id} value={item.id}>
-							<Item className="p-0">
-								<ItemContent>
-									<ItemTitle className="whitespace-nowrap">{item.name}</ItemTitle>
-									{item.description && <ItemDescription>{item.description}</ItemDescription>}
-								</ItemContent>
-							</Item>
-						</ComboboxItem>
-					)}
-				</ComboboxList>
-			</ComboboxContent>
-		</Combobox>
+			onChange={onChange}
+			placeholder={placeholder}
+			empty={empty}
+		/>
 	);
 }
