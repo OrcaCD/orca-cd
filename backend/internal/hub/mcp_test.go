@@ -27,7 +27,9 @@ var (
 		"get_application", "get_application_health", "get_container_stats", "list_application_events", "list_applications", "list_containers",
 	}
 	// mcpOtherTools need another scope a client can ask for.
-	mcpOtherTools = []string{"deploy_application", "list_agents", "preview_deploy"}
+	mcpOtherTools = []string{
+		"deploy_application", "get_agent_logs", "get_container_logs", "inspect_container", "list_agents", "preview_deploy",
+	}
 )
 
 // The scopes of an API token decide which tools the MCP endpoint offers, even

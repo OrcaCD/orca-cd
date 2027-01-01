@@ -2,14 +2,19 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/OrcaCD/orca-cd/internal/hub/db"
 	"github.com/OrcaCD/orca-cd/internal/hub/models"
+	"github.com/OrcaCD/orca-cd/internal/hub/seclog"
 	"github.com/OrcaCD/orca-cd/internal/version"
+	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"gorm.io/gorm"
 )
+
+var errAgentNotFound = errors.New("agent not found")
 
 var listAgentsTool = &mcp.Tool{
 	Name:        "list_agents",
@@ -55,6 +60,28 @@ func (c *caller) listAgents(ctx context.Context, _ *mcp.CallToolRequest, _ struc
 		})
 	}
 	return nil, output, nil
+}
+
+// loadAgent loads an agent. One the caller may not use is reported as not
+// found, like in loadApplication.
+func (c *caller) loadAgent(ctx context.Context, id string, action models.PermissionAction) (*models.Agent, error) {
+	if uuid.Validate(id) != nil {
+		return nil, errAgentNotFound
+	}
+	if !c.perms.Can(models.ResourceAgent, action, id) {
+		seclog.Warn(c.request, seclog.AccessDenied, "reason", "insufficient_permissions",
+			"resource", string(models.ResourceAgent), "action", string(action), "resource_id", id)
+		return nil, errAgentNotFound
+	}
+	agent, err := gorm.G[models.Agent](db.DB).Where("id = ?", id).First(ctx)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errAgentNotFound
+		}
+		Log.Error().Err(err).Str("agentId", id).Msg("failed to load agent")
+		return nil, errInternal
+	}
+	return &agent, nil
 }
 
 func agentStatus(status models.AgentStatus) string {

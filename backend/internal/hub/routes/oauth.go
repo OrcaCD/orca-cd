@@ -44,7 +44,9 @@ var (
 // consent page lets the user drop the ones they don't want.
 var mcpScopes = []models.APITokenScope{
 	models.NewAPITokenScope(models.ResourceApplication, models.ActionRead),
+	models.NewAPITokenScope(models.ResourceApplication, models.ActionInspect),
 	models.NewAPITokenScope(models.ResourceAgent, models.ActionRead),
+	models.NewAPITokenScope(models.ResourceAgent, models.ActionInspect),
 	models.NewAPITokenScope(models.ResourceApplication, models.ActionDeploy),
 }
 
