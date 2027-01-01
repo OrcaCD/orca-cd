@@ -6,19 +6,18 @@ import { HealthStatusBadge } from "@/components/applications/application-status-
 import { AvailabilityBar } from "@/components/applications/health/availability-bar";
 import { HealthIncidents } from "@/components/applications/health/health-incidents";
 import { HealthStatCards } from "@/components/applications/health/health-stat-cards";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useFetch } from "@/lib/api";
 import {
 	formatHealthDuration,
 	healthRanges,
 	useApplicationHealth,
 	type HealthRange,
 } from "@/lib/application-health";
-import { HealthStatus, type Application } from "@/lib/applications";
+import { HealthStatus, useApplication } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
-import { Activity, AlertTriangleIcon } from "lucide-react";
+import { Activity } from "lucide-react";
+import { StatusAlert } from "@/components/alerts/status-alert";
 
 const healthSearchSchema = z.object({
 	range: z.enum(healthRanges).optional(),
@@ -42,15 +41,12 @@ function ApplicationHealthPage() {
 	const { id } = Route.useParams();
 	const { range = DEFAULT_RANGE } = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
-	const { data: application, error: applicationError } = useFetch<Application>(
-		`/applications/${id}`,
-	);
+	const { data: application } = useApplication(id);
 	const {
 		data: stats,
-		error: statsError,
+		error,
 		isLoading,
 	} = useApplicationHealth(id, range, application?.healthStatus);
-	const error = statsError ?? applicationError;
 
 	const current = stats?.current;
 	const liveStatus = application?.healthStatus ?? current?.status ?? HealthStatus.Unknown;
@@ -105,8 +101,8 @@ function ApplicationHealthPage() {
 				)}
 			</div>
 
-			{error ? (
-				<ErrorAlert title={m.healthLoadFailed()} error={(error as Error).message} />
+			{error && !stats ? (
+				<ErrorAlert title={m.healthLoadFailed()} error={error} />
 			) : isLoading || !stats ? (
 				<div className="flex flex-col gap-4">
 					<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -127,13 +123,9 @@ function ApplicationHealthPage() {
 			) : (
 				<>
 					{stats.truncated ? (
-						<Alert className="border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-50">
-							<AlertTriangleIcon />
-							<AlertTitle>{m.healthTruncatedTitle()}</AlertTitle>
-							<AlertDescription className="text-foreground text-wrap">
-								{m.healthTruncatedDescription()}
-							</AlertDescription>
-						</Alert>
+						<StatusAlert tone="warning" title={m.healthTruncatedTitle()}>
+							{m.healthTruncatedDescription()}
+						</StatusAlert>
 					) : null}
 					<HealthStatCards stats={stats} />
 					<AvailabilityBar stats={stats} />

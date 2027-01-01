@@ -1,10 +1,10 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import {
 	canRollBackTo,
+	eventMessageTitle,
 	eventSourceLabel,
 	eventTitle,
 	isCurrentDeployment,
-	ApplicationEventStatus,
 	type ApplicationEvent,
 } from "@/lib/application-events";
 import { m } from "@/lib/paraglide/messages";
@@ -15,11 +15,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { applicationEventsTableFeatures } from "./event-table-features";
+import { shortCommit } from "@/lib/utils";
 
 export const getColumns = (
 	applicationId: string,
-	currentDeploymentId?: string | null,
-	deploying = false,
+	currentDeploymentId: string | null | undefined,
+	deploying: boolean,
 ): ColumnDef<typeof applicationEventsTableFeatures, ApplicationEvent>[] => [
 	{
 		accessorKey: "createdAt",
@@ -76,7 +77,7 @@ export const getColumns = (
 			}
 			return (
 				<div className="min-w-0">
-					<span className="font-mono text-xs select-all">{commitHash.slice(0, 7)}</span>
+					<span className="font-mono text-xs select-all">{shortCommit(commitHash)}</span>
 					{commitMessage && (
 						<p className="text-xs text-muted-foreground truncate max-w-64">{commitMessage}</p>
 					)}
@@ -89,23 +90,12 @@ export const getColumns = (
 		header: () => m.applicationHistoryResult(),
 		cell: ({ row }) => (
 			<div className="flex items-center gap-1">
-				<ApplicationEventStatusBadge
-					status={row.original.status}
-					type={row.original.type}
-					deploymentStatus={row.original.deploymentStatus}
-					waitingForAgent={row.original.waitingForAgent}
-				/>
+				<ApplicationEventStatusBadge event={row.original} />
 				{row.original.errorMessage && (
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						aria-label={
-							row.original.status === ApplicationEventStatus.HeldBack
-								? m.applicationHistoryHeldBackDetails()
-								: row.original.status === ApplicationEventStatus.Deferred
-									? m.applicationHistoryDeferredDetails()
-									: m.applicationHistoryErrorDetails()
-						}
+						aria-label={eventMessageTitle(row.original)}
 						onClick={row.getToggleExpandedHandler()}
 					>
 						{row.getIsExpanded() ? (

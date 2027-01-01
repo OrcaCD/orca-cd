@@ -11,11 +11,12 @@ import {
 	eventSourceLabel,
 	eventTitle,
 	isCurrentDeployment,
+	isEventFailure,
 	type ApplicationEvent,
 } from "@/lib/application-events";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
-import { cn, formatDay, formatDuration, startOfDay } from "@/lib/utils";
+import { cn, formatDay, formatDuration, startOfDay, shortCommit } from "@/lib/utils";
 
 const dotClasses: Record<ApplicationEventStatus, string> = {
 	[ApplicationEventStatus.Running]: "bg-primary motion-safe:animate-pulse",
@@ -49,7 +50,7 @@ export function HistoryTimeline({
 }: {
 	events: ApplicationEvent[];
 	applicationId: string;
-	currentDeploymentId?: string | null;
+	currentDeploymentId: string | null | undefined;
 	deploying: boolean;
 }) {
 	const timeFormatter = new Intl.DateTimeFormat(getLocale(), { timeStyle: "short" });
@@ -88,7 +89,7 @@ function HistoryEvent({
 }: {
 	event: ApplicationEvent;
 	applicationId: string;
-	currentDeploymentId?: string | null;
+	currentDeploymentId: string | null | undefined;
 	deploying: boolean;
 	timeFormatter: Intl.DateTimeFormat;
 }) {
@@ -120,12 +121,7 @@ function HistoryEvent({
 						{isRollback ? <RotateCcw className="size-3.5 text-muted-foreground" /> : null}
 						{eventTitle(event)}
 					</span>
-					<ApplicationEventStatusBadge
-						status={event.status}
-						type={event.type}
-						deploymentStatus={event.deploymentStatus}
-						waitingForAgent={event.waitingForAgent}
-					/>
+					<ApplicationEventStatusBadge event={event} />
 					{isCurrentDeployment(event, currentDeploymentId) ? (
 						<Badge
 							variant="outline"
@@ -169,7 +165,7 @@ function HistoryEvent({
 					<>
 						<span aria-hidden="true">·</span>
 						<span className="font-mono text-xs text-foreground select-all">
-							{event.commitHash.slice(0, 7)}
+							{shortCommit(event.commitHash)}
 						</span>
 						{event.commitMessage ? (
 							<span className="max-w-full truncate" title={event.commitMessage}>
@@ -183,10 +179,9 @@ function HistoryEvent({
 				<pre
 					className={cn(
 						"mt-2 max-h-48 overflow-auto rounded-md border p-3 font-mono text-xs whitespace-pre-wrap wrap-break-word",
-						event.status === ApplicationEventStatus.HeldBack ||
-							event.status === ApplicationEventStatus.Deferred
-							? "bg-muted/50 text-muted-foreground"
-							: "border-destructive/30 bg-destructive/5 text-destructive",
+						isEventFailure(event)
+							? "border-destructive/30 bg-destructive/5 text-destructive"
+							: "bg-muted/50 text-muted-foreground",
 					)}
 				>
 					{event.errorMessage}

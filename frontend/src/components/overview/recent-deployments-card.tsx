@@ -18,19 +18,19 @@ import {
 	eventSourceLabel,
 	eventTitle,
 } from "@/lib/application-events";
-import { cn } from "@/lib/utils";
+import { cn, shortCommit } from "@/lib/utils";
 import type { ApplicationActivityDeployment } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
 import { RelativeTime } from "@/components/relative-time";
 import { useApplicationActivity } from "./activity";
-import { OverviewCardHeader } from "@/components/metric-card";
+import { MetricCardHeader } from "@/components/metric-card";
 
 export function RecentDeploymentsCard() {
 	const { data } = useApplicationActivity();
 
 	return (
 		<Card>
-			<OverviewCardHeader
+			<MetricCardHeader
 				icon={History}
 				title={m.overviewRecentDeploymentsTitle()}
 				description={m.overviewRecentDeploymentsDescription()}
@@ -90,17 +90,12 @@ function RecentDeploymentRow({ deployment }: { deployment: ApplicationActivityDe
 						{deployment.applicationName}
 					</span>
 					<ItemActions className="shrink-0 gap-3">
-						<ApplicationEventStatusBadge
-							status={deployment.status}
-							type={deployment.type}
-							deploymentStatus={deployment.deploymentStatus}
-							waitingForAgent={deployment.waitingForAgent}
-						/>
+						<ApplicationEventStatusBadge event={deployment} />
 					</ItemActions>
 				</div>
 				<div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
 					{deployment.commitHash && deployment.type !== ApplicationEventType.Rollback ? (
-						<span className="shrink-0 font-mono">{deployment.commitHash.slice(0, 7)}</span>
+						<span className="shrink-0 font-mono">{shortCommit(deployment.commitHash)}</span>
 					) : null}
 					<span>{details.join(" · ")}</span>
 					<RelativeTime value={deployment.createdAt} className="relative" />

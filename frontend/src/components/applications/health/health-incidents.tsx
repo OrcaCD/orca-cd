@@ -20,7 +20,7 @@ import {
 import { ApplicationEventType } from "@/lib/application-events";
 import { HealthStatus } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
-import { cn } from "@/lib/utils";
+import { cn, shortCommit } from "@/lib/utils";
 
 const PLACEHOLDER = "\u0000";
 
@@ -53,7 +53,7 @@ function IncidentContext({ incident, agentName }: { incident: HealthIncident; ag
 
 	const commit = incident.trigger?.commitHash ? (
 		<span className="font-mono text-xs text-foreground">
-			{incident.trigger.commitHash.slice(0, 7)}
+			{shortCommit(incident.trigger.commitHash)}
 		</span>
 	) : null;
 	if (incident.trigger?.type === ApplicationEventType.Deployment) {

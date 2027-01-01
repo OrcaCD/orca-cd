@@ -7,8 +7,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { type ApplicationEvent, ApplicationEventStatus } from "@/lib/application-events";
-import { m } from "@/lib/paraglide/messages";
+import { eventMessageTitle, isEventFailure, type ApplicationEvent } from "@/lib/application-events";
 
 import { type ColumnDef, useTable } from "@tanstack/react-table";
 import { Fragment } from "react";
@@ -17,18 +16,21 @@ import { applicationEventsTableFeatures } from "./event-table-features";
 interface ApplicationEventsDataTableProps {
 	columns: ColumnDef<typeof applicationEventsTableFeatures, ApplicationEvent>[];
 	data: ApplicationEvent[];
-	emptyMessage?: string;
+	emptyMessage: string;
 }
 
 export function ApplicationEventsDataTable({
 	columns,
 	data,
-	emptyMessage = m.applicationHistoryEmpty(),
+	emptyMessage,
 }: ApplicationEventsDataTableProps) {
 	const table = useTable({
 		features: applicationEventsTableFeatures,
 		data,
 		columns,
+		// New events move the rows, whose open details and dialogs have to stay with their event.
+		getRowId: (event) => event.id,
+		autoResetExpanded: false,
 		getRowCanExpand: (row) => Boolean(row.original.errorMessage),
 	});
 
@@ -50,7 +52,7 @@ export function ApplicationEventsDataTable({
 					{table.getRowModel().rows?.length ? (
 						table.getRowModel().rows.map((row) => (
 							<Fragment key={row.id}>
-								<TableRow data-state={row.getIsSelected() && "selected"}>
+								<TableRow>
 									{row.getVisibleCells().map((cell) => (
 										<TableCell key={cell.id} className="px-4">
 											<table.FlexRender cell={cell} />
@@ -60,21 +62,8 @@ export function ApplicationEventsDataTable({
 								{row.getIsExpanded() && (
 									<TableRow>
 										<TableCell colSpan={row.getVisibleCells().length} className="px-4 py-3">
-											<Alert
-												variant={
-													row.original.status === ApplicationEventStatus.HeldBack ||
-													row.original.status === ApplicationEventStatus.Deferred
-														? "default"
-														: "destructive"
-												}
-											>
-												<AlertTitle>
-													{row.original.status === ApplicationEventStatus.HeldBack
-														? m.applicationHistoryHeldBackDetails()
-														: row.original.status === ApplicationEventStatus.Deferred
-															? m.applicationHistoryDeferredDetails()
-															: m.applicationHistoryErrorDetails()}
-												</AlertTitle>
+											<Alert variant={isEventFailure(row.original) ? "destructive" : "default"}>
+												<AlertTitle>{eventMessageTitle(row.original)}</AlertTitle>
 												<AlertDescription className="font-mono text-xs whitespace-pre-wrap break-all">
 													{row.original.errorMessage}
 												</AlertDescription>

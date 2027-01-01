@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API_BASE } from "@/lib/api";
+import { containerUrl } from "@/lib/application-containers";
 import { appendSample, type StatsPoint, type StatsSample } from "@/lib/container-stats";
 import { connectEventStream, type StreamStatus } from "@/lib/event-stream";
 
@@ -28,7 +28,7 @@ export function useContainerStats({
 			return;
 		}
 
-		const url = `${API_BASE}/applications/${applicationId}/containers/${containerId}/stats/stream`;
+		const url = `${containerUrl(applicationId, containerId)}/stats/stream`;
 		const disconnect = connectEventStream<StatsSample>({
 			getUrl: () => url,
 			eventName: "stats",

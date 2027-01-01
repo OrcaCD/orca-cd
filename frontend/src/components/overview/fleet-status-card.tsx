@@ -3,7 +3,6 @@ import { CircleCheck, Container } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ApplicationListItem } from "@/lib/applications";
 import { m } from "@/lib/paraglide/messages";
-import { statusBarClass, statusDotClass } from "@/lib/status-tone";
 import { cn } from "@/lib/utils";
 import {
 	countFleetCategories,
@@ -11,7 +10,8 @@ import {
 	fleetCategoryConfig,
 	getFleetCategory,
 } from "@/lib/fleet";
-import { Metric, OverviewCardHeader } from "@/components/metric-card";
+import { Metric, MetricCardHeader } from "@/components/metric-card";
+import { statusBarClass, statusDotClass } from "@/lib/status-tone";
 
 // Up to this many applications every one gets its own segment, beyond that the bar shows proportions.
 const maxSegments = 48;
@@ -24,7 +24,7 @@ export function FleetStatusCard({ apps }: { apps: ApplicationListItem[] }) {
 
 	return (
 		<Card className="md:col-span-2 xl:col-span-1">
-			<OverviewCardHeader
+			<MetricCardHeader
 				icon={Container}
 				title={m.applicationsFleetTitle()}
 				description={m.applicationsFleetCount({ count: total })}

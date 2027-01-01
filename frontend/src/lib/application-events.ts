@@ -1,4 +1,6 @@
 import { m } from "@/lib/paraglide/messages";
+import { usePagedFetch } from "./paged-fetch";
+import { shortCommit } from "./utils";
 
 export enum ApplicationEventType {
 	Deployment = "deployment",
@@ -54,11 +56,6 @@ export interface ApplicationEvent {
 	waitingForAgent?: boolean;
 }
 
-export interface ApplicationEventsPage {
-	items: ApplicationEvent[];
-	hasMore: boolean;
-}
-
 const typeLabels: Record<ApplicationEventType, () => string> = {
 	[ApplicationEventType.Deployment]: () => m.eventTypeDeployment(),
 	[ApplicationEventType.CommitSync]: () => m.eventTypeCommitSync(),
@@ -87,8 +84,6 @@ export function eventSourceLabel(source: ApplicationEventSource): string {
 	return sourceLabels[source]?.() ?? source;
 }
 
-// isAutomaticRollback reports whether OrcaCD rolled back on its own after a
-// failed deployment.
 function isAutomaticRollback(event: ApplicationEvent): boolean {
 	return (
 		event.type === ApplicationEventType.Rollback &&
@@ -97,20 +92,42 @@ function isAutomaticRollback(event: ApplicationEvent): boolean {
 	);
 }
 
-// eventTitle names the event, and for rollbacks the commit they restored.
 export function eventTitle(event: ApplicationEvent): string {
 	if (event.type !== ApplicationEventType.Rollback) {
 		return eventTypeLabel(event.type);
 	}
-	const commit = event.commitHash?.slice(0, 7) ?? "";
+	const commit = shortCommit(event.commitHash ?? "");
 	return isAutomaticRollback(event)
 		? m.historyAutomaticRollbackTo({ commit })
 		: m.historyRollbackTo({ commit });
 }
 
-// canRollBackTo reports whether the deployment of an event can be restored.
-// It is false while the current deployment is not loaded (undefined).
-export function canRollBackTo(event: ApplicationEvent, currentDeploymentId?: string | null) {
+/** Whether the message of an event says why it failed, not why it did nothing or waits. */
+export function isEventFailure(event: ApplicationEvent): boolean {
+	return (
+		event.status !== ApplicationEventStatus.HeldBack &&
+		event.status !== ApplicationEventStatus.Deferred
+	);
+}
+
+export function eventMessageTitle(event: ApplicationEvent): string {
+	switch (event.status) {
+		case ApplicationEventStatus.HeldBack:
+			return m.applicationHistoryHeldBackDetails();
+		case ApplicationEventStatus.Deferred:
+			return m.applicationHistoryDeferredDetails();
+		default:
+			return m.applicationHistoryErrorDetails();
+	}
+}
+
+export type RestorableEvent = ApplicationEvent & { deploymentId: string };
+
+/** Always false while the current deployment is not loaded yet, which is when it is undefined. */
+export function canRollBackTo(
+	event: ApplicationEvent,
+	currentDeploymentId: string | null | undefined,
+): event is RestorableEvent {
 	return (
 		currentDeploymentId !== undefined &&
 		event.type !== ApplicationEventType.Rollback &&
@@ -120,11 +137,15 @@ export function canRollBackTo(event: ApplicationEvent, currentDeploymentId?: str
 	);
 }
 
-// isCurrentDeployment reports whether the event deployed what runs now.
 export function isCurrentDeployment(event: ApplicationEvent, currentDeploymentId?: string | null) {
 	return (
 		event.type !== ApplicationEventType.Rollback &&
 		event.deploymentId !== null &&
 		event.deploymentId === currentDeploymentId
 	);
+}
+
+/** Loads the events of an application page by page, the newest first. */
+export function useApplicationEvents(applicationId: string, search: string) {
+	return usePagedFetch<ApplicationEvent>(`/applications/${applicationId}/events`, search);
 }

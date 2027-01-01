@@ -486,7 +486,7 @@ test.describe("logs", () => {
 
 		const logs = logPanel(page);
 		await expect(logs.locator("time")).toHaveCount(3, { timeout: 15_000 });
-		await expect(logs.locator("span.flex-1")).toHaveText(["first", "second", "third"]);
+		await expect(logs).toContainText(/first.*second.*third/s);
 		expect(requests).toHaveLength(2);
 		expect(requests[1].searchParams.get("since")).toBe(second.timestamp);
 	});

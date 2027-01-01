@@ -2,9 +2,9 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { metricToneClass, type MetricTone } from "@/lib/status-tone";
 
-/** Header shared by the overview cards: icon, title and a one line description. */
-export function OverviewCardHeader({
+export function MetricCardHeader({
 	icon: Icon,
 	title,
 	description,
@@ -24,29 +24,18 @@ export function OverviewCardHeader({
 	);
 }
 
-export type MetricTone = "default" | "ok" | "warning" | "error";
-
-const metricToneClass: Record<MetricTone, string> = {
-	default: "",
-	ok: "text-emerald-700 dark:text-emerald-400",
-	warning: "text-amber-700 dark:text-amber-400",
-	error: "text-red-600 dark:text-red-400",
-};
-
 /** Headline number of an overview card with its unit, e.g. "1 / 2 online". */
 export function Metric({
 	value,
 	label,
 	tone = "default",
-	className,
 }: {
 	value: ReactNode;
 	label: ReactNode;
 	tone?: MetricTone;
-	className?: string;
 }) {
 	return (
-		<div className={cn("flex items-baseline gap-2", className)}>
+		<div className="flex items-baseline gap-2">
 			<span
 				className={cn(
 					"text-3xl leading-none font-semibold tracking-tight tabular-nums",

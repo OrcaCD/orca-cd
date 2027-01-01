@@ -6,16 +6,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AgentStatus, type Agent } from "@/lib/agents";
 import { m } from "@/lib/paraglide/messages";
 import { cn } from "@/lib/utils";
-import { Metric, OverviewCardHeader } from "@/components/metric-card";
+import { Metric, MetricCardHeader } from "@/components/metric-card";
+import { statusDotClass, type StatusTone } from "@/lib/status-tone";
 
 const maxListedAgents = 3;
 
 const statusOrder: AgentStatus[] = [AgentStatus.Offline, AgentStatus.Error, AgentStatus.Online];
 
-const statusDotClass: Record<AgentStatus, string> = {
-	[AgentStatus.Online]: "bg-emerald-500 dark:bg-emerald-400",
-	[AgentStatus.Offline]: "bg-red-500 dark:bg-red-400",
-	[AgentStatus.Error]: "bg-amber-500 dark:bg-amber-400",
+const statusTones: Record<AgentStatus, StatusTone> = {
+	[AgentStatus.Online]: "ok",
+	[AgentStatus.Offline]: "error",
+	[AgentStatus.Error]: "warning",
 };
 
 export function AgentsStatusCard({ agents }: { agents: Agent[] | undefined }) {
@@ -34,7 +35,7 @@ export function AgentsStatusCard({ agents }: { agents: Agent[] | undefined }) {
 
 	return (
 		<Card>
-			<OverviewCardHeader
+			<MetricCardHeader
 				icon={Server}
 				title={m.pageAgents()}
 				description={m.applicationsAgentsDescription()}
@@ -61,7 +62,10 @@ export function AgentsStatusCard({ agents }: { agents: Agent[] | undefined }) {
 										className="flex min-h-8 items-center gap-x-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-muted/60"
 									>
 										<span
-											className={cn("size-2 shrink-0 rounded-full", statusDotClass[agent.status])}
+											className={cn(
+												"size-2 shrink-0 rounded-full",
+												statusDotClass[statusTones[agent.status]],
+											)}
 										/>
 										{/* The detail wraps below the name when space runs out instead of being cut off,
 										    it is the reason the agent is listed. */}

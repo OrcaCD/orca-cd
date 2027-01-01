@@ -18,7 +18,6 @@ import {
 	MAX_ENV_KEYS_PER_FILE,
 	envValueErrorMessage,
 	type EnvDraft,
-	type EnvEntry,
 	type EnvFile,
 	type EnvRow,
 } from "@/lib/application-env";
@@ -39,9 +38,8 @@ export function EnvFileCard({
 	rows: EnvRow[];
 	disabled: boolean;
 	readOnly: boolean;
-	onDraftChange: (key: string, entry: EnvEntry | undefined, draft: EnvDraft | null) => void;
+	onDraftChange: (key: string, draft: EnvDraft | null) => void;
 }) {
-	const entries = new Map(file.entries.map((entry) => [entry.key, entry]));
 	const activeRows = rows.filter((row) => !row.deleted).length;
 
 	return (
@@ -68,7 +66,7 @@ export function EnvFileCard({
 							disabled={disabled}
 							onImport={(items) => {
 								for (const { key, value, isSecret } of items) {
-									onDraftChange(key, entries.get(key), { delete: false, value, isSecret });
+									onDraftChange(key, { delete: false, value, isSecret });
 								}
 							}}
 						/>
@@ -77,7 +75,7 @@ export function EnvFileCard({
 							existingKeys={new Set(rows.map((row) => row.key))}
 							disabled={disabled || activeRows >= MAX_ENV_KEYS_PER_FILE}
 							onAdd={(key, value, isSecret) =>
-								onDraftChange(key, undefined, { delete: false, value, isSecret })
+								onDraftChange(key, { delete: false, value, isSecret })
 							}
 						/>
 					</CardAction>
@@ -105,7 +103,7 @@ export function EnvFileCard({
 								row={row}
 								disabled={disabled}
 								readOnly={readOnly}
-								onChange={(draft) => onDraftChange(row.key, entries.get(row.key), draft)}
+								onChange={(draft) => onDraftChange(row.key, draft)}
 							/>
 						))}
 					</TableBody>

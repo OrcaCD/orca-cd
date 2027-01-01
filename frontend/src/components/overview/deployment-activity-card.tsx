@@ -6,7 +6,7 @@ import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
 import { cn } from "@/lib/utils";
 import { useApplicationActivity } from "./activity";
-import { Metric, OverviewCardHeader } from "@/components/metric-card";
+import { Metric, MetricCardHeader } from "@/components/metric-card";
 
 export function DeploymentActivityCard() {
 	const { data } = useApplicationActivity();
@@ -25,7 +25,7 @@ export function DeploymentActivityCard() {
 
 	return (
 		<Card>
-			<OverviewCardHeader
+			<MetricCardHeader
 				icon={Rocket}
 				title={m.applicationsActivityTitle()}
 				description={m.applicationsActivityLast7Days()}
