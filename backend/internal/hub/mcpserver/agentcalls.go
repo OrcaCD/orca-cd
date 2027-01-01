@@ -14,18 +14,18 @@ import (
 var (
 	errAgentOffline    = errors.New("the agent is offline, this only works while it is connected")
 	errAgentTimeout    = errors.New("the agent did not respond in time, try again")
-	errTooManyCalls    = errors.New("too many calls that ask an agent, wait a few seconds and try again")
+	errTooManyCalls    = errors.New("too many calls at once or in a short time, wait a few seconds and try again")
 	errContainerAbsent = errors.New("container not found, list_containers returns the current ones")
 )
 
-// maxAgentCallsPerUser is how many calls of a user may wait for agents at
-// once, so one user can't take all streams of an agent.
-const maxAgentCallsPerUser = 4
+// maxRemoteCallsPerUser is how many calls of a user may wait for agents or Git
+// providers at once, so one user can't take all streams of an agent.
+const maxRemoteCallsPerUser = 4
 
-// agentCalls limits the tools that ask an agent like the container routes of
-// the REST API. The endpoint itself has no limit, as most tools only read the
+// remoteCalls limits the tools that ask an agent or a Git provider like the
+// container routes of the REST API. The endpoint itself has no limit, as most tools only read the
 // database.
-var agentCalls = newCallLimiter()
+var remoteCalls = newCallLimiter()
 
 type callLimiter struct {
 	rate *middleware.KeyLimiter
@@ -44,7 +44,7 @@ func (l *callLimiter) acquire(userID string) bool {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.running[userID] >= maxAgentCallsPerUser {
+	if l.running[userID] >= maxRemoteCallsPerUser {
 		return false
 	}
 	l.running[userID]++
@@ -59,14 +59,14 @@ func (l *callLimiter) release(userID string) {
 	}
 }
 
-// agentTool is guardTool for the tools that ask an agent.
-func agentTool[In, Out any](c *caller, handler mcp.ToolHandlerFor[In, Out]) mcp.ToolHandlerFor[In, Out] {
+// remoteTool is guardTool for the tools that ask an agent or a Git provider.
+func remoteTool[In, Out any](c *caller, handler mcp.ToolHandlerFor[In, Out]) mcp.ToolHandlerFor[In, Out] {
 	return guardTool(func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
-		if !agentCalls.acquire(c.user.Id) {
+		if !remoteCalls.acquire(c.user.Id) {
 			var zero Out
 			return nil, zero, errTooManyCalls
 		}
-		defer agentCalls.release(c.user.Id)
+		defer remoteCalls.release(c.user.Id)
 		return handler(ctx, req, in)
 	})
 }
