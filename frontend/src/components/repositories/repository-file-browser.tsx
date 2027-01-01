@@ -4,11 +4,7 @@ import { m } from "@/lib/paraglide/messages";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
-
-export interface RepositoryTreeEntry {
-	path: string;
-	type: "file" | "dir";
-}
+import type { RepositoryTreeEntry } from "@/lib/repositories";
 
 export interface RepositoryFileSource {
 	repositoryId: string;

@@ -2,6 +2,7 @@ import { test, expect, request as pwRequest, type Locator, type Page } from "@pl
 import { APP_URL } from "./const.ts";
 import { api, listRepositories, seedRepository as seedHubRepository } from "./helpers/api.ts";
 import { createRepo, deleteRepo, repoUrl, requests, requireToken } from "./helpers/gitea-mock.ts";
+import { newAuthenticatedContext } from "./helpers/setup.ts";
 
 const MANUAL = "Manual";
 const POLLING = "Polling";
@@ -80,7 +81,7 @@ async function openCardMenu(page: Page, suffix: string) {
 }
 
 test.afterAll(async ({ browser }) => {
-	const context = await browser.newContext({ storageState: "playwright/.auth/user.json" });
+	const context = await newAuthenticatedContext(browser);
 	try {
 		const page = await context.newPage();
 		await page.goto(`${APP_URL}/repositories`);
@@ -188,7 +189,6 @@ test.describe("Connection validation in the wizard", () => {
 
 	test("rejects a duplicate repository, also with a .git suffix", async ({ page }) => {
 		await seedRepository(page, "dup");
-		const before = await listRepositories(page);
 
 		for (const suffix of ["", ".git"]) {
 			await addRepositoryViaWizard(page, "dup", {
@@ -199,7 +199,8 @@ test.describe("Connection validation in the wizard", () => {
 			await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 		}
 
-		expect(await listRepositories(page)).toHaveLength(before.length);
+		const repositories = await listRepositories(page);
+		expect(repositories.filter((repo) => repo.name === fullName("dup"))).toHaveLength(1);
 	});
 });
 
@@ -247,12 +248,18 @@ test.describe("Repository settings", () => {
 		await page.getByText(POLLING, { exact: true }).click();
 		const interval = page.locator("#pollingIntervalSeconds");
 		await interval.fill("45");
+		const saves: string[] = [];
+		page.on("request", (request) => {
+			if (request.method() === "PUT") {
+				saves.push(request.url());
+			}
+		});
 		await page.getByRole("button", { name: "Update Repository" }).click();
 
 		expect(
 			await interval.evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow),
 		).toBe(true);
-		await expect(page.getByText("Sync settings updated")).toHaveCount(0);
+		expect(saves).toEqual([]);
 		expect((await api(page, "GET", `/repositories/${repo.id}`)).body.syncType).toBe("manual");
 
 		await interval.fill("60");
@@ -384,9 +391,8 @@ test.describe("Repository list", () => {
 		const repo = await seedRepository(page, "table");
 		await seedRepository(page, "other-table");
 		await page.goto("/repositories");
-		const layoutToggle = page.locator("[data-slot='toggle-group-item']");
 
-		await layoutToggle.nth(1).click();
+		await page.getByRole("button", { name: "Table view" }).click();
 		const row = page.getByRole("row", { name: fullName("table") });
 		await expect(row).toBeVisible();
 		await expect(repositoryCard(page, "table")).toHaveCount(0);
@@ -414,7 +420,7 @@ test.describe("Repository list", () => {
 		await expect(row.getByText("Success", { exact: true })).toBeVisible();
 		expect((await api(page, "GET", `/repositories/${repo.id}`)).body.syncStatus).toBe("success");
 
-		await layoutToggle.nth(0).click();
+		await page.getByRole("button", { name: "Grid view" }).click();
 		await expect(repositoryCard(page, "table")).toBeVisible();
 	});
 });

@@ -1,4 +1,4 @@
-import { ExternalLink, EyeIcon, EyeOffIcon, Loader2Icon } from "lucide-react";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -10,35 +10,22 @@ import {
 	FieldTitle,
 } from "@/components/ui/field";
 import CopyButton from "@/components/copy-btn";
+import { WebhookDocsLink } from "@/components/webhook-docs-link";
 import { m } from "@/lib/paraglide/messages";
-import type { RepositorySyncType } from "@/lib/repositories";
-import { cn } from "@/lib/utils";
+import { repositorySyncTypes, type RepositorySyncType } from "@/lib/repositories";
 
-const webhookDocsUrl = "https://orcacd.dev/docs/configuration/webhooks";
-
-export function RepositoryDialogLoadingOverlay({ isLoading }: { isLoading: boolean }) {
-	if (!isLoading) {
-		return null;
-	}
-	return (
-		<div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/80 backdrop-blur-sm">
-			<Loader2Icon className="h-8 w-8 animate-spin text-primary" />
-			<p className="text-sm text-muted-foreground">{m.loadingDots()}</p>
-		</div>
-	);
-}
-
-export function WebhookSetupDetails({
+/** What is left to set up at the Git provider after the sync type was saved. */
+export function RepositorySyncNextSteps({
 	webhookUrl,
 	webhookSecret,
 }: {
-	webhookUrl: string | undefined;
-	webhookSecret: string | undefined;
+	webhookUrl?: string;
+	webhookSecret?: string;
 }) {
 	const [visible, setVisible] = useState(false);
 
 	if (!webhookSecret) {
-		return null;
+		return <p className="mt-4 text-sm text-muted-foreground">{m.repositoryNoFurtherAction()}</p>;
 	}
 
 	return (
@@ -73,76 +60,62 @@ export function WebhookSetupDetails({
 				</div>
 				<p className="text-xs text-muted-foreground">{m.saveSecretNow()}</p>
 			</div>
-			<a
-				href={webhookDocsUrl}
-				target="_blank"
-				rel="noopener noreferrer"
-				className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-			>
-				{m.webhookDocsLink()}
-				<ExternalLink className="h-3 w-3" />
-			</a>
+			<WebhookDocsLink />
 		</div>
 	);
 }
 
-function getSyncTypes(): { id: RepositorySyncType; label: string; description: string }[] {
-	return [
-		{
-			id: "webhook",
-			label: m.syncTypeWebhookRecommended(),
-			description: m.syncTypeWebhookDescription(),
-		},
-		{
-			id: "polling",
-			label: m.syncTypePolling(),
-			description: m.syncTypePollingDescription(),
-		},
-		{
-			id: "manual",
-			label: m.syncTypeManual(),
-			description: m.syncTypeManualDescription(),
-		},
-	];
-}
+const syncTypeOptions: Record<
+	RepositorySyncType,
+	{ label: () => string; description: () => string }
+> = {
+	webhook: {
+		label: () => m.syncTypeWebhookRecommended(),
+		description: () => m.syncTypeWebhookDescription(),
+	},
+	polling: {
+		label: () => m.syncTypePolling(),
+		description: () => m.syncTypePollingDescription(),
+	},
+	manual: {
+		label: () => m.syncTypeManual(),
+		description: () => m.syncTypeManualDescription(),
+	},
+};
 
 export function SyncTypeRadioGroup({
 	value,
 	onChange,
 	onBlur,
-	className,
 	disabled,
 }: {
 	value: RepositorySyncType;
 	onChange: (v: RepositorySyncType) => void;
 	onBlur: () => void;
-	className?: string;
 	disabled?: boolean;
 }) {
-	const syncTypes = getSyncTypes();
 	return (
 		<RadioGroup
 			value={value}
 			onBlur={onBlur}
-			onValueChange={(v) => onChange(v as RepositorySyncType)}
+			onValueChange={(v: RepositorySyncType) => onChange(v)}
 			disabled={disabled}
-			className={cn("w-fit", className)}
 		>
-			{syncTypes.map((type) => (
-				<FieldLabel
-					htmlFor={`syncType-${type.id}`}
-					key={type.id}
-					className="cursor-pointer transition-colors"
-				>
-					<Field orientation="horizontal">
-						<FieldContent className="ps-1">
-							<FieldTitle>{type.label}</FieldTitle>
-							<FieldDescription>{type.description}</FieldDescription>
-						</FieldContent>
-						<RadioGroupItem value={type.id} id={`syncType-${type.id}`} />
-					</Field>
-				</FieldLabel>
-			))}
+			{repositorySyncTypes.map((syncType) => {
+				const inputId = `syncType-${syncType}`;
+				const { label, description } = syncTypeOptions[syncType];
+				return (
+					<FieldLabel htmlFor={inputId} key={syncType} className="cursor-pointer transition-colors">
+						<Field orientation="horizontal">
+							<FieldContent className="ps-1">
+								<FieldTitle>{label()}</FieldTitle>
+								<FieldDescription>{description()}</FieldDescription>
+							</FieldContent>
+							<RadioGroupItem value={syncType} id={inputId} />
+						</Field>
+					</FieldLabel>
+				);
+			})}
 		</RadioGroup>
 	);
 }

@@ -29,11 +29,8 @@ import {
 import { useAuth } from "@/lib/auth";
 import { m } from "@/lib/paraglide/messages";
 import { getLocale } from "@/lib/paraglide/runtime";
-import {
-	getGitProviderIconClass,
-	getGitProviderIconPath,
-	type RepositoryProvider,
-} from "@/lib/repositories";
+import type { RepositoryProvider } from "@/lib/repositories";
+import { GitProviderIcon } from "@/components/repositories/git-provider-icon";
 import { cn } from "@/lib/utils";
 import { auditLogTableFeatures } from "./audit-log-table-features";
 
@@ -143,11 +140,7 @@ function AuditTargetIcon({ log }: { log: AuditLog }) {
 						className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted/60"
 						aria-hidden="true"
 					>
-						<img
-							src={getGitProviderIconPath(log.targetIcon)}
-							alt=""
-							className={cn("size-4", getGitProviderIconClass(log.targetIcon))}
-						/>
+						<GitProviderIcon provider={log.targetIcon} alt="" className="size-4" />
 					</span>
 				);
 			}
