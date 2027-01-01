@@ -86,6 +86,97 @@ func MessageTemplate(notification *models.Notification, resource Resource) *stri
 	return &messageTemplate
 }
 
+// MessageTemplates are changes to the templates of a notification. A nil
+// template is kept, an empty one is reset to the default text.
+type MessageTemplates struct {
+	Applications *string
+	Agents       *string
+	Repositories *string
+}
+
+// ApplyMessageTemplates validates the templates and sets them on the
+// notification. It returns the columns that changed.
+func ApplyMessageTemplates(notification *models.Notification, templates MessageTemplates) ([]any, error) {
+	entries := []struct {
+		resource Resource
+		raw      *string
+		target   **crypto.EncryptedString
+		column   string
+	}{
+		{ResourceApplications, templates.Applications, &notification.ApplicationMessageTemplate, "application_message_template"},
+		{ResourceAgents, templates.Agents, &notification.AgentMessageTemplate, "agent_message_template"},
+		{ResourceRepositories, templates.Repositories, &notification.RepositoryMessageTemplate, "repository_message_template"},
+	}
+
+	var columns []any
+	for _, entry := range entries {
+		if entry.raw == nil {
+			continue
+		}
+		normalized, err := NormalizeMessageTemplate(*entry.raw, entry.resource)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", entry.resource, err)
+		}
+		*entry.target = nil
+		if normalized != nil {
+			*entry.target = new(crypto.EncryptedString(*normalized))
+		}
+		columns = append(columns, entry.column)
+	}
+	return columns, nil
+}
+
+// TestMessage renders the stored template of a resource type with sample data,
+// or the given one so it can be tried before saving. It is empty for the
+// default text.
+func TestMessage(notification *models.Notification, resource Resource, messageTemplate *string) (string, error) {
+	selected := MessageTemplate(notification, resource)
+	if messageTemplate != nil {
+		normalized, err := NormalizeMessageTemplate(*messageTemplate, resource)
+		if err != nil {
+			return "", err
+		}
+		selected = normalized
+	}
+	if selected == nil {
+		return "", nil
+	}
+	return RenderMessageTemplate(*selected, SampleMessageData(resource))
+}
+
+type MessagePreview struct {
+	Event   models.NotificationEvent
+	Message string
+	// Default is set when the template renders nothing for the event, which
+	// then gets the default text.
+	Default bool
+}
+
+// PreviewMessageTemplate renders a template with sample data for every event
+// of a resource type.
+func PreviewMessageTemplate(raw string, resource Resource) ([]MessagePreview, error) {
+	messageTemplate, err := NormalizeMessageTemplate(raw, resource)
+	if err != nil {
+		return nil, err
+	}
+	samples := sampleEventData(resource)
+	previews := make([]MessagePreview, 0, len(samples))
+	for _, data := range samples {
+		message := ""
+		if messageTemplate != nil {
+			if message, err = RenderMessageTemplate(*messageTemplate, data); err != nil {
+				return nil, err
+			}
+		}
+		preview := MessagePreview{Event: data.Event, Message: message}
+		if strings.TrimSpace(message) == "" {
+			preview.Message, preview.Default = data.Message, true
+		}
+		previews = append(previews, preview)
+	}
+	return previews, nil
+}
+
 func SampleMessageData(resource Resource) MessageData {
 	switch resource {
 	case ResourceAgents:

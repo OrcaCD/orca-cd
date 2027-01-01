@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -198,9 +197,9 @@ var CreateNotificationHandler = restapi.Handler(huma.Operation{
 	if err != nil {
 		return nil, err
 	}
-	if err := authorizeNotificationTargets(perms, notificationScope{
-		allApplications: allApplications, allAgents: allAgents, allRepositories: allRepositories,
-		applicationIds: req.ApplicationIds, agentIds: req.AgentIds, repositoryIds: req.RepositoryIds,
+	if err := authorizeNotificationTargets(perms, hubnotifications.Targets{
+		AllApplications: allApplications, AllAgents: allAgents, AllRepositories: allRepositories,
+		ApplicationIds: req.ApplicationIds, AgentIds: req.AgentIds, RepositoryIds: req.RepositoryIds,
 	}); err != nil {
 		return nil, err
 	}
@@ -306,9 +305,9 @@ var UpdateNotificationHandler = restapi.Handler(huma.Operation{
 	if err := canChangeNotification(perms, &notification); err != nil {
 		return nil, err
 	}
-	if err := authorizeNotificationTargets(perms, notificationScope{
-		allApplications: req.AllApplications, allAgents: req.AllAgents, allRepositories: req.AllRepositories,
-		applicationIds: req.ApplicationIds, agentIds: req.AgentIds, repositoryIds: req.RepositoryIds,
+	if err := authorizeNotificationTargets(perms, hubnotifications.Targets{
+		AllApplications: req.AllApplications, AllAgents: req.AllAgents, AllRepositories: req.AllRepositories,
+		ApplicationIds: req.ApplicationIds, AgentIds: req.AgentIds, RepositoryIds: req.RepositoryIds,
 	}); err != nil {
 		return nil, err
 	}
@@ -524,23 +523,7 @@ func testNotificationMessage(notification *models.Notification, req *testNotific
 		return "", errors.New("invalid resource: " + string(req.Resource))
 	}
 
-	messageTemplate := hubnotifications.MessageTemplate(notification, req.Resource)
-	if req.MessageTemplate != nil {
-		normalized, err := hubnotifications.NormalizeMessageTemplate(*req.MessageTemplate, req.Resource)
-		if err != nil {
-			return "", err
-		}
-		messageTemplate = normalized
-	}
-	if messageTemplate == nil {
-		return "", nil
-	}
-
-	rendered, err := hubnotifications.RenderMessageTemplate(*messageTemplate, hubnotifications.SampleMessageData(req.Resource))
-	if err != nil {
-		return "", err
-	}
-	return rendered, nil
+	return hubnotifications.TestMessage(notification, req.Resource, req.MessageTemplate)
 }
 
 // testNotificationError exposes the failure reason so users can fix their
@@ -622,34 +605,7 @@ func applyMessageTemplates(req *messageTemplatesRequest, notification *models.No
 	if req == nil {
 		return nil, nil
 	}
-
-	entries := []struct {
-		resource hubnotifications.Resource
-		raw      *string
-		target   **crypto.EncryptedString
-		column   string
-	}{
-		{hubnotifications.ResourceApplications, req.Applications, &notification.ApplicationMessageTemplate, "application_message_template"},
-		{hubnotifications.ResourceAgents, req.Agents, &notification.AgentMessageTemplate, "agent_message_template"},
-		{hubnotifications.ResourceRepositories, req.Repositories, &notification.RepositoryMessageTemplate, "repository_message_template"},
-	}
-
-	var columns []any
-	for _, entry := range entries {
-		if entry.raw == nil {
-			continue
-		}
-		normalized, err := hubnotifications.NormalizeMessageTemplate(*entry.raw, entry.resource)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", entry.resource, err)
-		}
-		*entry.target = nil
-		if normalized != nil {
-			*entry.target = new(crypto.EncryptedString(*normalized))
-		}
-		columns = append(columns, entry.column)
-	}
-	return columns, nil
+	return hubnotifications.ApplyMessageTemplates(notification, hubnotifications.MessageTemplates(*req))
 }
 
 func isValidNotificationType(notificationType models.NotificationType) bool {
@@ -840,38 +796,13 @@ func normalizeNotificationResourceIds(ids []string) []string {
 	return normalized
 }
 
-type notificationScope struct {
-	allApplications, allAgents, allRepositories bool
-	applicationIds, agentIds, repositoryIds     []string
-}
-
-// canReadNotificationScope checks that the user can read every resource the
-// notification tells about.
-func canReadNotificationScope(perms *rbac.Permissions, scope notificationScope) (string, bool) {
-	resources := [3]models.PermissionResource{models.ResourceApplication, models.ResourceAgent, models.ResourceRepository}
-	all := [3]bool{scope.allApplications, scope.allAgents, scope.allRepositories}
-	ids := [3][]string{scope.applicationIds, scope.agentIds, scope.repositoryIds}
-
-	for i, resource := range resources {
-		if all[i] {
-			if !perms.CanAll(resource, models.ActionRead) {
-				return "all " + string(resource) + "s", false
-			}
-			continue
-		}
-		for _, id := range normalizeNotificationResourceIds(ids[i]) {
-			if !perms.Can(resource, models.ActionRead, id) {
-				return string(resource) + ": " + id, false
-			}
-		}
-	}
-	return "", true
-}
-
 // authorizeNotificationTargets makes sure users only subscribe notifications to
 // resources they can read, since the notification tells about them.
-func authorizeNotificationTargets(perms *rbac.Permissions, scope notificationScope) error {
-	if denied, ok := canReadNotificationScope(perms, scope); !ok {
+func authorizeNotificationTargets(perms *rbac.Permissions, targets hubnotifications.Targets) error {
+	targets.ApplicationIds = normalizeNotificationResourceIds(targets.ApplicationIds)
+	targets.AgentIds = normalizeNotificationResourceIds(targets.AgentIds)
+	targets.RepositoryIds = normalizeNotificationResourceIds(targets.RepositoryIds)
+	if denied, ok := targets.ReadableBy(perms); !ok {
 		return huma.Error403Forbidden("insufficient permissions for " + denied)
 	}
 	return nil
@@ -881,14 +812,7 @@ func authorizeNotificationTargets(perms *rbac.Permissions, scope notificationSco
 // resources they can read. Otherwise they could enable it or add events and
 // learn about resources they cannot see.
 func canChangeNotification(perms *rbac.Permissions, notification *models.Notification) error {
-	if _, ok := canReadNotificationScope(perms, notificationScope{
-		allApplications: notification.AllApplications,
-		allAgents:       notification.AllAgents,
-		allRepositories: notification.AllRepositories,
-		applicationIds:  sortedIds(notification.Applications, applicationIdOf),
-		agentIds:        sortedIds(notification.Agents, agentIdOf),
-		repositoryIds:   sortedIds(notification.Repositories, repositoryIdOf),
-	}); !ok {
+	if _, ok := hubnotifications.TargetsOf(notification).ReadableBy(perms); !ok {
 		return huma.Error403Forbidden("insufficient permissions: the notification is about resources you cannot access")
 	}
 	return nil

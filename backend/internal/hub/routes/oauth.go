@@ -48,6 +48,8 @@ var mcpScopes = []models.APITokenScope{
 	models.NewAPITokenScope(models.ResourceAgent, models.ActionRead),
 	models.NewAPITokenScope(models.ResourceAgent, models.ActionInspect),
 	models.NewAPITokenScope(models.ResourceApplication, models.ActionDeploy),
+	models.NewAPITokenScope(models.ResourceNotification, models.ActionRead),
+	models.NewAPITokenScope(models.ResourceNotification, models.ActionUpdate),
 }
 
 // InitOAuth sets the issuer, which is the app URL, and derives the keys that

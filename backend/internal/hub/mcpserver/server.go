@@ -165,6 +165,14 @@ func newServer(c *caller) *mcp.Server {
 		mcp.AddTool(server, previewDeployTool, guardTool(c.previewDeploy))
 		mcp.AddTool(server, deployApplicationTool, guardTool(c.deployApplication))
 	}
+	if c.perms.CanAny(models.ResourceNotification, models.ActionRead) {
+		mcp.AddTool(server, listNotificationsTool, guardTool(c.listNotifications))
+	}
+	if c.perms.CanAny(models.ResourceNotification, models.ActionUpdate) {
+		mcp.AddTool(server, previewNotificationTemplateTool, guardTool(c.previewNotificationTemplate))
+		mcp.AddTool(server, testNotificationTool, guardTool(c.testNotification))
+		mcp.AddTool(server, updateNotificationTemplatesTool, guardTool(c.updateNotificationTemplates))
+	}
 	return server
 }
 
