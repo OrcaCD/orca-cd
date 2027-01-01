@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useFetch } from "@/lib/api";
 import { type UserDetail } from "@/lib/users";
-import { UserDataTable } from "@/components/tables/users/data-table";
-import { columns } from "@/components/tables/users/columns";
+import { UserDataTable } from "@/components/users/user-table";
+import { columns } from "@/components/users/user-columns";
 import { m } from "@/lib/paraglide/messages";
-import { ResourceTableSkeleton } from "@/components/collection-states";
+import { ResourceTableSkeleton } from "@/components/resources/collection-states";
 
 export const Route = createFileRoute("/_authenticated/admin/users")({
 	component: UsersPage,

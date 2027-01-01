@@ -29,7 +29,7 @@ import {
 	Workflow,
 	WrapText,
 } from "lucide-react";
-import { ApplicationStatusBadge } from "@/components/badges/application-status-badge";
+import { ApplicationStatusBadge } from "@/components/applications/application-status-badge";
 import { RolledBackBanner } from "@/components/applications/rolled-back-banner";
 import { ServiceActionsButton } from "@/components/applications/service-actions-button";
 import { Button } from "@/components/ui/button";
@@ -58,7 +58,7 @@ import {
 } from "@/components/applications/compose-diff-lines";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import ErrorAlert from "@/components/alerts/error-alert";
-import { getSyncTypeIcon, getSyncTypeLabel } from "@/components/badges/repository-sync-type-badge";
+import { getSyncTypeIcon, getSyncTypeLabel } from "@/components/repositories/repository-sync-type";
 import { ApplicationEventSource } from "@/lib/application-events";
 import { syncRepository, type Repository } from "@/lib/repositories";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

@@ -10,13 +10,13 @@ import {
 	Unplug,
 } from "lucide-react";
 import { useState } from "react";
-import { LogsPanel } from "@/components/applications/monitoring/logs-panel";
-import { AgentStatusBadge } from "@/components/badges/agent-status-badge";
-import { AgentVersionBadge } from "@/components/badges/agent-version-badge";
+import { LogsPanel } from "@/components/logs/logs-panel";
+import { AgentStatusBadge } from "@/components/agents/agent-status-badge";
+import { AgentVersionBadge } from "@/components/agents/agent-version-badge";
 import { EmptyState } from "@/components/empty-state";
 import { StaticLucideIcon } from "@/components/lucide-icon-picker";
 import { RelativeTime } from "@/components/relative-time";
-import { AgentUpdateButton } from "@/components/resources/agent-update";
+import { AgentUpdateButton } from "@/components/agents/agent-update-button";
 import { SearchField } from "@/components/search-field";
 import { SummaryCard } from "@/components/summary-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

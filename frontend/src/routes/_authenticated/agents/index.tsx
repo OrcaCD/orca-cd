@@ -1,11 +1,11 @@
-import CreateAgentDialog from "@/components/dialogs/create-agent";
+import CreateAgentDialog from "@/components/agents/create-agent-dialog";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import {
 	EmptyState,
 	ResourceGrid,
 	ResourceGridSkeleton,
 	ResourceTableSkeleton,
-} from "@/components/collection-states";
+} from "@/components/resources/collection-states";
 import { ResourceToolbar } from "@/components/resource-toolbar";
 import { useFetch } from "@/lib/api";
 import { createFileRoute } from "@tanstack/react-router";
@@ -14,13 +14,13 @@ import { usePermissions } from "@/lib/permissions";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { Plus, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AgentCard } from "@/components/cards/agent-card";
+import { AgentCard } from "@/components/agents/agent-card";
 import type { Agent } from "@/lib/agents";
 import type { ApplicationListItem } from "@/lib/applications";
 import { groupBy, toSearchableText } from "@/lib/utils";
 import { ResourceTable } from "@/components/tables/resource-table";
-import { columns } from "@/components/tables/agents/columns";
-import OutdatedAgentsAlert from "@/components/alerts/outdated-agents-alert";
+import { columns } from "@/components/agents/agent-columns";
+import OutdatedAgentsAlert from "@/components/agents/outdated-agents-alert";
 import { usePreferredLayout } from "@/lib/layout-preference";
 import { useSharedDialog } from "@/hooks/use-shared-dialog";
 

@@ -1,7 +1,7 @@
 import { Braces, Download, LogsIcon, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { InspectPanel } from "@/components/applications/monitoring/inspect-panel";
-import { LogsPanel } from "@/components/applications/monitoring/logs-panel";
+import { LogsPanel } from "@/components/logs/logs-panel";
 import { SearchField } from "@/components/search-field";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";

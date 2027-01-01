@@ -5,17 +5,17 @@ import {
 	ResourceGrid,
 	ResourceGridSkeleton,
 	ResourceTableSkeleton,
-} from "@/components/collection-states";
+} from "@/components/resources/collection-states";
 import { ResourceToolbar } from "@/components/resource-toolbar";
 import { createFileRoute } from "@tanstack/react-router";
 import { Bell, Plus } from "lucide-react";
 
-import CreateNotificationDialog from "@/components/dialogs/create-notification";
+import CreateNotificationDialog from "@/components/notifications/create-notification-dialog";
 import { useSharedDialog } from "@/hooks/use-shared-dialog";
-import { columns } from "@/components/tables/notifications/columns";
+import { columns } from "@/components/notifications/notification-columns";
 import { ResourceTable } from "@/components/tables/resource-table";
 import { Button } from "@/components/ui/button";
-import { NotificationCard } from "@/components/cards/notification-card";
+import { NotificationCard } from "@/components/notifications/notification-card";
 import { useFetch } from "@/lib/api";
 import { usePreferredLayout } from "@/lib/layout-preference";
 import type { Notification } from "@/lib/notifications";

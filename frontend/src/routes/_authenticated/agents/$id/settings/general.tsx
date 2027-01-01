@@ -2,7 +2,7 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { agentSchema } from "@/components/dialogs/create-agent";
+import { agentSchema } from "@/components/agents/create-agent-dialog";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
 import LucideIconPicker, { type LucideIconName } from "@/components/lucide-icon-picker";
 import { Button } from "@/components/ui/button";

@@ -17,7 +17,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useAuth, updateProfile } from "@/lib/auth";
-import { RoleBadges } from "@/components/badges/role-badge";
+import { RoleBadges } from "@/components/roles/role-badge";
 import { AlertTriangleIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { m } from "@/lib/paraglide/messages";

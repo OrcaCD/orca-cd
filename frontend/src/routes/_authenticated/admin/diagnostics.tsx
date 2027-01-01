@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Check, CircleCheck, ClipboardCopy, RotateCw, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import ErrorAlert from "@/components/alerts/error-alert";
-import { CardStackSkeleton } from "@/components/collection-states";
+import { CardStackSkeleton } from "@/components/resources/collection-states";
 import { DatabaseCard, MaintenanceCard, WorkersCard } from "@/components/diagnostics/detail-cards";
 import {
 	DiagnosticsAttentionCard,

@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { EmptyState } from "@/components/empty-state";
 import ErrorAlert from "@/components/alerts/error-alert";
-import { ApplicationStatusBadge } from "@/components/badges/application-status-badge";
+import { ApplicationStatusBadge } from "@/components/applications/application-status-badge";
 import { AvailabilityBar } from "@/components/applications/health/availability-bar";
 import { HealthIncidents } from "@/components/applications/health/health-incidents";
 import { HealthStatCards } from "@/components/applications/health/health-stat-cards";

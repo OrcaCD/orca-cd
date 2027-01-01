@@ -10,7 +10,7 @@ import {
 	fleetCategoryConfig,
 	getFleetCategory,
 } from "@/lib/fleet";
-import { Metric, OverviewCardHeader } from "./overview-card";
+import { Metric, OverviewCardHeader } from "@/components/metric-card";
 
 // Up to this many applications every one gets its own segment, beyond that the bar shows proportions.
 const maxSegments = 48;

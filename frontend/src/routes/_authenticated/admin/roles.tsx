@@ -4,7 +4,7 @@ import { Lock, Plus, ShieldCheck, Users } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CardStackSkeleton } from "@/components/collection-states";
+import { CardStackSkeleton } from "@/components/resources/collection-states";
 import {
 	ResponsiveDialog,
 	ResponsiveDialogContent,

@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Container, CircleArrowUp, Unplug } from "lucide-react";
 import { z } from "zod";
 import ErrorAlert from "@/components/alerts/error-alert";
-import { ApplicationStatusBadge } from "@/components/badges/application-status-badge";
+import { ApplicationStatusBadge } from "@/components/applications/application-status-badge";
 import { ContainerDetails } from "@/components/applications/monitoring/container-details";
 import { ContainerPanel } from "@/components/applications/monitoring/container-panel";
 import { ContainerStatCards } from "@/components/applications/monitoring/container-stat-cards";

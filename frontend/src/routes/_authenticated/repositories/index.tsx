@@ -1,14 +1,14 @@
-import { columns } from "@/components/tables/repositories/columns";
+import { columns } from "@/components/repositories/repository-columns";
 import { PageContainer, PageHeader } from "@/components/page-header";
 import {
 	EmptyState,
 	ResourceGrid,
 	ResourceGridSkeleton,
 	ResourceTableSkeleton,
-} from "@/components/collection-states";
+} from "@/components/resources/collection-states";
 import { ResourceToolbar } from "@/components/resource-toolbar";
 import { ResourceTable } from "@/components/tables/resource-table";
-import CreateRepositoryDialog from "@/components/dialogs/create-repository";
+import CreateRepositoryDialog from "@/components/repositories/create-repository-dialog";
 import { useSharedDialog } from "@/hooks/use-shared-dialog";
 import type { Repository } from "@/lib/repositories";
 import { createFileRoute } from "@tanstack/react-router";
@@ -20,7 +20,7 @@ import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { GitBranch, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { RepositoryCard } from "@/components/cards/repository-card";
+import { RepositoryCard } from "@/components/repositories/repository-card";
 import { groupBy, toSearchableText } from "@/lib/utils";
 import { usePreferredLayout } from "@/lib/layout-preference";
 

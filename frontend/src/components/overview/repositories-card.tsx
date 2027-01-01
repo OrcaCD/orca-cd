@@ -19,7 +19,7 @@ import { m } from "@/lib/paraglide/messages";
 import { useCanOnApplicationsOf, usePermissions } from "@/lib/permissions";
 import { syncRepository, type Repository, type RepositorySyncStatus } from "@/lib/repositories";
 import { cn } from "@/lib/utils";
-import { Metric, OverviewCardHeader } from "./overview-card";
+import { Metric, OverviewCardHeader } from "@/components/metric-card";
 
 const maxListedRepositories = 4;
 

@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import useSWRInfinite from "swr/infinite";
-import { ResourceTableSkeleton } from "@/components/collection-states";
+import { ResourceTableSkeleton } from "@/components/resources/collection-states";
 import { SearchField } from "@/components/search-field";
-import { columns } from "@/components/tables/audit-log/columns";
-import { AuditLogsDataTable } from "@/components/tables/audit-log/data-table";
+import { columns } from "@/components/audit-log/audit-log-columns";
+import { AuditLogsDataTable } from "@/components/audit-log/audit-log-table";
 import { Button } from "@/components/ui/button";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { fetcher } from "@/lib/api";

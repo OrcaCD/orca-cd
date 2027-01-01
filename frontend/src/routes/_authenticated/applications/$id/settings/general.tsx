@@ -3,7 +3,7 @@ import {
 	additionalFileDestination,
 } from "@/components/applications/additional-files-field";
 import { ComposeFileField } from "@/components/applications/compose-file-field";
-import type { RepositoryTreeEntry } from "@/components/applications/repository-file-browser";
+import type { RepositoryTreeEntry } from "@/components/repositories/repository-file-browser";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,7 +52,7 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import LucideIconPicker, { type LucideIconName } from "@/components/lucide-icon-picker";
-import { applicationSchema } from "@/components/dialogs/upsert-application";
+import { applicationSchema } from "@/components/applications/create-application-dialog";
 import ConfirmationDialog from "@/components/dialogs/confirm-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AppWindow, GitBranch, Rocket, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
